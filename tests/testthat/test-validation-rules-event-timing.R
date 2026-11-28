@@ -34,6 +34,18 @@ timing_ds <- function(type, form = list(), admission = list(), offset = 5L) {
   do.call(make_test_ds, args)
 }
 
+# Close the surveillance window of a `timing_ds` stay: a surveillance-end
+# event (key 3) six days after the enrolment, which rules 12 to 14 join on.
+timing_closed <- function(ds) {
+  end <- ds$events[1L, ]
+  end$event_key <- 3L
+  end$event <- "EVT_3"
+  end$event_type_key <- "end"
+  end$occurredAt <- as.Date("2024-01-07")
+  ds$events <- rbind(ds$events, end)
+  ds
+}
+
 # --- Day-of-life mismatch: rules 27 (bsi), 31 (hap), 35 (nec), 39 (pro), 41 (ssi) ---
 # dol_calc = admission day of life + days from the enrolment to the event = 1 + 5.
 
@@ -287,12 +299,14 @@ for (entry in early_dol_rules) {
     test_that(paste0("rule ", r, " leaves a ", t, " dated before the stay's first day to rules 12 to 14"), {
       # An infection dated the day before the stay's first day: the dates
       # derive a day of life of 1 from the admission's day 2, and the form
-      # stores an early day 2; the lower bound leaves the event to rules 12
-      # to 14, which report the date as outside the enrolment window.
-      expect_equal(nrow(f(
-        timing_ds(t, form = list(dol = 2L),
-                  admission = list(type = admission_type("3"), dol = 2L),
-                  offset = -1L), NULL)), 0L)
+      # stores an early day 2. The bound leaves the infection to rules 12 to
+      # 14 whether the stay carries a surveillance-end event or not; the
+      # two fixtures differ only in that event.
+      ds <- timing_ds(t, form = list(dol = 2L),
+                      admission = list(type = admission_type("3"), dol = 2L),
+                      offset = -1L)
+      expect_equal(nrow(f(ds, NULL)), 0L)
+      expect_equal(nrow(f(timing_closed(ds), NULL)), 0L)
     })
 
     test_that(paste0("rule ", r, " leaves the infections of a stay without an admission event unjudged"), {
@@ -407,13 +421,15 @@ for (entry in early_dos_rules) {
 
     test_that(paste0("rule ", r, " leaves a ", t, " dated before the stay's first day to rules 12 to 14"), {
       # The day before the stay's first day derives day 0 of the stay, below
-      # the cut-off of 3, and the form's own stored day 0 is early as well;
-      # the bound leaves the event to rules 12 to 14, which report the date
-      # as outside the enrolment window, not an infection early in the stay.
-      expect_equal(nrow(f(
-        timing_ds(t, form = list(los = 0L),
-                  admission = list(type = admission_type("3"), dol = 2L),
-                  offset = -1L), NULL)), 0L)
+      # the cut-off of 3, and the form's own stored day 0 is early as well.
+      # The bound leaves the infection to rules 12 to 14 whether the stay
+      # carries a surveillance-end event or not; the two fixtures differ
+      # only in that event.
+      ds <- timing_ds(t, form = list(los = 0L),
+                      admission = list(type = admission_type("3"), dol = 2L),
+                      offset = -1L)
+      expect_equal(nrow(f(ds, NULL)), 0L)
+      expect_equal(nrow(f(timing_closed(ds), NULL)), 0L)
     })
 
     test_that(paste0("rule ", r, " honours exceptions"), {
