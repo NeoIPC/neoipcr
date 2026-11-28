@@ -96,19 +96,19 @@
 # and 2 and for a form without a type — what the client assigns and stores,
 # so a stored value on such a form is one the team never chose — advanced by
 # the days from the enrolment date to the event date. An enrolment has one
-# admission event, a stage the programme metadata marks non-repeatable; a
-# programme rule keeps that event's date equal to the enrolment's at
-# capture, and rule 3 reports where an import or a later edit parts them.
-# The event's form thus gives a single base row per stay, and the enrolment
-# date is the stay's first day. A type-3 admission must record the day of
-# life at admission; without it the day cannot be derived and the event is
-# left unjudged: rule 46 flags that admission form, and the import's
-# validation pass removes its patient. So too an enrolment without an
-# admission event gives no base and leaves its infections unjudged, which
-# rule 26 reports for a completed enrolment. An infection dated before the
-# stay's first day, which would derive a day of life below the admission's,
-# is left to rules 12, 13, and 14, which report the event's date outside
-# the enrolment window.
+# admission event, a stage the program metadata marks non-repeatable; a
+# program rule keeps that event's date equal to the enrolment's at capture,
+# and rule 3 reports where an import or a later edit parts them. The event's
+# form thus gives a single base row per stay, and the enrolment date is the
+# stay's first day. A type-3 admission must record the day of life at
+# admission; without it the day cannot be derived and the event is left
+# unjudged: rule 46 flags that admission form, and the import's validation
+# pass removes its patient. So too an enrolment without an admission event
+# gives no base and leaves its infections unjudged, which rule 26 reports
+# for a completed enrolment. An infection dated before the stay's first day,
+# which would derive a day of life below the admission's, is left to rules
+# 12, 13, and 14, which report the event's date outside the enrolment
+# window where the stay carries its surveillance-end event.
 .rule_early_dol <- function(x, exceptions, rule_id, event_type)
 {
   check_neoipcr_ds(x)
@@ -143,7 +143,8 @@
       dol = .data$adm_dol + as.integer(.data$occurredAt - .data$enrolledAt)) |>
     # Judge only infections dated on or after the stay's first day; a date
     # before it derives a day below the admission's and belongs to rules 12
-    # to 14, which report the event's date outside the enrolment window.
+    # to 14, which report the event's date outside the enrolment window
+    # where the stay carries its surveillance-end event.
     dplyr::filter(.data$occurredAt >= .data$enrolledAt) |>
     dplyr::filter(.data$dol < 4L) |>
     dplyr::anti_join(
@@ -163,11 +164,11 @@
 # stay, where it is more likely to have been acquired before this stay. The
 # day of the stay is derived from the dates, counting from one with the day
 # of admission, kept equal to the enrolment's at capture and checked by
-# rule 3, and not read off the stored day of occurrence, which can be stale or missing; the dates give it for every
-# admission type, so the rule judges every admission type: an infection
-# before its third day is more likely acquired before this stay, whatever its
-# beginning. Rules 28, 32, and 36 keep checking the stored day of occurrence
-# against the dates.
+# rule 3, and not read off the stored day of occurrence, which can be stale
+# or missing; the dates give it for every admission type, so the rule judges
+# every admission type: an infection before its third day is more likely
+# acquired before this stay, whatever its beginning. Rules 28, 32, and 36
+# keep checking the stored day of occurrence against the dates.
 .rule_early_dos <- function(x, exceptions, rule_id, event_type)
 {
   check_neoipcr_ds(x)
@@ -184,7 +185,8 @@
       dos = as.integer(.data$occurredAt - .data$enrolledAt) + 1L) |>
     # Judge only infections dated on or after the stay's first day, which
     # derive day 1 or more; an earlier date belongs to rules 12 to 14, which
-    # report the event's date outside the enrolment window.
+    # report the event's date outside the enrolment window where the stay
+    # carries its surveillance-end event.
     dplyr::filter(.data$dos >= 1L) |>
     dplyr::filter(.data$dos < 3L) |>
     dplyr::anti_join(
