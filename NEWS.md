@@ -33,6 +33,10 @@ section above it for the next changes.
   such as the peritoneum's `KMA.FA.AA` without a shunt code (68), and a procedure carrying one of the
   percutaneous abdominal drainages `KMA.JB.AE` or `PAK.JB.AE`, which a primary drain placed through an
   incision may have been coded as (69).
+* Validation rules 12 to 15 now judge the beginning of the enrolment window on a stay without its surveillance-end
+  date: an event dated earlier than the enrolment date or the admission event is reported whether or not the stay
+  has that date, and an event after the window is judged only where it does. A finding whose stay lacks the
+  surveillance-end date keeps all four declared context fields, with `endOccurredAt` left missing.
 * Events and the form-data tables carry their hierarchy keys as a symmetric pair over the organisation-unit chain:
   the side the record's own organisation unit shows, `event_department_key` with its `event_hospital_key`,
   `event_country_key`, and `event_world_bank_class_key`, beside the stay's side, `enrollment_department_key` and its
