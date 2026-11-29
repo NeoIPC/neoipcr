@@ -212,8 +212,9 @@ validation_rules <- list(
   list(id = 62L, level = "enrollment", event_types = "end",
        context = c("substance_code", "substance", "substance_days", "ab_days"),
        fun = validation_rule_62),
-  # The id runs to 73, not 63: ids 63 to 72 are not in use, so the registry
-  # jumps from 62 to 73.
+  # The registry lists rule ids in ascending order; a gap marks an id retired
+  # (rule 16) or a range held for rules still in review, and
+  # `validation_rule_ids()` reports the ids as they stand.
   list(id = 73L, level = "patient", severity = "warning", context = character(),
        fun = validation_rule_73))
 
@@ -838,6 +839,23 @@ validation_summary <- function(findings)
 #' the gestational age, under the pseudonymized patient tier or with
 #' `"gestational_age"` left out of `patient_columns`. It is not an
 #' eligibility rule, and it reads `gest_age` as rule 57 does.
+#'
+#' Rule 73 flags a patient with no recorded birth weight beside a recorded
+#' gestational age, in either of its forms. The registration form of a site
+#' outside the NeoDeco trial requires a birth weight only where the
+#' gestational age is missing, so it records such a patient as the form
+#' allows. The birth weight divides the reports: a patient without one falls
+#' outside each birth-weight range and leaves the reports of those ranges,
+#' while the overall report and the gestational-age reports keep it. The
+#' Validation Reports query the missing value so the team can record it if
+#' the infant has one; the query removes nothing, since these infants stay in
+#' the surveillance. Rule 73 records no context and is a warning: the pass
+#' keeps the patient. It reads the gestational age only to stay disjoint from
+#' rule 57, which flags the record holding no gestational age either and is
+#' an error: no patient is flagged by both. It reads the three patient
+#' attributes rule 57 reads, which the import fetches for its pass whatever
+#' `patient_columns` selects; a dataset validated without them skips the
+#' rule.
 #'
 #' Rules 59 to 61 hold a completed infection form to the case definition the
 #' client checks when the form is completed and without which it refuses to

@@ -115,8 +115,8 @@
 #'  Choices: "id", "birth_weight", "sex", "delivery_mode", "multiple_birth",
 #'  "siblings", "gestational_age", "inactive", "potentialDuplicate". Empty (the
 #'  default) means all of them. The validation pass reads `multiple_birth`
-#'  and `siblings` (rule 56), `birth_weight` (rule 57) and `gestational_age`
-#'  (rules 57 and 58) whatever the selection and drops them again unless
+#'  and `siblings` (rule 56), and `birth_weight` and `gestational_age`
+#'  (rules 57, 58 and 73) whatever the selection and drops them again unless
 #'  selected; a later [validate()] on a dataset without them skips the rule
 #'  that reads them. Rules 56 and 58 record the value they compared in their
 #'  finding's context, `siblings` and the gestational-age text `gest_age`,

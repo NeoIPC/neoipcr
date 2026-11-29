@@ -255,6 +255,23 @@ the gestational age, under the pseudonymized patient tier or with
 \code{"gestational_age"} left out of \code{patient_columns}. It is not an
 eligibility rule, and it reads \code{gest_age} as rule 57 does.
 
+Rule 73 flags a patient with no recorded birth weight beside a recorded
+gestational age, in either of its forms. The registration form of a site
+outside the NeoDeco trial requires a birth weight only where the
+gestational age is missing, so it records such a patient as the form
+allows. The birth weight divides the reports: a patient without one falls
+outside each birth-weight range and leaves the reports of those ranges,
+while the overall report and the gestational-age reports keep it. The
+Validation Reports query the missing value so the team can record it if
+the infant has one; the query removes nothing, since these infants stay in
+the surveillance. Rule 73 records no context and is a warning: the pass
+keeps the patient. It reads the gestational age only to stay disjoint from
+rule 57, which flags the record holding no gestational age either and is
+an error: no patient is flagged by both. It reads the three patient
+attributes rule 57 reads, which the import fetches for its pass whatever
+\code{patient_columns} selects; a dataset validated without them skips the
+rule.
+
 Rules 59 to 61 hold a completed infection form to the case definition the
 client checks when the form is completed and without which it refuses to
 complete it, so a form they flag reached the dataset around that check:

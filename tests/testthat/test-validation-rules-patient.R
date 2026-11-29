@@ -221,6 +221,20 @@ test_that("rule 73 leaves a patient with neither value alone, which is rule 57's
     NULL)), 0L)
 })
 
+test_that("rule 73 flags a missing birth weight beside a gestational-age text alone, malformed or not", {
+  # The malformed text is rule 58's finding and the missing birth weight is
+  # rule 73's, on the same patient: a gestational age stands in whatever
+  # format the text has, so the filter's precedence on the two forms cannot
+  # slip and hand this patient to rule 57.
+  result <- neoipcr:::validation_rule_73(
+    eligibility_ds(c(NA, NA, NA), c(NA, NA, NA), c("25 +4", "28+3", "")),
+    NULL)
+  expect_equal(result$patient_key, c(1L, 2L))
+  expect_equal(nrow(neoipcr:::validation_rule_57(
+    eligibility_ds(c(NA, NA, NA), c(NA, NA, NA), c("25 +4", "28+3", "")),
+    NULL)), 1L)
+})
+
 test_that("rule 73 honours exceptions", {
   result <- neoipcr:::validation_rule_73(
     eligibility_ds(c(NA, NA, 1200L), c(210L, 210L, 210L)),
