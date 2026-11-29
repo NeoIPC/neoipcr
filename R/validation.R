@@ -212,9 +212,9 @@ validation_rules <- list(
   list(id = 62L, level = "enrollment", event_types = "end",
        context = c("substance_code", "substance", "substance_days", "ab_days"),
        fun = validation_rule_62),
-  # The registry lists rule ids in ascending order; a gap marks an id retired
-  # (rule 16) or a range held for rules still in review, and
-  # `validation_rule_ids()` reports the ids as they stand.
+  # The registry lists rule ids in ascending order, with gaps where an id is
+  # retired or a range is left unused; `validation_rule_ids()` reports the ids
+  # as they stand.
   list(id = 73L, level = "patient", severity = "warning", context = character(),
        fun = validation_rule_73))
 

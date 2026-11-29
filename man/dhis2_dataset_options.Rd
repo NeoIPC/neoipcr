@@ -153,7 +153,7 @@ Choices: "id", "birth_weight", "sex", "delivery_mode", "multiple_birth",
 "siblings", "gestational_age", "inactive", "potentialDuplicate". Empty (the
 default) means all of them. The validation pass reads \code{multiple_birth}
 and \code{siblings} (rule 56), and \code{birth_weight} and \code{gestational_age}
-(rules 57, 58 and 73) whatever the selection and drops them again unless
+(rules 57, 58, and 73) whatever the selection and drops them again unless
 selected; a later \code{\link[=validate]{validate()}} on a dataset without them skips the rule
 that reads them. Rules 56 and 58 record the value they compared in their
 finding's context, \code{siblings} and the gestational-age text \code{gest_age},
