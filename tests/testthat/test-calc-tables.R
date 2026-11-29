@@ -260,14 +260,22 @@ test_that("a procedure its side code places counts in both paths", {
 test_that("procedures count for the stay's department, not the recording desk's", {
   # The split fixture: the patient record stands in department 1, the stay
   # in department 2, and its procedure is recorded at department 3's desk.
-  # The surgical counts follow the stay's side, as get_risk_population()
-  # and get_risk_time() do; a grouping by the event's or the record's side
-  # would answer 3 or 1 here.
+  # The surgical figures follow the stay's side through the pipeline, as
+  # the sepsis and the patient-days do in the split-stay test of
+  # calculate_department_data() in test-calc-api.R; a grouping by the
+  # event's side would attribute the procedure to the desk's department,
+  # which holds no stay.
   ds <- make_split_department_calc_ds()
-  procedures <- get_procedures(
-    ds, group_cols = "enrollment_department_key", use_cache = FALSE)
-  expect_equal(as.integer(procedures$enrollment_department_key), 2L)
-  expect_equal(procedures$n, 1L)
+  dept_table <- get_surgery_rate_table(ds, use_cache = FALSE)
+  expect_equal(dept_table$n[dept_table$pro_cat == "overall"], 1L)
+  ref_table <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
+  expect_equal(ref_table$n[ref_table$pro_cat == "overall"], 1L)
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  expect_equal(as.integer(ref$n_surgical_departments), 1L)
+  expect_equal(ref$n_surgical_procedures$total, 1L)
+  # The one stay's department is the single unit the quartiles stand over.
+  expect_equal(ref$n_surgical_procedures$q1, 1L)
+  expect_equal(ref$n_surgical_procedures$q3, 1L)
   risk <- get_surgery_risk(
     ds, group_cols = "enrollment_department_key", use_cache = FALSE)
   expect_equal(as.integer(risk$enrollment_department_key), 2L)

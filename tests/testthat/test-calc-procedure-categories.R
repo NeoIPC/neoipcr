@@ -300,6 +300,18 @@ test_that("an operation entered for the first time does not hide behind a record
   expect_equal(group_of("KBF.MK.AB", "MAA.FA.AA"), "abdominal_surgery")
 })
 
+test_that("the derivation of first-time approaches agrees with the table's flags", {
+  # The first-time rule is stated as the law the recorded codes already
+  # follow: among them, exactly the entries into the skull, the thoracic
+  # cavity, and the abdomen by endoscope or incision are approaches. A new
+  # recorded approach outside that law must change the rule on purpose.
+  table <- neoipcr:::.procedure_code_table
+  derived <-
+    substr(table$procedure_code, 1L, 3L) %in% c("MAA", "JCH", "PAK") &
+      substr(table$procedure_code, 5L, 6L) %in% c("AE", "FA")
+  expect_identical(as.logical(table$approach), derived)
+})
+
 test_that("codes that are no surgical procedure drop out", {
   expect_equal(group_of("JBB.AE.AD", "KBF.LI.AA"), "abdominal_surgery")
   expect_equal(group_of("JBB.AE.AD"), "not_surgery")

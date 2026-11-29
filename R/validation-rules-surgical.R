@@ -144,9 +144,7 @@ validation_rule_24 <- function(x, exceptions)
       rule_id,
       sprintf("the surgery form's %s",
               if (length(need) == 1L) need
-              else if (length(need) == 2L) paste(need, collapse = " and ")
-              else paste0(paste(need[-length(need)], collapse = ", "),
-                          ", and ", need[length(need)]))))
+              else paste(need, collapse = " and "))))
   surgeryData <- .surgery_code_columns(x$surgeryData)
   x$events |>
     dplyr::filter(.data$event_type_key == "pro") |>

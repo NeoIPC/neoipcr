@@ -19,15 +19,14 @@ section above it for the next changes.
   abdominal wall surgery; inguinal and umbilical hernia repair; head, neck, and upper airway surgery;
   and skin, soft tissue, perineal, and urogenital surgery. They replace the 7 surgical categories, so
   `pro_cat` names a group and the surgery table's rows and the dataset's surgical counts divide by
-  group. `get_procedure_group()` is the new export: a procedure
-  given by its main code and its two side codes returns as a factor level, with `not_surgery` for a
-  procedure all of whose codes are no surgical procedure and `no_group` for one its codes place
-  nowhere. Every code counts, whichever was entered as the main one; an approach code gives way to
-  the operation done through it; the placement of the recorded codes is the package's own table, and
-  the axes of target, action, and means place a valid code entered for the first time. A procedure
-  whose codes no group takes, and one holding the pending code `NMR.MK.AB` or `BAA.BA.AD`, leaves the
-  surgery table, the dataset's surgical counts, and the SSI rate's denominator until its codes say
-  what was done.
+  group. `get_procedure_group()` is the new export: a procedure given by its main code and its two
+  side codes returns as a factor level, with `not_surgery` for a procedure all of whose codes are
+  no surgical procedure and `no_group` for one its codes place nowhere. Every code counts,
+  whichever was entered as the main one; an approach code gives way to the operation done through
+  it; the placement of the recorded codes is the package's own table, and the axes of target,
+  action, and means place a valid code entered for the first time. A procedure whose codes no group
+  takes, and one holding the pending code `NMR.MK.AB` or `BAA.BA.AD`, leaves the surgery table, the
+  dataset's surgical counts, and the SSI rate's denominator until its codes say what was done.
 * The import's validation pass gains 4 surgical warnings: a procedure recorded as wound class I
   although a code of its own group opens a tract (rule 66), a procedure an approach code alone places
   (67), a procedure holding a code no group takes or whose group depends on what was done beside it,
