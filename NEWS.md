@@ -14,6 +14,25 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* neoipcr places a surgical procedure in 1 of 8 procedure groups by the site its ICHI codes place it
+  at: neurosurgery; cardiac and great-vessel surgery; non-cardiac thoracic surgery; abdominal surgery;
+  abdominal wall surgery; inguinal and umbilical hernia repair; head, neck, and upper airway surgery;
+  and skin, soft tissue, perineal, and urogenital surgery. They replace the 7 surgical categories, so
+  `pro_cat` names a group and the surgery table's rows and the dataset's surgical counts divide by
+  group. `get_procedure_group()` is the new export: a procedure given by its main code and its two
+  side codes returns as a factor level, with `not_surgery` for a procedure all of whose codes are
+  no surgical procedure and `no_group` for one its codes place nowhere. Every code counts,
+  whichever was entered as the main one; an approach code gives way to the operation done through
+  it; the placement of the recorded codes is the package's own table, and the axes of target,
+  action, and means place a valid code entered for the first time. A procedure whose codes no group
+  takes, and one holding the pending code `NMR.MK.AB` or `BAA.BA.AD`, leaves the surgery table, the
+  dataset's surgical counts, and the SSI rate's denominator until its codes say what was done.
+* The import's validation pass gains 4 surgical warnings: a procedure recorded as wound class I
+  although a code of its own group opens a tract (rule 66), a procedure an approach code alone places
+  (67), a procedure holding a code no group takes or whose group depends on what was done beside it,
+  such as the peritoneum's `KMA.FA.AA` without a shunt code (68), and a procedure carrying one of the
+  percutaneous abdominal drainages `KMA.JB.AE` or `PAK.JB.AE`, which a primary drain placed through an
+  incision may have been coded as (69).
 * Validation rules 12 to 15 now judge the beginning of the enrolment window on a stay without its surveillance-end
   date: an event dated earlier than the enrolment date or the admission event is reported whether or not the stay
   has that date, and an event after the window is judged only where it does. A finding whose stay lacks the

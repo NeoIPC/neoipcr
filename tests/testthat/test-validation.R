@@ -1,7 +1,7 @@
 # Tests for R/validation.R — validate() orchestrator and validation_rules registry.
 
-test_that("validation_rules registry has 62 entries with an id, a level and a function each", {
-  expect_equal(length(neoipcr:::validation_rules), 62L)
+test_that("validation_rules registry has 66 entries with an id, a level and a function each", {
+  expect_equal(length(neoipcr:::validation_rules), 66L)
   for (entry in neoipcr:::validation_rules) {
     expect_true(all(c("id", "level", "fun") %in% names(entry)))
     expect_true(is.integer(entry$id))
@@ -52,6 +52,12 @@ test_that("validation_rules registry has 62 entries with an id, a level and a fu
   expect_equal(neoipcr:::.rule_event_types(61L), "ssi")
   expect_equal(unname(levels["62"]), "enrollment")
   expect_equal(neoipcr:::.rule_event_types(62L), "end")
+  # The four procedure-placement warnings each concern the procedure form.
+  expect_equal(unname(levels[c("66", "67", "68", "69")]), rep("event", 4L))
+  expect_equal(neoipcr:::.rule_event_types(66L), "pro")
+  expect_equal(neoipcr:::.rule_event_types(67L), "pro")
+  expect_equal(neoipcr:::.rule_event_types(68L), "pro")
+  expect_equal(neoipcr:::.rule_event_types(69L), "pro")
   expect_equal(unname(levels["73"]), "patient")
   expect_null(neoipcr:::.rule_event_types(73L))
   # Only the rules that measure an enrolment's age take the reference date.
@@ -102,9 +108,8 @@ test_that("validate measures an open enrolment against the import's server date,
 test_that("validation_rule_ids is exported and lists the registry in order", {
   namespace <- readLines(system.file("NAMESPACE", package = "neoipcr"))
   expect_true("export(validation_rule_ids)" %in% namespace)
-  # Rule 16 is gone, so the ids keep their numbering with a gap at 16; the
-  # registry's own comment is where the jump from 62 to 73 is stated.
-  expect_identical(neoipcr::validation_rule_ids(), c(1:15, 17:62, 73L))
+  # Rule 16 is retired, and the ids skip those not in use.
+  expect_identical(neoipcr::validation_rule_ids(), c(1:15, 17:62, 66:69, 73L))
   expect_true("export(validation_rule_context_fields)" %in% namespace)
   fields <- neoipcr::validation_rule_context_fields()
   expect_identical(names(fields), as.character(neoipcr::validation_rule_ids()))
@@ -116,13 +121,17 @@ test_that("validation_rule_ids is exported and lists the registry in order", {
                   c("imaging_count", "clinical_count", "surgical_count"))
   expect_identical(fields[["61"]], "infection_type")
   expect_setequal(fields[["62"]], c("substance_code", "substance", "substance_days", "ab_days"))
+  expect_setequal(fields[["66"]], c("wound_class", "procedure_code"))
+  expect_identical(fields[["67"]], "procedure_code")
+  expect_identical(fields[["68"]], "procedure_code")
+  expect_setequal(fields[["69"]], c("procedure_description", "procedure_code"))
   # The birth-weight query names no field: the finding is the missing value.
   expect_identical(fields[["73"]], character())
   expect_setequal(fields[["3"]], c("enrolledAt", "occurredAt"))
   expect_setequal(fields[["20"]], c("index", "secondary_bsi", "name"))
 })
 
-test_that("validation_rule_severities is exported and marks rules 43, 44, 54, and 73 as warnings", {
+test_that("validation_rule_severities is exported and marks the warning rules", {
   namespace <- readLines(system.file("NAMESPACE", package = "neoipcr"))
   expect_true("export(validation_rule_severities)" %in% namespace)
   severities <- neoipcr::validation_rule_severities()
@@ -130,7 +139,8 @@ test_that("validation_rule_severities is exported and marks rules 43, 44, 54, an
   expect_identical(names(severities), as.character(neoipcr::validation_rule_ids()))
   # Rule 73 queries a missing birth weight without removing the record: the
   # infants it finds stay in every report but those of a birth-weight class.
-  expect_identical(names(severities)[severities == "warning"], c("43", "44", "54", "73"))
+  expect_identical(names(severities)[severities == "warning"],
+                   c("43", "44", "54", "66", "67", "68", "69", "73"))
   expect_true(all(severities[severities != "warning"] == "error"))
   # Rule 54's pairs that prove a mistake are rule 62's, an error.
   expect_identical(severities[["62"]], "error")
