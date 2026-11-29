@@ -187,9 +187,9 @@ for (entry in date_rules) {
 
     test_that(paste0("rule ", r, " honours exceptions on an open ", t,
                      " stay"), {
-      result <- f(window_ds(t, "2023-12-31", end_date = NA),
-                  make_test_exceptions(r, event_key = 2L))
-      expect_equal(nrow(result), 0L)
+      ds <- window_ds(t, "2023-12-31", end_date = NA)
+      expect_equal(nrow(f(ds, NULL)), 1L)
+      expect_equal(nrow(f(ds, make_test_exceptions(r, event_key = 2L))), 0L)
     })
 
     test_that(paste0("rule ", r, " honours exceptions"), {

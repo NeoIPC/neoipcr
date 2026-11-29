@@ -15,8 +15,8 @@ section above it for the next changes.
 # neoipcr (development version)
 
 * Validation rules 12 to 15 now judge the beginning of the enrolment window on a stay without its surveillance-end
-  date: the lower bound, an event dated earlier than either the enrolment date or the admission event, holds whether
-  or not that date exists, and the end of the window is judged only where it does. A finding whose stay lacks the
+  date: an event dated earlier than the enrolment date or the admission event is reported whether or not the stay
+  has that date, and an event after the window is judged only where it does. A finding whose stay lacks the
   surveillance-end date keeps all four declared context fields, with `endOccurredAt` left missing.
 * Events and the form-data tables carry their hierarchy keys as a symmetric pair over the organisation-unit chain:
   the side the record's own organisation unit shows, `event_department_key` with its `event_hospital_key`,

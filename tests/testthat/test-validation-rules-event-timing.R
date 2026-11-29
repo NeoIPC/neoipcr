@@ -174,6 +174,14 @@ for (entry in los_rules) {
 # team never chose; a type-3 admission without the recorded day, whose form
 # rule 46 flags, gives no day to judge on.
 
+# The enrolment-window rules of 12 to 14 that receive what the early-onset
+# rules hand off, by event type.
+window_rules <- list(
+  bsi = neoipcr:::validation_rule_12,
+  nec = neoipcr:::validation_rule_13,
+  hap = neoipcr:::validation_rule_14
+)
+
 early_dol_rules <- list(
   list(rule = 29L, type = "bsi", fun = neoipcr:::validation_rule_29),
   list(rule = 33L, type = "hap", fun = neoipcr:::validation_rule_33),
@@ -301,13 +309,17 @@ for (entry in early_dol_rules) {
       # An infection dated the day before the stay's first day: the dates
       # derive a day of life of 1 from the admission's day 2, and the form
       # stores an early day 2. The bound leaves the infection to rules 12 to
-      # 14 whether the stay carries a surveillance-end event or not; the
-      # two fixtures differ only in that event.
+      # 14 whether the stay carries a surveillance-end event or not; the two
+      # fixtures differ only in that event. The hand-off is pinned on the
+      # receiving rule, which reports the infection on both fixtures.
       ds <- timing_ds(t, form = list(dol = 2L),
                       admission = list(type = admission_type("3"), dol = 2L),
                       offset = -1L)
       expect_equal(nrow(f(ds, NULL)), 0L)
       expect_equal(nrow(f(timing_closed(ds), NULL)), 0L)
+      window <- window_rules[[t]]
+      expect_equal(nrow(window(ds, NULL)), 1L)
+      expect_equal(nrow(window(timing_closed(ds), NULL)), 1L)
     })
 
     test_that(paste0("rule ", r, " leaves the infections of a stay without an admission event unjudged"), {
@@ -424,13 +436,17 @@ for (entry in early_dos_rules) {
       # The day before the stay's first day derives day 0 of the stay, below
       # the cut-off of 3, and the form's own stored day 0 is early as well.
       # The bound leaves the infection to rules 12 to 14 whether the stay
-      # carries a surveillance-end event or not; the two fixtures differ
-      # only in that event.
+      # carries a surveillance-end event or not; the two fixtures differ only
+      # in that event. The hand-off is pinned on the receiving rule, which
+      # reports the infection on both fixtures.
       ds <- timing_ds(t, form = list(los = 0L),
                       admission = list(type = admission_type("3"), dol = 2L),
                       offset = -1L)
       expect_equal(nrow(f(ds, NULL)), 0L)
       expect_equal(nrow(f(timing_closed(ds), NULL)), 0L)
+      window <- window_rules[[t]]
+      expect_equal(nrow(window(ds, NULL)), 1L)
+      expect_equal(nrow(window(timing_closed(ds), NULL)), 1L)
     })
 
     test_that(paste0("rule ", r, " honours exceptions"), {
