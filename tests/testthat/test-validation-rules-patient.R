@@ -216,23 +216,35 @@ test_that("rule 73 leaves a patient with neither value alone, which is rule 57's
   # age (in either form) is rule 57's error, which removes the patient; the
   # query for the missing birth weight leaves it alone, so the two rules do
   # not flag the same record.
-  expect_equal(nrow(neoipcr:::validation_rule_73(
-    eligibility_ds(c(NA, NA, NA), c(NA, NA, NA), c(NA, "", NA)),
-    NULL)), 0L)
+  neither_ds <- eligibility_ds(c(NA, NA, NA), c(NA, NA, NA), c(NA, "", NA))
+  expect_equal(nrow(neoipcr:::validation_rule_73(neither_ds, NULL)), 0L)
+  # The three patients this rule leaves alone are all rule 57's, which is what
+  # the rule that leaves them alone owes the one whose finding they are.
+  expect_equal(neoipcr:::validation_rule_57(neither_ds, NULL)$patient_key,
+               c(1L, 2L, 3L))
 })
 
-test_that("rule 73 flags a missing birth weight beside a gestational-age text alone, malformed or not", {
-  # The malformed text is rule 58's finding and the missing birth weight is
-  # rule 73's, on the same patient: a gestational age stands in whatever
-  # format the text has, so the filter's precedence on the two forms cannot
-  # slip and hand this patient to rule 57.
-  result <- neoipcr:::validation_rule_73(
-    eligibility_ds(c(NA, NA, NA), c(NA, NA, NA), c("25 +4", "28+3", "")),
-    NULL)
+test_that("rule 73 flags a missing birth weight beside a gestational-age text, but never a recorded birth weight beside one", {
+  # A gestational age stands whatever the text's format: patient 1's malformed
+  # "25 +4" is also rule 58's finding, yet the missing birth weight is rule
+  # 73's. Patients 1 ("25 +4") and 2 ("28+3") record a gestational age and no
+  # birth weight, so rule 73 flags both; patient 3 records neither value, so it
+  # is rule 57's and the two rules stay disjoint on the fixture.
+  text_ds <- eligibility_ds(c(NA, NA, NA), c(NA, NA, NA), c("25 +4", "28+3", ""))
+  result <- neoipcr:::validation_rule_73(text_ds, NULL)
   expect_equal(result$patient_key, c(1L, 2L))
-  expect_equal(nrow(neoipcr:::validation_rule_57(
-    eligibility_ds(c(NA, NA, NA), c(NA, NA, NA), c("25 +4", "28+3", "")),
-    NULL)), 1L)
+  expect_equal(neoipcr:::validation_rule_57(text_ds, NULL)$patient_key, 3L)
+  # The rule asks for the missing birth weight, not for the gestational-age
+  # text alone: patients 1 (1200, "28+3"), 2 (2500, "25 +4"), and 3 (3000, no
+  # text) all carry a birth weight and none a total, so rule 73 flags none. A
+  # filter whose precedence slipped from `is.na(birth_weight) &
+  # (total_gestation_days | text)` to `is.na(birth_weight) &
+  # total_gestation_days | text` would flag patients 1 and 2 on their text
+  # alone; the birth weights are what this case rules that slip out by.
+  expect_equal(nrow(neoipcr:::validation_rule_73(
+    eligibility_ds(c(1200L, 2500L, 3000L), c(NA, NA, NA),
+                   c("28+3", "25 +4", NA_character_)),
+    NULL)), 0L)
 })
 
 test_that("rule 73 honours exceptions", {

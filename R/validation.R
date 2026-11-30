@@ -677,8 +677,8 @@ validation_summary <- function(findings)
 #' @section Severities:
 #' An error flags a record the analyses cannot use as recorded. A warning
 #' flags one they can, although it may hide a mistake the record cannot
-#' prove: rules 43, 44, 54, and 73 are warnings, every other rule an error, as
-#' [validation_rule_severities()] lists them. `validate()` reports both
+#' prove; [validation_rule_severities()] lists which rules are warnings and
+#' every other rule an error. `validate()` reports both
 #' alike; the import's validation pass removes the patient records an error
 #' flags and keeps those only a warning flags, counting both in its
 #' `validationSummary` (see [import_dhis2()]). An exception exempts a
@@ -857,7 +857,7 @@ validation_summary <- function(findings)
 #' allows. The birth weight divides the reports: a patient without one falls
 #' outside each birth-weight range and leaves the reports of those ranges,
 #' while the overall report and the gestational-age reports keep it. The
-#' Validation Reports query the missing value so the team can record it if
+#' Validation Report queries the missing value so the team can record it if
 #' the infant has one; the query removes nothing, since these infants stay in
 #' the surveillance. Rule 73 records no context and is a warning: the pass
 #' keeps the patient. It reads the gestational age only to stay disjoint from

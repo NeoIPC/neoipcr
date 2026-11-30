@@ -120,7 +120,7 @@ validation_rule_58 <- function(x, exceptions)
 # made around it. The birth weight divides the reports: a patient without one
 # falls outside each birth-weight range and so leaves the reports of those
 # ranges while the overall report and the gestational-age reports keep it. The
-# Validation Reports query the missing value so the team can record it if the
+# Validation Report queries the missing value so the team can record it if the
 # infant has one; the query removes nothing, since these infants stay in the
 # surveillance. Rule 57 is the stronger case it does not overlap: that record
 # holds no gestational age either, which is an error that removes the patient.
