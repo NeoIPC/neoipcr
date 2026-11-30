@@ -41,8 +41,8 @@ rules are selected.}
 \value{
 A tibble with one row per finding — a flagged record, or one of
 the several findings a rule records on one record: for rule 17 one of
-the two enrolments of an overlapping pair, for rules 51 to 54 and 62 one
-per count, slot, pair of slots, or substance: \code{rule_id};
+the two enrolments of an overlapping pair, for rules 51 to 54, 62, and 63
+one per count, slot, pair of slots, or substance: \code{rule_id};
 \code{patient_key}, \code{enrollment_key} and
 \code{event_key}, each naming the record the finding refers to at that level
 and \code{NA} where there is none (an enrolment-level rule that compared a
@@ -80,8 +80,8 @@ is written and translated where the document is rendered.
 
 An error flags a record the analyses cannot use as recorded. A warning
 flags one they can, although it may hide a mistake the record cannot
-prove: rules 43, 44, and 54 are warnings, every other rule an error, as
-\code{\link[=validation_rule_severities]{validation_rule_severities()}} lists them. \code{validate()} reports both
+prove: rules 43, 44, 54, and 66 to 69 are warnings, every other rule an
+error, as \code{\link[=validation_rule_severities]{validation_rule_severities()}} lists them. \code{validate()} reports both
 alike; the import's validation pass removes the patient records an error
 flags and keeps those only a warning flags, counting both in its
 \code{validationSummary} (see \code{\link[=import_dhis2]{import_dhis2()}}). An exception exempts a
@@ -104,7 +104,7 @@ enrolment-level rule that compares a form carries that form's event on
 its finding, so a document shows the finding on the form; a record for
 such a rule may name that form's type and date as well, or leave them
 empty, and is refused naming any other type (rules 3, 5, and 45–47 the
-admission form, 2, 4, 6, 18, 21, 44, 51–54, and 62 the surveillance-end
+admission form, 2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end
 form; 17, 25, 26, 43, and 48 carry no event).
 Dates are \code{Date}, statuses factors, counts integers. A dataset imported
 without incomplete enrolments or events (\code{include_incomplete}) carries no
@@ -179,7 +179,7 @@ of the surveillance-end form that exceeds the patient days, one finding
 per count, \code{count} being the count's column name (\code{cvc_days}, \code{pvc_days},
 \code{inv_days}, \code{niv_days}, \code{vs_days} for the invasive and non-invasive
 ventilation days together, \code{ab_days}, \code{human_milk_days},
-\code{kangaroo_care_days} or \code{probiotic_days}). Rules 52 to 54 and 62 read
+\code{kangaroo_care_days} or \code{probiotic_days}). Rules 52 to 54, 62, and 63 read
 the antibiotic substance slots, one finding per slot, pair, or substance,
 naming the substance by the option code the form stores
 (\code{substance_code}) and by the name the form shows (\code{substance}, \code{NA} for
@@ -207,7 +207,16 @@ substance's slots add up to more. Rule
 62 judges only a substance in two or more slots that hold days, a slot
 alone above the antibiotic days being rule 53's; it is skipped without
 the antibiotic days, and a form without a value or without form data is
-not judged. Rule 55
+not judged. A substance day is an antibiotic day and an antibiotic day a
+patient day, so rule 63, an error, applies the same test against the
+form's patient days: it flags a substance whose slots that hold days add
+up to more than \code{patient_days} (\code{substance_days}, beside \code{patient_days}),
+one finding per substance and form, judged over the same two-or-more slots
+that hold days and skipped without the patient days. It bounds the sum
+where rule 62 does not: a form whose antibiotic days go unrecorded has no
+antibiotic bound but still this one, and a form whose antibiotic days
+themselves stand above the patient days lets the substance days pass the
+antibiotic days yet exceed the patient days. Rule 55
 flags a necrotizing enterocolitis, pneumonia or surgical site infection
 form whose secondary-BSI item is Yes without a secondary-BSI organism,
 and a necrotizing enterocolitis or pneumonia form with secondary-BSI
@@ -319,6 +328,7 @@ being a compulsory value of the form, which no rule checks.\tabular{lll}{
    60 \tab \code{event_key} \tab \code{imaging_count}, \code{clinical_count}, \code{surgical_count} \cr
    61 \tab \code{event_key} \tab \code{infection_type} \cr
    62 \tab \code{enrollment_key} \tab \code{substance_code}, \code{substance}, \code{substance_days}, \code{ab_days} — one finding per substance and form \cr
+   63 \tab \code{enrollment_key} \tab \code{substance_code}, \code{substance}, \code{substance_days}, \code{patient_days} — one finding per substance and form \cr
 }
 }
 

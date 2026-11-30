@@ -1,7 +1,7 @@
 # Tests for R/validation.R — validate() orchestrator and validation_rules registry.
 
-test_that("validation_rules registry has 65 entries with an id, a level and a function each", {
-  expect_equal(length(neoipcr:::validation_rules), 65L)
+test_that("validation_rules registry has 66 entries with an id, a level and a function each", {
+  expect_equal(length(neoipcr:::validation_rules), 66L)
   for (entry in neoipcr:::validation_rules) {
     expect_true(all(c("id", "level", "fun") %in% names(entry)))
     expect_true(is.integer(entry$id))
@@ -106,9 +106,9 @@ test_that("validate measures an open enrolment against the import's server date,
 test_that("validation_rule_ids is exported and lists the registry in order", {
   namespace <- readLines(system.file("NAMESPACE", package = "neoipcr"))
   expect_true("export(validation_rule_ids)" %in% namespace)
-  # Rule 16 is gone and ids 63 to 65 stand open for a rule of another form,
+  # Rule 16 is gone and ids 64 and 65 stand open for a rule of another form,
   # so the ids keep their numbering with gaps.
-  expect_identical(neoipcr::validation_rule_ids(), c(1:15, 17:62, 66:69))
+  expect_identical(neoipcr::validation_rule_ids(), c(1:15, 17:63, 66:69))
   expect_true("export(validation_rule_context_fields)" %in% namespace)
   fields <- neoipcr::validation_rule_context_fields()
   expect_identical(names(fields), as.character(neoipcr::validation_rule_ids()))
@@ -120,6 +120,7 @@ test_that("validation_rule_ids is exported and lists the registry in order", {
                   c("imaging_count", "clinical_count", "surgical_count"))
   expect_identical(fields[["61"]], "infection_type")
   expect_setequal(fields[["62"]], c("substance_code", "substance", "substance_days", "ab_days"))
+  expect_setequal(fields[["63"]], c("substance_code", "substance", "substance_days", "patient_days"))
   expect_setequal(fields[["66"]], c("wound_class", "procedure_code"))
   expect_identical(fields[["67"]], "procedure_code")
   expect_identical(fields[["68"]], "procedure_code")

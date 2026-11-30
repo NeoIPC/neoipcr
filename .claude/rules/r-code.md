@@ -81,7 +81,7 @@ writeLines(x, con, sep = "\n", useBytes = TRUE)
 | `R/validation-rules-dates.R` | Rules 3, 4, and 12–15: date consistency |
 | `R/validation-rules-completeness.R` | Rules 5–11: form completion |
 | `R/validation-rules-surgical.R` | Rules 19 and 22–24: surgical procedure validation |
-| `R/validation-rules-surveillance-end.R` | Rules 18, 21, 51–54, and 62: surveillance-end consistency (the patient days, the cumulative counts against them, the antibiotic substance slots) |
+| `R/validation-rules-surveillance-end.R` | Rules 18, 21, 51–54, 62, and 63: surveillance-end consistency (the patient days, the cumulative counts against them, the antibiotic substance slots) |
 | `R/validation-rules-pathogens.R` | Rule 20: infectious-agent name resolution, a finding recorded as the unknown infectious agent, with the free-text name entered for it |
 | `R/validation-rules-event-timing.R` | Rules 27–42: an event form's stored day of life and day after admission against the computed ones, and the early-onset flags |
 | `R/validation-rules-infections.R` | Rules 49, 50, and 55: an infection against the patient's other infections (repeat within 14 days), the surveillance-end form (device association without device days), and its own findings (the secondary-BSI item against the infectious agents recorded) |

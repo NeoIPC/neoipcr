@@ -211,7 +211,10 @@ validation_rules <- list(
   list(id = 62L, level = "enrollment", event_types = "end",
        context = c("substance_code", "substance", "substance_days", "ab_days"),
        fun = validation_rule_62),
-  # The rule numbers skip 63 to 65: the ids keep their gaps.
+  list(id = 63L, level = "enrollment", event_types = "end",
+       context = c("substance_code", "substance", "substance_days", "patient_days"),
+       fun = validation_rule_63),
+  # The rule numbers skip 64 and 65: the ids keep their gaps.
   list(id = 66L, level = "event", event_types = "pro", severity = "warning",
        context = c("wound_class", "procedure_code"),
        fun = validation_rule_66),
@@ -459,7 +462,8 @@ validation_rule_context_fields <- function()
 #' (rules 43 and 44), and a substance recorded in two slots of a form, most
 #' often one per treatment course, whose days the analyses add up (rule 54).
 #' The slots of one substance adding up to more days than the form's
-#' antibiotic days prove a mistake, and are an error (rule 62).
+#' antibiotic or patient days prove a mistake, and are an error
+#' (rules 62 and 63).
 #'
 #' @returns A character vector named by rule id, in the order of
 #'  [validation_rule_ids()], each element `"error"` or `"warning"`.
@@ -644,8 +648,8 @@ validation_summary <- function(findings)
 #'
 #' @returns A tibble with one row per finding — a flagged record, or one of
 #'  the several findings a rule records on one record: for rule 17 one of
-#'  the two enrolments of an overlapping pair, for rules 51 to 54 and 62 one
-#'  per count, slot, pair of slots, or substance: `rule_id`;
+#'  the two enrolments of an overlapping pair, for rules 51 to 54, 62, and 63
+#'  one per count, slot, pair of slots, or substance: `rule_id`;
 #'  `patient_key`, `enrollment_key` and
 #'  `event_key`, each naming the record the finding refers to at that level
 #'  and `NA` where there is none (an enrolment-level rule that compared a
@@ -669,8 +673,8 @@ validation_summary <- function(findings)
 #' @section Severities:
 #' An error flags a record the analyses cannot use as recorded. A warning
 #' flags one they can, although it may hide a mistake the record cannot
-#' prove: rules 43, 44, and 54 are warnings, every other rule an error, as
-#' [validation_rule_severities()] lists them. `validate()` reports both
+#' prove: rules 43, 44, 54, and 66 to 69 are warnings, every other rule an
+#' error, as [validation_rule_severities()] lists them. `validate()` reports both
 #' alike; the import's validation pass removes the patient records an error
 #' flags and keeps those only a warning flags, counting both in its
 #' `validationSummary` (see [import_dhis2()]). An exception exempts a
@@ -691,7 +695,7 @@ validation_summary <- function(findings)
 #' its finding, so a document shows the finding on the form; a record for
 #' such a rule may name that form's type and date as well, or leave them
 #' empty, and is refused naming any other type (rules 3, 5, and 45–47 the
-#' admission form, 2, 4, 6, 18, 21, 44, 51–54, and 62 the surveillance-end
+#' admission form, 2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end
 #' form; 17, 25, 26, 43, and 48 carry no event).
 #' Dates are `Date`, statuses factors, counts integers. A dataset imported
 #' without incomplete enrolments or events (`include_incomplete`) carries no
@@ -766,7 +770,7 @@ validation_summary <- function(findings)
 #' per count, `count` being the count's column name (`cvc_days`, `pvc_days`,
 #' `inv_days`, `niv_days`, `vs_days` for the invasive and non-invasive
 #' ventilation days together, `ab_days`, `human_milk_days`,
-#' `kangaroo_care_days` or `probiotic_days`). Rules 52 to 54 and 62 read
+#' `kangaroo_care_days` or `probiotic_days`). Rules 52 to 54, 62, and 63 read
 #' the antibiotic substance slots, one finding per slot, pair, or substance,
 #' naming the substance by the option code the form stores
 #' (`substance_code`) and by the name the form shows (`substance`, `NA` for
@@ -794,7 +798,16 @@ validation_summary <- function(findings)
 #' 62 judges only a substance in two or more slots that hold days, a slot
 #' alone above the antibiotic days being rule 53's; it is skipped without
 #' the antibiotic days, and a form without a value or without form data is
-#' not judged. Rule 55
+#' not judged. A substance day is an antibiotic day and an antibiotic day a
+#' patient day, so rule 63, an error, applies the same test against the
+#' form's patient days: it flags a substance whose slots that hold days add
+#' up to more than `patient_days` (`substance_days`, beside `patient_days`),
+#' one finding per substance and form, judged over the same two-or-more slots
+#' that hold days and skipped without the patient days. It bounds the sum
+#' where rule 62 does not: a form whose antibiotic days go unrecorded has no
+#' antibiotic bound but still this one, and a form whose antibiotic days
+#' themselves stand above the patient days lets the substance days pass the
+#' antibiotic days yet exceed the patient days. Rule 55
 #' flags a necrotizing enterocolitis, pneumonia or surgical site infection
 #' form whose secondary-BSI item is Yes without a secondary-BSI organism,
 #' and a necrotizing enterocolitis or pneumonia form with secondary-BSI
@@ -908,6 +921,7 @@ validation_summary <- function(findings)
 #' | 60 | `event_key` | `imaging_count`, `clinical_count`, `surgical_count` |
 #' | 61 | `event_key` | `infection_type` |
 #' | 62 | `enrollment_key` | `substance_code`, `substance`, `substance_days`, `ab_days` — one finding per substance and form |
+#' | 63 | `enrollment_key` | `substance_code`, `substance`, `substance_days`, `patient_days` — one finding per substance and form |
 #'
 #' @family validation
 #' @export

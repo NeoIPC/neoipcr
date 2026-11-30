@@ -339,3 +339,52 @@ validation_rule_62 <- function(x, exceptions)
       context        = .data$context,
       .keep = "none")
 }
+
+# Find substances whose slots on one surveillance-end form add up to more
+# days than the form's patient days, one finding per substance and form.
+# A substance day is an antibiotic day and an antibiotic day a patient day,
+# so the sum over a substance's slots is bounded by the patient days as well
+# as by the antibiotic days: a form whose antibiotic days go unrecorded,
+# where rule 62 finds no bound, still has this one, and on a form whose
+# antibiotic days themselves stand above the patient days the substance days
+# may exceed the patient days without exceeding the antibiotic days. Only a substance in two
+# or more slots that hold days is judged, as in rule 62: a slot alone above
+# the patient days is rule 53's, and a slot without days adds nothing to the
+# sum. The rule reads the form's patient days and is skipped without them; a
+# form without a value, or an end event without form data, is not judged.
+validation_rule_63 <- function(x, exceptions)
+{
+  check_neoipcr_ds(x)
+  if (!.has_substance_slots(x) || !"patient_days" %in% names(x$surveillanceEndData))
+    return(.rule_skipped(
+      63L, "the substance slots' substance and days, the substance option set, and the surveillance-end form's patient days"))
+
+  .substance_slots(x) |>
+    dplyr::filter(!is.na(.data$substance_code),
+                  dplyr::coalesce(.data$days >= 1L, FALSE)) |>
+    dplyr::group_by(.data$patient_key, .data$enrollment_key, .data$event_key,
+                    .data$substance_code, .data$substance) |>
+    dplyr::summarise(
+      slots          = dplyr::n(),
+      substance_days = sum(.data$days),
+      .groups = "drop") |>
+    dplyr::filter(.data$slots >= 2L) |>
+    dplyr::inner_join(
+      x$surveillanceEndData |>
+        dplyr::select("event_key", "patient_days"),
+      dplyr::join_by("event_key")) |>
+    dplyr::filter(dplyr::coalesce(.data$substance_days > .data$patient_days, FALSE)) |>
+    dplyr::anti_join(
+      .rule_exceptions(exceptions, 63L),
+      dplyr::join_by("enrollment_key")) |>
+    # One finding per substance, as in rule 62.
+    dplyr::mutate(finding = dplyr::row_number()) |>
+    tidyr::nest(context = c("substance_code", "substance", "substance_days", "patient_days")) |>
+    dplyr::mutate(
+      rule_id        = 63L,
+      patient_key    = .data$patient_key,
+      enrollment_key = .data$enrollment_key,
+      event_key      = .data$event_key,
+      context        = .data$context,
+      .keep = "none")
+}

@@ -22,7 +22,8 @@ enrolment open for more than 120 days, which may be a stay still going on
 (rules 43 and 44), and a substance recorded in two slots of a form, most
 often one per treatment course, whose days the analyses add up (rule 54).
 The slots of one substance adding up to more days than the form's
-antibiotic days prove a mistake, and are an error (rule 62).
+antibiotic or patient days prove a mistake, and are an error
+(rules 62 and 63).
 }
 \seealso{
 Other validation:

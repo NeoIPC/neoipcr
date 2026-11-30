@@ -1,4 +1,4 @@
-# Tests for R/validation-rules-surveillance-end.R — rules 18, 21, 51–54, and 62.
+# Tests for R/validation-rules-surveillance-end.R — rules 18, 21, 51–54, 62, and 63.
 
 # One enrolment from 2024-01-01 with an admission event (key 1) and an end
 # event on 2024-01-11 (key 2), whose surveillance-end form takes `...`.
@@ -190,8 +190,12 @@ test_that("rule 51 skips without a warning when the patient days or a count is a
 
 # The `surveillance_end_ds()` enrolment with one substance slot per element
 # of `codes` and `days`, in slot order, and a surveillance-end form taking
-# `...` with 11 patient days.
-substance_slots_ds <- function(codes, days, ...)
+# `...` with 11 patient days. The patient days are an argument of their own
+# because a rule of this family is bounded by them, and the fixture reads
+# its overrides by name: a `patient_days` arriving through `...` would share
+# the name with the explicit argument below, and the name-subscript returns
+# the first match, so it would be silently ignored.
+substance_slots_ds <- function(codes, days, patient_days = 11L, ...)
   make_test_ds(
     patients    = make_test_patients(1),
     enrollments = make_test_enrollments(1,
@@ -203,7 +207,7 @@ substance_slots_ds <- function(codes, days, ...)
       event_type_keys = c("adm", "end"),
       occurredAt = as.Date(c("2024-01-01", "2024-01-11"))),
     surveillanceEndData = make_test_surveillance_end_data(
-      event_keys = 2L, patient_days = 11L, ...),
+      event_keys = 2L, patient_days = patient_days, ...),
     substanceDays = make_test_substance_days(
       rep(2L, length(codes)),
       index = seq_along(codes), substance_code = codes, days = as.integer(days)))
@@ -592,9 +596,128 @@ test_that("rule 62 honours exceptions", {
   expect_equal(nrow(result), 0L)
 })
 
-test_that("rules 52 to 54 and 62 skip without a warning when a slot column or a bound is absent", {
+# --- Rule 63: a substance's days beyond the patient days ---
+
+test_that("rule 63 detects a substance whose slots add up to more than the patient days", {
+  # The gap this rule closes: rule 62 does not judge a form whose antibiotic
+  # days go unrecorded, and rule 53 bounds each slot alone, not the slots
+  # together.
+  ds <- substance_slots_ds(c("J01CA04", "J01CR02", "J01CA04"), c(6L, 2L, 6L),
+                           ab_days = NA_integer_)
+  expect_equal(nrow(neoipcr:::validation_rule_62(ds, NULL)), 0L)
+  result <- neoipcr:::validation_rule_63(ds, NULL)
+  expect_equal(nrow(result), 1L)
+  expect_declared_context(result)
+  expect_declared_form(result, ds)
+  expect_equal(result$rule_id, 63L)
+  expect_equal(result$patient_key, 1L)
+  expect_equal(result$enrollment_key, 1L)
+  expect_equal(result$event_key, 2L)
+  expect_named(result$context[[1]], c("substance_code", "substance", "substance_days", "patient_days"))
+  expect_equal(result$context[[1]]$substance_code, "J01CA04")
+  expect_equal(result$context[[1]]$substance, "Amoxicillin")
+  # The total takes the substance's slots only, not the other substance.
+  expect_equal(result$context[[1]]$substance_days, 12L)
+  expect_equal(result$context[[1]]$patient_days, 11L)
+})
+
+test_that("rule 63 accepts a total equal to the patient days", {
+  expect_equal(nrow(neoipcr:::validation_rule_63(
+    substance_slots_ds(c("J01CA04", "J01CA04"), c(6L, 5L)), NULL)), 0L)
+})
+
+test_that("rule 63 judges a form that records antibiotic days too", {
+  # The sum stays within the form's 13 antibiotic days, so rule 62 is
+  # silent, yet it passes the 11 patient days, which it may not.
+  ds <- substance_slots_ds(c("J01CA04", "J01CA04"), c(6L, 6L), ab_days = 13L)
+  expect_equal(nrow(neoipcr:::validation_rule_62(ds, NULL)), 0L)
+  expect_equal(nrow(neoipcr:::validation_rule_63(ds, NULL)), 1L)
+})
+
+test_that("rule 63 records one finding per substance and form", {
+  result <- neoipcr:::validation_rule_63(
+    substance_slots_ds(c("J01CA04", "J01CA04", "J01CR02", "J01CA04", "J01CR02"),
+                       c(4L, 5L, 7L, 5L, 6L)), NULL)
+  # J01CA04 sums to 14 and J01CR02 to 13, both above the 11 patient days.
+  expect_equal(nrow(result), 2L)
+  expect_true(all(vapply(result$context, nrow, integer(1)) == 1L))
+  by_substance <- slot_contexts(result)
+  by_substance <- by_substance[order(by_substance$substance_code), ]
+  expect_equal(by_substance$substance_code, c("J01CA04", "J01CR02"))
+  expect_equal(by_substance$substance_days, c(14L, 13L))
+})
+
+test_that("rule 63 judges only a substance in two or more slots that hold days", {
+  # A slot alone above the patient days is rule 53's.
+  expect_equal(nrow(neoipcr:::validation_rule_63(
+    substance_slots_ds("J01CA04", 12L), NULL)), 0L)
+  # A slot without days, or with a zero, adds nothing and makes no second
+  # slot.
+  expect_equal(nrow(neoipcr:::validation_rule_63(
+    substance_slots_ds(c("J01CA04", "J01CA04"), c(12L, NA)), NULL)), 0L)
+  expect_equal(nrow(neoipcr:::validation_rule_63(
+    substance_slots_ds(c("J01CA04", "J01CA04"), c(12L, 0L)), NULL)), 0L)
+  result <- neoipcr:::validation_rule_63(
+    substance_slots_ds(c("J01CA04", "J01CA04", "J01CA04"), c(5L, NA, 7L)), NULL)
+  expect_equal(result$context[[1]]$substance_days, 12L)
+  # Days without a substance are rule 52's.
+  expect_equal(nrow(neoipcr:::validation_rule_63(
+    substance_slots_ds(c(NA, NA), c(6L, 6L)), NULL)), 0L)
+})
+
+test_that("rule 63 totals each form's slots against that form's patient days", {
+  # Two enrolments, each with a surveillance-end form recording the substance
+  # twice: 3 and 5 days of 11 patient days, and 4 and 5 days of 8.
+  ds <- make_test_ds(
+    patients    = make_test_patients(2),
+    enrollments = make_test_enrollments(2,
+      patient_keys = 1:2,
+      enrolledAt = as.Date(c("2024-01-01", "2024-01-01"))),
+    events = make_test_events(4,
+      enrollment_keys = c(1L, 1L, 2L, 2L),
+      patient_keys    = c(1L, 1L, 2L, 2L),
+      event_type_keys = c("adm", "end", "adm", "end"),
+      occurredAt = as.Date(c("2024-01-01", "2024-01-11", "2024-01-01", "2024-01-09"))),
+    surveillanceEndData = make_test_surveillance_end_data(
+      event_keys = c(2L, 4L), patient_days = c(11L, 8L), ab_days = c(10L, 10L)),
+    substanceDays = make_test_substance_days(
+      c(2L, 2L, 4L, 4L),
+      index = c(1L, 2L, 1L, 2L), substance_code = rep("J01CA04", 4L),
+      days = c(3L, 5L, 4L, 5L)))
+  result <- neoipcr:::validation_rule_63(ds, NULL)
+  expect_equal(nrow(result), 1L)
+  expect_equal(result$event_key, 4L)
+  expect_equal(result$context[[1]]$substance_days, 9L)
+  expect_equal(result$context[[1]]$patient_days, 8L)
+})
+
+test_that("rule 63 does not judge a form without patient days", {
+  ds <- substance_slots_ds(c("J01CA04", "J01CA04"), c(6L, 6L), patient_days = NA_integer_)
+  expect_equal(nrow(neoipcr:::validation_rule_63(ds, NULL)), 0L)
+  # No form data for the end event at all.
+  ds <- substance_slots_ds(c("J01CA04", "J01CA04"), c(6L, 6L))
+  ds$surveillanceEndData <- ds$surveillanceEndData[0L, ]
+  expect_equal(nrow(neoipcr:::validation_rule_63(ds, NULL)), 0L)
+})
+
+test_that("rule 63 honours exceptions", {
+  result <- neoipcr:::validation_rule_63(
+    substance_slots_ds(c("J01CA04", "J01CA04"), c(6L, 6L)),
+    make_test_exceptions(63L, enrollment_key = 1L))
+  expect_equal(nrow(result), 0L)
+})
+
+test_that("rule 63 judges without an antibiotic days column, which it never reads", {
+  ds <- substance_slots_ds(c("J01CA04", "J01CA04"), c(6L, 6L))
+  ds$surveillanceEndData$ab_days <- NULL
+  expect_no_warning(result <- neoipcr:::validation_rule_63(ds, NULL))
+  expect_equal(nrow(result), 1L)
+})
+
+test_that("rules 52 to 54, 62, and 63 skip without a warning when a slot column or a bound is absent", {
   slot_rules <- list(neoipcr:::validation_rule_52, neoipcr:::validation_rule_53,
-                     neoipcr:::validation_rule_54, neoipcr:::validation_rule_62)
+                     neoipcr:::validation_rule_54, neoipcr:::validation_rule_62,
+                     neoipcr:::validation_rule_63)
   for (col in c("index", "substance_code", "days")) {
     for (rule in slot_rules) {
       ds <- substance_slots_ds(c("J01CA04", NA), c(3L, 2L))
@@ -612,6 +735,11 @@ test_that("rules 52 to 54 and 62 skip without a warning when a slot column or a 
   ds <- substance_slots_ds(c("J01CA04", "J01CA04"), c(3L, 4L), ab_days = 6L)
   ds$surveillanceEndData$ab_days <- NULL
   expect_no_warning(result <- neoipcr:::validation_rule_62(ds, NULL))
+  expect_null(result)
+  # Rule 63's bound is the patient days: without that column it skips.
+  ds <- substance_slots_ds(c("J01CA04", "J01CA04"), c(6L, 6L), ab_days = 6L)
+  ds$surveillanceEndData$patient_days <- NULL
+  expect_no_warning(result <- neoipcr:::validation_rule_63(ds, NULL))
   expect_null(result)
   # The option set names the substances; without it the rules cannot.
   for (rule in slot_rules) {
