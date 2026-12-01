@@ -33,13 +33,13 @@ section above it for the next changes.
   such as the peritoneum's `KMA.FA.AA` without a shunt code (68), and a procedure carrying one of the
   percutaneous abdominal drainages `KMA.JB.AE` or `PAK.JB.AE`, which a primary drain placed through an
   incision may have been coded as (69).
-* The import's validation pass gains an error for the antibiotic substance slots bounded by the patient
-  days: a substance recorded in two or more slots of one surveillance-end form whose days add up to more
-  than that form's patient days (rule 63). A substance day is an antibiotic day and an antibiotic day a
-  patient day, so the patient days bound the sum wherever the antibiotic days do not: on a form whose
-  antibiotic days go unrecorded, and on one whose antibiotic days themselves stand above the patient days.
-  A slot alone
-  above the patient days stays rule 53's, and the rule is skipped without the patient days.
+* The import's validation pass gains an error for the antibiotic substance slots bounded by the patient days: a
+  substance recorded in two or more slots of one surveillance-end form whose days add up to more than that form's
+  patient days (rule 63). A substance day is an antibiotic day and an antibiotic day a patient day, so the patient
+  days bound the sum wherever the antibiotic days do not: on a form whose antibiotic days go unrecorded, and on one
+  whose antibiotic days themselves stand above the patient days. A slot alone above the patient days stays rule
+  53's, the rule is skipped without the patient days, and rule 54 reports no pair the patient days prove a
+  mistake, which is rule 63's.
 * Validation rules 12 to 15 now judge the beginning of the enrolment window on a stay without its surveillance-end
   date: an event dated earlier than the enrolment date or the admission event is reported whether or not the stay
   has that date, and an event after the window is judged only where it does. A finding whose stay lacks the

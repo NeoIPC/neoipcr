@@ -241,11 +241,13 @@ validation_rule_53 <- function(x, exceptions)
 # the two slots' days as stored, and their sum over all the substance's
 # slots on the form beside the form's antibiotic days, which separate
 # courses cannot exceed. The sum is `NA` when no slot of the substance holds
-# a value. The antibiotic days are `NA` where the form holds no value, where
-# the end event has no form data, or where the dataset lacks the column, so
-# a pair is reported whatever the form holds. A pair whose two slots hold
-# days while the substance's sum exceeds the antibiotic days proves a
-# mistake: it is rule 62's, not this rule's.
+# a value. Each bound the pair is judged against, the form's antibiotic
+# days and its patient days, is `NA` where the form holds no value for it,
+# where the end event has no form data, or where the dataset lacks the
+# column; a pair no bound exceeds is reported whatever the form holds. A
+# pair whose two slots hold days while the substance's sum exceeds the
+# antibiotic or the patient days proves a mistake: it is rule 62's or 63's,
+# not this rule's.
 validation_rule_54 <- function(x, exceptions)
 {
   check_neoipcr_ds(x)
@@ -264,6 +266,11 @@ validation_rule_54 <- function(x, exceptions)
       dplyr::select("event_key", "ab_days")
   else
     tibble::tibble(event_key = integer(), ab_days = integer())
+  patient_days <- if ("patient_days" %in% names(x$surveillanceEndData))
+    x$surveillanceEndData |>
+      dplyr::select("event_key", "patient_days")
+  else
+    tibble::tibble(event_key = integer(), patient_days = integer())
 
   slots |>
     dplyr::inner_join(
@@ -272,8 +279,11 @@ validation_rule_54 <- function(x, exceptions)
       dplyr::join_by("event_key", "substance_code", "index" < "index_other")) |>
     dplyr::left_join(substance_days, dplyr::join_by("event_key", "substance_code")) |>
     dplyr::left_join(ab_days, dplyr::join_by("event_key")) |>
+    dplyr::left_join(patient_days, dplyr::join_by("event_key")) |>
     dplyr::filter(!dplyr::coalesce(
-      .data$days >= 1L & .data$days_other >= 1L & .data$substance_days > .data$ab_days,
+      .data$days >= 1L & .data$days_other >= 1L &
+        (.data$substance_days > .data$ab_days |
+         .data$substance_days > .data$patient_days),
       FALSE)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 54L),
@@ -346,12 +356,13 @@ validation_rule_62 <- function(x, exceptions)
 # so the sum over a substance's slots is bounded by the patient days as well
 # as by the antibiotic days: a form whose antibiotic days go unrecorded,
 # where rule 62 finds no bound, still has this one, and on a form whose
-# antibiotic days themselves stand above the patient days the substance days
-# may exceed the patient days without exceeding the antibiotic days. Only a substance in two
-# or more slots that hold days is judged, as in rule 62: a slot alone above
-# the patient days is rule 53's, and a slot without days adds nothing to the
-# sum. The rule reads the form's patient days and is skipped without them; a
-# form without a value, or an end event without form data, is not judged.
+# antibiotic days themselves stand above the patient days the substance
+# days may exceed the patient days without exceeding the antibiotic days.
+# Only a substance in two or more slots that hold days is judged, as in
+# rule 62: a slot alone above the patient days is rule 53's, and a slot
+# without days adds nothing to the sum. The rule reads the form's patient
+# days and is skipped without them; a form without a value, or an end
+# event without form data, is not judged.
 validation_rule_63 <- function(x, exceptions)
 {
   check_neoipcr_ds(x)

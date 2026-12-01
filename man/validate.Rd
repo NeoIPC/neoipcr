@@ -17,9 +17,9 @@ top, as \code{\link[=resolve_validation_exceptions]{resolve_validation_exception
 \item{rules}{Integer vector of rule ids to run; \code{NULL} (the default) runs all
 of them. An id outside \code{\link[=validation_rule_ids]{validation_rule_ids()}} is an error. A rule's
 findings are the same whatever else is selected, so rule 54, which
-leaves to rule 62 a pair of slots whose days prove a mistake (see the
-section on context fields), reports no such pair in a selection without
-rule 62.}
+leaves to rules 62 and 63 a pair of slots whose days prove a mistake
+(see the section on context fields), reports no such pair in a selection
+that omits either.}
 
 \item{exceptions}{The records to exempt from the rule that flags them:
 either the list a user writes, as \code{\link[=read_validation_exceptions]{read_validation_exceptions()}} returns
@@ -216,7 +216,9 @@ that hold days and skipped without the patient days. It bounds the sum
 where rule 62 does not: a form whose antibiotic days go unrecorded has no
 antibiotic bound but still this one, and a form whose antibiotic days
 themselves stand above the patient days lets the substance days pass the
-antibiotic days yet exceed the patient days. Rule 55
+antibiotic days yet exceed the patient days. A pair this bound proves a
+mistake is rule 63's own, not rule 54's, which leaves it whether rule 63
+runs or not. Rule 55
 flags a necrotizing enterocolitis, pneumonia or surgical site infection
 form whose secondary-BSI item is Yes without a secondary-BSI organism,
 and a necrotizing enterocolitis or pneumonia form with secondary-BSI

@@ -19,10 +19,12 @@ counting the records a warning flags in \code{validationSummary} beside the
 others. A warning flags a record the analyses can use as it
 stands although it may hide a mistake the record cannot prove: an
 enrolment open for more than 120 days, which may be a stay still going on
-(rules 43 and 44), and a substance recorded in two slots of a form, most
-often one per treatment course, whose days the analyses add up (rule 54).
-The slots of one substance adding up to more days than the form's
-antibiotic or patient days prove a mistake, and are an error
+(rules 43 and 44), a substance recorded in two slots of a form, most
+often one per treatment course, whose days the analyses add up (rule 54),
+and a procedure the group rules cannot settle from its codes alone or
+whose codes say something the form's other answers contradict (rules 66
+to 69). The slots of one substance adding up to more days than the
+form's antibiotic or patient days prove a mistake, and are an error
 (rules 62 and 63).
 }
 \seealso{

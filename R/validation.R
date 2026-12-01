@@ -459,10 +459,12 @@ validation_rule_context_fields <- function()
 #' others. A warning flags a record the analyses can use as it
 #' stands although it may hide a mistake the record cannot prove: an
 #' enrolment open for more than 120 days, which may be a stay still going on
-#' (rules 43 and 44), and a substance recorded in two slots of a form, most
-#' often one per treatment course, whose days the analyses add up (rule 54).
-#' The slots of one substance adding up to more days than the form's
-#' antibiotic or patient days prove a mistake, and are an error
+#' (rules 43 and 44), a substance recorded in two slots of a form, most
+#' often one per treatment course, whose days the analyses add up (rule 54),
+#' and a procedure the group rules cannot settle from its codes alone or
+#' whose codes say something the form's other answers contradict (rules 66
+#' to 69). The slots of one substance adding up to more days than the
+#' form's antibiotic or patient days prove a mistake, and are an error
 #' (rules 62 and 63).
 #'
 #' @returns A character vector named by rule id, in the order of
@@ -627,9 +629,9 @@ validation_summary <- function(findings)
 #' @param rules Integer vector of rule ids to run; `NULL` (the default) runs all
 #'  of them. An id outside [validation_rule_ids()] is an error. A rule's
 #'  findings are the same whatever else is selected, so rule 54, which
-#'  leaves to rule 62 a pair of slots whose days prove a mistake (see the
-#'  section on context fields), reports no such pair in a selection without
-#'  rule 62.
+#'  leaves to rules 62 and 63 a pair of slots whose days prove a mistake
+#'  (see the section on context fields), reports no such pair in a selection
+#'  that omits either.
 #' @param exceptions The records to exempt from the rule that flags them:
 #'  either the list a user writes, as [read_validation_exceptions()] returns
 #'  it, or its resolved key form as [resolve_validation_exceptions()] returns
@@ -807,7 +809,9 @@ validation_summary <- function(findings)
 #' where rule 62 does not: a form whose antibiotic days go unrecorded has no
 #' antibiotic bound but still this one, and a form whose antibiotic days
 #' themselves stand above the patient days lets the substance days pass the
-#' antibiotic days yet exceed the patient days. Rule 55
+#' antibiotic days yet exceed the patient days. A pair this bound proves a
+#' mistake is rule 63's own, not rule 54's, which leaves it whether rule 63
+#' runs or not. Rule 55
 #' flags a necrotizing enterocolitis, pneumonia or surgical site infection
 #' form whose secondary-BSI item is Yes without a secondary-BSI organism,
 #' and a necrotizing enterocolitis or pneumonia form with secondary-BSI

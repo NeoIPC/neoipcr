@@ -462,6 +462,26 @@ test_that("rule 54 reports a pair whatever the form's antibiotic days", {
   expect_true(is.na(result$context[[1]]$ab_days))
 })
 
+test_that("a pair the patient days prove a mistake goes to rule 63, not rule 54", {
+  # Rule 63's case: the substance's slots sum above the form's patient days
+  # while its antibiotic days go unrecorded, so rule 62 cannot judge them.
+  # The pair proves a mistake through the patient days, and the same run of
+  # validate() must not report it as the warning's as well.
+  ds <- substance_slots_ds(c("J01CA04", "J01CA04"), c(7L, 7L),
+                           ab_days = NA_integer_)
+  expect_equal(nrow(neoipcr:::validation_rule_63(ds, NULL)), 1L)
+  expect_equal(nrow(neoipcr:::validation_rule_54(ds, NULL)), 0L)
+  findings <- neoipcr::validate(ds)
+  expect_equal(nrow(findings[findings$rule_id == 63L, ]), 1L)
+  expect_equal(nrow(findings[findings$rule_id == 54L, ]), 0L)
+  expect_equal(nrow(findings[findings$rule_id == 62L, ]), 0L)
+  # A sum the patient days do not bound stays the warning's.
+  ds <- substance_slots_ds(c("J01CA04", "J01CA04"), c(5L, 5L),
+                           ab_days = NA_integer_)
+  expect_equal(nrow(neoipcr:::validation_rule_63(ds, NULL)), 0L)
+  expect_equal(nrow(neoipcr:::validation_rule_54(ds, NULL)), 1L)
+})
+
 test_that("rule 54 records one finding per pair of slots", {
   result <- neoipcr:::validation_rule_54(
     substance_slots_ds(c("J01CA04", "J01CA04", "J01CA04"), c(1L, 1L, 1L)), NULL)
