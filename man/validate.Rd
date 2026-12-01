@@ -79,10 +79,10 @@ is written and translated where the document is rendered.
 \section{Severities}{
 
 An error flags a record the analyses cannot use as recorded. A warning
-flags one they can, although it may hide a mistake the record cannot
-prove; \code{\link[=validation_rule_severities]{validation_rule_severities()}} lists which rules are warnings and
-every other rule an error. \code{validate()} reports both
-alike; the import's validation pass removes the patient records an error
+flags one they can, although it may hide a mistake the record cannot prove;
+\code{\link[=validation_rule_severities]{validation_rule_severities()}} gives each rule's severity: a few rules are
+warnings, and every other rule is an error. \code{validate()} reports both alike;
+the import's validation pass removes the patient records an error
 flags and keeps those only a warning flags, counting both in its
 \code{validationSummary} (see \code{\link[=import_dhis2]{import_dhis2()}}). An exception exempts a
 record from a warning as from an error.

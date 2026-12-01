@@ -676,10 +676,10 @@ validation_summary <- function(findings)
 #'
 #' @section Severities:
 #' An error flags a record the analyses cannot use as recorded. A warning
-#' flags one they can, although it may hide a mistake the record cannot
-#' prove; [validation_rule_severities()] lists which rules are warnings and
-#' every other rule an error. `validate()` reports both
-#' alike; the import's validation pass removes the patient records an error
+#' flags one they can, although it may hide a mistake the record cannot prove;
+#' [validation_rule_severities()] gives each rule's severity: a few rules are
+#' warnings, and every other rule is an error. `validate()` reports both alike;
+#' the import's validation pass removes the patient records an error
 #' flags and keeps those only a warning flags, counting both in its
 #' `validationSummary` (see [import_dhis2()]). An exception exempts a
 #' record from a warning as from an error.
