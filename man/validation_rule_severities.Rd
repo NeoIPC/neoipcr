@@ -21,11 +21,13 @@ stands although it may hide a mistake the record cannot prove: an
 enrolment open for more than 120 days, which may be a stay still going on
 (rules 43 and 44), a substance recorded in two slots of a form, most
 often one per treatment course, whose days the analyses add up (rule 54),
-and a procedure the group rules cannot settle from its codes alone or
-whose codes say something the form's other answers contradict (rules 66
-to 69). The slots of one substance adding up to more days than the
-form's antibiotic or patient days prove a mistake, and are an error
-(rules 62 and 63).
+a procedure the group rules cannot settle from its codes alone or whose
+codes say something the form's other answers contradict (rules 66 to 69),
+and a patient with no recorded birth weight beside a recorded gestational
+age, which leaves that patient out of the reports of a birth-weight class
+while the overall and gestational-age reports keep it (rule 73). The slots
+of one substance adding up to more days than the form's antibiotic or
+patient days prove a mistake, and are an error (rules 62 and 63).
 }
 \seealso{
 Other validation:

@@ -79,10 +79,10 @@ is written and translated where the document is rendered.
 \section{Severities}{
 
 An error flags a record the analyses cannot use as recorded. A warning
-flags one they can, although it may hide a mistake the record cannot
-prove: rules 43, 44, 54, and 66 to 69 are warnings, every other rule an
-error, as \code{\link[=validation_rule_severities]{validation_rule_severities()}} lists them. \code{validate()} reports both
-alike; the import's validation pass removes the patient records an error
+flags one they can, although it may hide a mistake the record cannot prove;
+\code{\link[=validation_rule_severities]{validation_rule_severities()}} gives each rule's severity: a few rules are
+warnings, and every other rule is an error. \code{validate()} reports both alike;
+the import's validation pass removes the patient records an error
 flags and keeps those only a warning flags, counting both in its
 \code{validationSummary} (see \code{\link[=import_dhis2]{import_dhis2()}}). An exception exempts a
 record from a warning as from an error.
@@ -92,7 +92,7 @@ record from a warning as from an error.
 
 Each rule records the fields below in \code{context}, identifies its finding
 by the key named as its level, and is exempted by an exception record
-written at that level: the patient alone for rules 1 and 56–58, the
+written at that level: the patient alone for rules 1, 56–58, and 73, the
 patient and the enrolment date for an enrolment-level rule, and the
 event's type and date as well for an event-level rule, the type being one
 the rule concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60
@@ -266,6 +266,23 @@ the gestational age, under the pseudonymized patient tier or with
 \code{"gestational_age"} left out of \code{patient_columns}. It is not an
 eligibility rule, and it reads \code{gest_age} as rule 57 does.
 
+Rule 73 flags a patient with no recorded birth weight beside a recorded
+gestational age, in either of its forms. The registration form of a site
+outside the NeoDeco trial requires a birth weight only where the
+gestational age is missing, so it records such a patient as the form
+allows. The birth weight divides the reports: a patient without one falls
+outside each birth-weight range and leaves the reports of those ranges,
+while the overall report and the gestational-age reports keep it. The
+Validation Report queries the missing value so the team can record it if
+the infant has one; the query removes nothing, since these infants stay in
+the surveillance. Rule 73 records no context and is a warning: the pass
+keeps the patient. It reads the gestational age only to stay disjoint from
+rule 57, which flags the record holding no gestational age either and is
+an error: no patient is flagged by both. It reads the three patient
+attributes rule 57 reads, which the import fetches for its pass whatever
+\code{patient_columns} selects; a dataset validated without them skips the
+rule.
+
 Rules 59 to 61 hold a completed infection form to the case definition the
 client checks when the form is completed and without which it refuses to
 complete it, so a form they flag reached the dataset around that check:
@@ -331,6 +348,7 @@ being a compulsory value of the form, which no rule checks.\tabular{lll}{
    61 \tab \code{event_key} \tab \code{infection_type} \cr
    62 \tab \code{enrollment_key} \tab \code{substance_code}, \code{substance}, \code{substance_days}, \code{ab_days} — one finding per substance and form \cr
    63 \tab \code{enrollment_key} \tab \code{substance_code}, \code{substance}, \code{substance_days}, \code{patient_days} — one finding per substance and form \cr
+   73 \tab \code{patient_key} \tab none \cr
 }
 }
 
