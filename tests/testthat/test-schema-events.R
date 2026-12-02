@@ -208,7 +208,7 @@ test_that("isTest absent under pseudo-event even with include_test_data = TRUE",
   expect_false("isTest" %in% names(schema))
 })
 
-# ---- Entity-level companion atoms (phase-b-event-details) ---------------
+# ---- Entity-level companion atoms ---------------------------------------
 
 test_that("events_cols: user fields gated by include_user != 'no' × full", {
   opts_off <- dhis2_dataset_options(

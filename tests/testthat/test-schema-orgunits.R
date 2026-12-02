@@ -1,6 +1,5 @@
-# Tests for R/schema-orgunits.R — entity column declarations for the
-# org-unit hierarchy (World Bank classes today; countries / hospitals /
-# departments in subsequent Phase B sub-tasks).
+# Tests for R/schema-orgunits.R — the column declarations of the metadata
+# entities derived from organisation units.
 #
 # These tests are schema-engine level: they exercise the column lists
 # and `compile_schema()` output directly, without constructing DHIS2

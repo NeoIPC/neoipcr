@@ -301,6 +301,9 @@ section above it for the next changes.
   and the Validation Report queries the missing value for the team to record it. The rule reads the
   gestational age only to stay disjoint from rule 57, the error that flags a record holding neither
   value.
+* `calculate_department_data()` and `calculate_reference_data()` take about a third less time: the
+  resistance tables find the node of the bundled tree each infectious agent is recorded at, and every
+  reader and assertion builds a tibble's shape from its schema, at a fraction of the earlier cost.
 
 # neoipcr 0.0.0.9008
 

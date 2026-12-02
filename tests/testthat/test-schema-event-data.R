@@ -191,8 +191,7 @@ test_that("event_data_attribute_cols: five companions per DE (storedBy + created
 
   # Full: all five companions present. DHIS2 DataValue.java carries all
   # five audit fields (storedBy, createdBy, updatedBy, createdAt,
-  # updatedAt) per data value. Extended from three to five companions
-  # in phase-b-event-details.
+  # updatedAt) per data value.
   for (suffix in c("_storedBy", "_createdBy", "_updatedBy",
                    "_createdAt", "_updatedAt"))
     expect_true(paste0("dol", suffix) %in% names(s_full), info = suffix)

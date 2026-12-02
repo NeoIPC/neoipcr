@@ -209,9 +209,8 @@ test_that("patients_cols: entity-level storedBy/createdBy/updatedBy gated on inc
   no_user <- do.call(dhis2_dataset_options, c(base, list(include_user = "no")))
   with_user <- do.call(dhis2_dataset_options,
                        c(base, list(include_user = "full")))
-  # `storedBy` added in phase-b-event-details (latent-drop symmetric
-  # with enrollments + events — TrackedEntity.java carries it at
-  # entity level; previously only per-TEA storedBy was captured).
+  # TrackedEntity.java carries `storedBy` at entity level, as enrollments
+  # and events carry theirs, beside the per-attribute `storedBy`.
   user_cols <- c("storedBy", "createdBy", "updatedBy")
   for (col in user_cols) {
     expect_false(col %in% names(

@@ -40,6 +40,8 @@ Suggests:
 Config/Needs/data-raw:
     yaml12 (>= 0.2.0)
 Config/testthat/edition: 3
+Config/testthat/parallel: true
+Config/testthat/start-first: calc-api-benchmark, import-dhis2, calc-api, calc-api-provenance, calc-tables
 Config/roxygen2/version: 8.0.0
 Collate:
     'cache.R'

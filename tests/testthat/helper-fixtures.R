@@ -13,10 +13,34 @@
 # existing tests assume.
 .valid_inclusions <- c("org_unit_attributes", "duplicate_tracked_entity_type")
 
+# The metadata read_test_metadata() has read, by its arguments, in this worker
+# (each test worker sources the helpers itself). Reading it costs more than the
+# rest of most fixtures together, so each argument set is read once per worker
+# and shared. Two things besides the arguments shape a read: the World Bank
+# fiscal year it takes follows Sys.Date(), and the pseudonymous country keys
+# are drawn in a random order, so the tests that share a read share one draw,
+# which still varies across workers and runs. No test may rely on a key's
+# order. Sharing is safe because the result holds no reference object, which
+# read_test_metadata() asserts: a test that changes its copy changes no other
+# test's. An error is never stored, so the tests of a refusal see it each time.
+.test_metadata <- new.env(parent = emptyenv())
+
+# Whether `x` holds anything a copy would share with its original rather than
+# duplicate: an environment, a function (whose enclosure is one), an external
+# pointer, or a weak reference.
+.holds_reference <- function(x) {
+  if (is.environment(x) || is.function(x) ||
+      typeof(x) %in% c("externalptr", "weakref"))
+    return(TRUE)
+  parts <- c(if (is.list(x)) unclass(x), attributes(x))
+  any(vapply(parts, .holds_reference, logical(1)))
+}
+
 #' Read static JSON fixtures and return processed metadata.
 #'
 #' Loads fixture files from tests/testthat/fixtures/, merges them into a single
-#' metadata list, and passes the result through read_metadata().
+#' metadata list, and passes the result through read_metadata(), once per
+#' argument set and worker (see `.test_metadata`).
 #'
 #' @param exclude Character vector of components to omit. See .valid_exclusions
 #'   for allowed values.
@@ -39,6 +63,10 @@ read_test_metadata <- function(
     rlang::abort(c(
       paste0("Unknown inclusion(s): ", paste(bad, collapse = ", ")),
       "i" = paste0("Valid values: ", paste(.valid_inclusions, collapse = ", "))))
+
+  key <- rlang::hash(list(exclude, include, dataset_options))
+  if (!is.null(read <- .test_metadata[[key]]))
+    return(read)
 
   fixture_path <- testthat::test_path("fixtures")
   read_fixture <- function(name) {
@@ -110,7 +138,13 @@ read_test_metadata <- function(
     metadata$optionGroupSets <- c(metadata$optionGroupSets, am$optionGroupSets)
   }
 
-  read_metadata(metadata, dataset_options)
+  read <- read_metadata(metadata, dataset_options)
+  if (.holds_reference(read))
+    rlang::abort(
+      "read_metadata() returned a reference object, which tests would share.",
+      .internal = TRUE)
+  .test_metadata[[key]] <- read
+  read
 }
 
 
@@ -326,7 +360,7 @@ make_test_events <- function(
     enrollment_key       = enrollment_keys[keys],
     patient_key          = patient_keys[keys],
     isTest               = rep(FALSE, n),
-    # Entity-level user fields (phase-b-event-details).
+    # Entity-level user fields.
     storedBy             = rep(1L, n),
     createdBy            = rep(1L, n),
     updatedBy            = rep(1L, n),
@@ -1149,7 +1183,7 @@ make_calc_test_ds <- function() {
   md$countries         <- make_test_metadata_countries()
   md$worldBankClasses  <- make_test_metadata_wb_classes()
   md$eventTypes        <- make_test_metadata_event_types()
-  # calculate_*_data preconditions (Phase C6) require the link-privacy
+  # The preconditions of calculate_*_data() require the link-privacy
   # gates non-"no". Defaults are "no" — set them explicitly here so
   # make_calc_test_ds() produces a dataset that the calc pipeline
   # accepts.

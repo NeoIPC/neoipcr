@@ -69,7 +69,7 @@ Untagged bullets are the NeoIPC **universal** guardrails, localized to this repo
 From the package root:
 
 - `devtools::document()`: regenerate `NAMESPACE` and `man/` from the Roxygen blocks.
-- `devtools::test()`, or `devtools::test_active_file("tests/testthat/test-<name>.R")` for one file: run the tests.
+- `devtools::test()`, or `devtools::test_active_file("tests/testthat/test-<name>.R")` for one file: run the tests. The test files run in parallel, on as many R sessions as the `Ncpus` option names, else the `TESTTHAT_CPUS` environment variable, else 2; set one to a machine's number of cores.
 - `devtools::check()`: run `R CMD check`.
 - `Rscript scripts/coverage.R`: write the `covr` report to `coverage.html` and open it, unless the argument is `quiet`.
 - `Rscript tools/update_po.R`: regenerate `po/R-neoipcr.pot`, merge it into each `po/R-<lang>.po`, and compile the `.mo` files; it needs GNU gettext's `msgmerge` and `msgfmt` reachable from R.
@@ -86,7 +86,7 @@ Every new function and file lands in its place, or `R/` decays silently; if in d
 - **`dhis2-*.R`**: DHIS2-specific internals (connection, metadata, readers).
 - **`validation-rules-*.R`**: one file per validation domain; the registry and `validate()` stay in `validation.R`, the exception list in `validation-exceptions.R`.
 - **`data-protection.R`**: the data-protection assertions alone.
-- **`tests/testthat/test-<name>.R`**: the tests of `R/<name>.R`.
+- **`tests/testthat/test-<name>.R`**: the tests of `R/<name>.R`, or `test-<name>-<theme>.R` for a theme of them where one file would bound a parallel run.
 
 ### Function Placement
 

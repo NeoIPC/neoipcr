@@ -8,7 +8,7 @@
 # assert the tail via `assert_schema()`.
 #
 # Internal — no `@export`. Used by `R/schema-cols-shared.R` and the
-# per-domain `R/schema-*.R` files landed in Phase B.
+# per-domain `R/schema-*.R` files.
 
 # Construct a schema_col atom.
 #
@@ -29,9 +29,10 @@ schema_col <- function(name, type,
                        factor_levels = NULL,
                        levels_source = c("fixed", "data"))
 {
-  if (!is.character(name) || length(name) != 1L)
-    rlang::abort("`name` must be a single character string.", .internal = TRUE)
-  if (length(type) != 0L)
+  if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name))
+    rlang::abort("`name` must be a single non-empty character string.",
+                 .internal = TRUE)
+  if (is.null(type) || length(type) != 0L)
     rlang::abort("`type` must be a zero-length vector (e.g. `integer()`).",
                  .internal = TRUE)
   if (!is.function(include_when))
@@ -104,29 +105,34 @@ compile_schema <- function(cols, opts)
   if (!entity_exists(cols, opts))
     return(tibble::tibble())
 
-  included <- purrr::keep(cols, \(c) isTRUE(c$include_when(opts)))
+  included <-
+    cols[vapply(cols, \(c) isTRUE(c$include_when(opts)), logical(1))]
 
   if (length(included) == 0L)
     return(tibble::tibble())
 
-  fields <- purrr::map(included, \(c) {
+  fields <- lapply(included, \(c) {
     if (!is.null(c$factor_levels))
       factor(character(), levels = c$factor_levels)
     else
       c$type
   })
-  names(fields) <- purrr::map_chr(included, \(c) c$name)
+  names(fields) <- vapply(included, \(c) c$name, character(1))
 
-  tibble::tibble(!!!fields)
+  # `tibble(!!!fields)` is not used: it evaluates each column as a quosure and
+  # costs 5 to 20 times what `as_tibble()` does, by the number of columns, on
+  # a path every reader, assertion, and test fixture takes many times over.
+  # From the atoms `schema_col()` accepts, both build the same tibble and
+  # refuse a duplicated name alike.
+  tibble::as_tibble(fields)
 }
 
 # Column names from the compiled schema — used to pin factor levels on a
 # `pivot_wider(names_from = …)` column via `factor(x, levels = schema_codes(...))`
 # before `pivot_wider(..., names_expand = TRUE)`.
 #
-# For now returns every compiled column name. The events/per-event-type
-# phases may refine this to only pivot-produced codes (vs. link keys and
-# inherited hierarchy keys) when the need is concrete.
+# Returns every compiled column name, link keys and inherited hierarchy keys
+# included.
 schema_codes <- function(cols, opts)
 {
   names(compile_schema(cols, opts))

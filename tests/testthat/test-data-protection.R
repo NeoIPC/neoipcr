@@ -1,17 +1,9 @@
-# Tests for R/data-protection.R — assert_data_protection()
-# The authoritative data-protection guardian (renamed from
-# apply_data_removal in Phase C1).
-#
-# Semantics changed with the rename: the old scrubber removed columns
-# that the user had opted out of; the new asserter verifies that the
-# readers already removed them under the schema contract. Tests cover
-# both the happy path (assertion passes when the ds is schema-compliant)
-# and the failure path (assertion aborts when a reader regression leaks
-# a forbidden column).
-#
-# Phase-b-event-details removed the `eventDetails` sidecar (merged into
-# `events`); the last remaining scrub shim is gone, so the guardian is
-# now purely assertions.
+# Tests for R/data-protection.R — assert_data_protection(), the
+# authoritative data-protection guardian. It removes nothing: it verifies
+# that the readers removed every column the user opted out of, under the
+# schema contract. The tests cover both the happy path (the assertion
+# passes when the ds is schema-compliant) and the failure path (it aborts
+# when a reader regression leaks a forbidden column).
 
 # Build a fully-populated dataset once for reuse across tests.
 base_ds <- make_populated_test_ds()
@@ -217,10 +209,8 @@ for (level in c("department", "hospital", "country", "world_bank_class")) {
   })
 }
 
-# `eventDetails` scrub-shim tests removed in phase-b-event-details —
-# the sidecar tibble was merged into `events`, and the `event` id on
-# events is now schema-gated by `events_cols`. Coverage of the
-# `events$event` gate lives in `test-schema-events.R`.
+# The `event` id on events is gated by `events_cols`, and
+# `test-schema-events.R` covers that gate.
 
 # --- Full-restriction smoke -------------------------------------------
 

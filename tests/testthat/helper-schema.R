@@ -1,7 +1,7 @@
 # Test helpers for the schema engine.
 #
 # `expect_schema_matches(x, expected)` is the workhorse assertion used by
-# every Phase B entity test: the actual reader output must match the
+# every entity schema test: the actual reader output must match the
 # expected 0-row compiled schema on column names, order, base class, and
 # fixed-levels factor level lists.
 #

@@ -31,9 +31,18 @@ test_that("schema_col accepts levels_source = 'data' for data-derived factors", 
 test_that("schema_col rejects invalid inputs with actionable messages", {
   expect_error(
     neoipcr:::schema_col(c("a", "b"), integer()),
-    "single character string")
+    "single non-empty character string")
+  expect_error(
+    neoipcr:::schema_col("", integer()),
+    "single non-empty character string")
+  expect_error(
+    neoipcr:::schema_col(NA_character_, integer()),
+    "single non-empty character string")
   expect_error(
     neoipcr:::schema_col("foo", 1:3),
+    "zero-length vector")
+  expect_error(
+    neoipcr:::schema_col("foo", NULL),
     "zero-length vector")
   expect_error(
     neoipcr:::schema_col("foo", integer(), include_when = "not a function"),

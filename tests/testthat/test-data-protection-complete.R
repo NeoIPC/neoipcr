@@ -1,5 +1,5 @@
 # Tests for R/data-protection.R — comprehensive option-matrix coverage.
-# Phase C2: iterates every relevant `include_*` option against every
+# Iterates every relevant `include_*` option against every
 # tibble in a neoipcr_ds to verify the guardian's invariants hold under
 # every option combination the schema contract supports.
 #

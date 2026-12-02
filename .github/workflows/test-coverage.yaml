@@ -28,6 +28,14 @@ jobs:
           extra-packages: any::covr, any::xml2
           needs: coverage
 
+      # testthat runs the test files in parallel (Config/testthat/parallel), on two workers unless
+      # TESTTHAT_CPUS says otherwise. Each worker loads the instrumented package and saves its traces as
+      # it exits, which covr merges; under covr, testthat gives a worker 30 seconds to exit before it
+      # stops it.
+      - name: Run a test worker on every core
+        shell: bash
+        run: echo "TESTTHAT_CPUS=$(Rscript -e 'cat(parallel::detectCores())')" >> "$GITHUB_ENV"
+
       - name: Test coverage
         run: |
           covr::codecov(
@@ -42,8 +50,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-test-failures
-          path: ${{ runner.temp }}/package/tests/testthat.Rout.fail
-          # testthat writes this file only when a test fails, so its absence is the good case. The
-          # action has no `error-on-missing-files` input and silently ignores unknown ones, so what
-          # stood here did nothing and every green run still logged a warning about a missing path.
+          # covr runs the tests through tools::testInstalledPackage(), which copies them into
+          # <install_path>/<package>/<package>-tests and runs them there; R's test runner renames
+          # testthat.Rout to testthat.Rout.fail only when a test fails, so its absence is the good case.
+          path: ${{ runner.temp }}/package/neoipcr/neoipcr-tests/testthat.Rout.fail
           if-no-files-found: ignore

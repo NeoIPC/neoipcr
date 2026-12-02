@@ -267,6 +267,13 @@ jobs:
           extra-packages: any::rcmdcheck
           needs: check
 
+      # testthat runs the test files in parallel (Config/testthat/parallel), on two workers unless
+      # TESTTHAT_CPUS says otherwise. R CMD check runs the tests under --vanilla, which reads no R profile,
+      # so an Ncpus option cannot set the number, while an environment variable reaches the workers.
+      - name: Run a test worker on every core
+        shell: bash
+        run: echo "TESTTHAT_CPUS=$(Rscript -e 'cat(parallel::detectCores())')" >> "$GITHUB_ENV"
+
       - uses: r-lib/actions/check-r-package@v2
         with:
           upload-snapshots: true

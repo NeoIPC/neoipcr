@@ -956,10 +956,12 @@ infectious_agent_residual_suffix <- "~n.o.s."
 # an agent the same rows.
 .infectious_agent_memberships <- function(agents, rows, nodes = NULL) {
   closure <- internal_infectious_agent_closure
-  closure <- closure[closure$version == rows, c("input_id", "node_id", "depth")] |>
-    dplyr::mutate(
-      recorded = .data$depth == max(.data$depth),
-      .by = "input_id")
+  closure <- closure[closure$version == rows, c("input_id", "node_id", "depth")]
+  # A grouped `mutate()` is not used: over the closure's thousands of codes,
+  # each its own group, its per-group data mask costs more than ten times
+  # what `ave()` does, for every resistance category.
+  closure$recorded <-
+    closure$depth == stats::ave(closure$depth, closure$input_id, FUN = max)
   tree_nodes <- internal_infectious_agent_nodes
   tree_nodes <- tree_nodes[tree_nodes$version == rows, ]
   if (!is.null(nodes)) {
