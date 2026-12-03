@@ -113,16 +113,18 @@ import_dhis2 <- function(
       rlang::abort(c(
         gettext("An exception list needs a department tier: its records are matched within their department."),
         x = gettextf("%s is \"%s\".", "`include_department`", "no"),
-        i = gettextf("Set %s to %s or %s, or drop the exception list.",
-                     "`include_department`", "\"pseudo\"", "\"full\"")),
+        i = gettextf("Set %s to %s or %s, or set %s to keep every patient unvalidated.",
+                     "`include_department`", "\"pseudo\"", "\"full\"",
+                     "`include_invalid_patients = TRUE`")),
         class = "neoipcr_validation_needs_facts")
   }
   # Rules 64 and 65 compare a record's department with its stay's, which a
-  # department tier of "no" leaves out of every table; a pass run on such a
-  # dataset would report itself complete while two of its rules never read
-  # it, so this combination is refused like the missing tiers above. The
-  # list above names the tier its own records need, so this general check
-  # follows it.
+  # department tier of "no" leaves out of every table; both rules would
+  # skip and `.assert_no_rule_skipped()` would abort the import under
+  # `neoipcr_validation_rule_skipped` only after the last request. This
+  # check refuses the combination before the first one and names the tier
+  # it needs. The list above names the tier its own records need, so this
+  # general check follows it.
   if (dataset_options$include_patient != "no" && validation_requested &&
       dataset_options$include_department == "no")
     rlang::abort(c(
@@ -391,6 +393,20 @@ import_dhis2 <- function(
   enrollments <- enrollments_result$public
   metadata$.enrollments_internal_map <- enrollments_result$internal_map
 
+  # Rule 65 asks whether the patient's own department stands under none of
+  # its stays, a question about the whole record: the stays the reporting
+  # period narrows away further down are outside the period, not gone from
+  # the record, and the pass may not read them as gone — under a period it
+  # judges the patient on the stays this import read, which is what keeps a
+  # transfer within the network silent. The findings can name only the
+  # patients the narrowed dataset holds, so nothing reaches a dropped one.
+  # Both keys of the pair belong in the offer: the patient tier gates
+  # `patient_key` on the enrolments on its own, independently of the
+  # department tier that gates the stay's department key.
+  if (all(c("patient_key", "department_key") %in% names(enrollments)))
+    metadata$.stays_read <-
+      dplyr::select(enrollments, "patient_key", "department_key")
+
   events_result <- read_events(events_raw, enrollments, metadata, dataset_options)
   events <- events_result$public
   metadata$.events_internal_map <- events_result$internal_map
@@ -610,6 +626,7 @@ import_dhis2 <- function(
   r$metadata$.eventTypes_internal_map  <- NULL
   r$metadata$.patients_internal_map    <- NULL
   r$metadata$.enrollments_internal_map <- NULL
+  r$metadata$.stays_read               <- NULL
   r$metadata$.events_internal_map      <- NULL
   r$metadata$.reconciliation_log       <- NULL
 

@@ -49,7 +49,8 @@
 # import read for its pass whatever `patient_columns` selects and which the
 # returned dataset holds only where the caller asked for them. The fields
 # are the context fields of the registry's patient-level rules that the
-# patient schema declares, rule 56's `siblings` and rule 58's `gest_age`. A
+# patient schema declares: rule 56's `siblings`, rule 58's `gest_age`, and
+# rule 65's `department_key`. A
 # context keeps its fields and their types, so it still holds what the
 # registry declares; only the value goes.
 .mask_unreturned_patient_context <- function(findings, patients)
@@ -935,6 +936,11 @@ validation_summary <- function(findings)
 #' of one of its stays stays silent even where another stay sits elsewhere,
 #' which is what a transfer within the network looks like, and a patient
 #' without stays or without a department of its own has nothing to compare.
+#' A period-limited import judges the patient on the stays it read before
+#' the period narrowed the dataset, so a transfer within the network stays
+#' silent there too. Below the full patient tier the context holds the
+#' stays' departments with the record's own department masked, since the
+#' returned dataset does not carry it.
 #'
 #' | Rules | Level | Context fields |
 #' |---|---|---|

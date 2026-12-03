@@ -276,9 +276,10 @@ reporting it. Validation is patient-anchored: with
 \code{include_patient = "no"} there is nothing to validate, the pass is
 skipped and a list is not read. When it does run — patients present and
 this option not \code{TRUE} — it needs \code{include_enrollment} and
-\code{include_event} set to \code{"full"}, and an import asking for less, or
-handing over a malformed exception list, aborts before its first
-request; \code{TRUE} imposes no such requirement.}
+\code{include_event} set to \code{"full"} and \code{include_department} set to
+\code{"pseudo"} or \code{"full"}, and an import asking for less, or handing over
+a malformed exception list, aborts before its first request; \code{TRUE}
+imposes no such requirement.}
 
 \item{include_incomplete}{Include incomplete records into the dataset.
 Possible values are "enrollments" and "events"}

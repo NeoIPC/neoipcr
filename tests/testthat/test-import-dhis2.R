@@ -1097,9 +1097,10 @@ test_that("import_dhis2 refuses to validate patients without the full enrollment
 
 test_that("import_dhis2 refuses to validate patients without a department tier", {
   # Rules 64 and 65 compare a record's department with its stay's, which a
-  # tier of "no" leaves out of every table; the pass may not report itself
-  # complete with them left out, so the option check refuses the combination
-  # before any request.
+  # tier of "no" leaves out of every table; both rules would skip and the
+  # pass would abort under `neoipcr_validation_rule_skipped` only after its
+  # last request, so the option check refuses the combination before any
+  # request.
   m <- new_dhis2_mock(import_test_fixtures())
   httr2::local_mocked_responses(m$mock)
   expect_error(
@@ -1706,6 +1707,80 @@ test_that("import_dhis2 narrows a reporting period to the enrolments that ended 
   ds <- import_dhis2(test_conn(), import_test_opts(
     include_enrollment = "pseudo", surveillance_end_from = from_march))
   expect_setequal(as.character(ds$patients$patient_id), c("PAT_2", "PAT_3"))
+})
+
+test_that("import_dhis2 keeps a within-network transfer silent under a reporting period", {
+  # The first patient stands in the first department, with its own tracked
+  # entity there. Its first stay ends in January under that department, its
+  # second, the transfer, in February under the second one. A period from
+  # February holds the transfer and drops the January stay, yet the record
+  # sits in the department of one of its stays and rule 65 leaves it alone:
+  # a period puts stays outside itself, it does not take them from the
+  # record, so the pass judges the patient on the stays the import read.
+  fx <- import_test_fixtures(patient_eligibility = TRUE)
+  fx$organisationUnits <- read_fixture_text("orgunits-departments-2.json")
+  md <- jsonlite::fromJSON(fx$metadata, simplifyVector = FALSE)
+  md$programs[[1L]]$programStages <- c(md$programs[[1L]]$programStages, list(list(
+    id = "SurvEndStg1", name = "Surveillance-End", displayName = "Surveillance-End",
+    displayFormName = "Surveillance-End", displayDescription = "",
+    programStageDataElements = list())))
+  fx$metadata <- as.character(jsonlite::toJSON(md, auto_unbox = TRUE, null = "null"))
+  enr <- jsonlite::fromJSON(fx$enrollments, simplifyVector = FALSE)
+  transfer <- enr$enrollments[[1L]]
+  transfer$enrollment <- "ENR_3"
+  transfer$enrolledAt <- "2024-02-10T12:00:00.000"
+  transfer$orgUnit <- "OU_DEPT_2"
+  enr$enrollments <- c(enr$enrollments, list(transfer))
+  fx$enrollments <- as.character(jsonlite::toJSON(enr, auto_unbox = TRUE, null = "null"))
+  ev <- jsonlite::fromJSON(fx$events, simplifyVector = FALSE)
+  end_of <- function(id, enrollment, entity, day, unit) list(
+    event = id, programStage = "SurvEndStg1", enrollment = enrollment,
+    trackedEntity = entity, occurredAt = paste0(day, "T12:00:00.000"),
+    followup = FALSE, orgUnit = unit, dataValues = list())
+  transfer_adm <- ev$events[[1L]]
+  transfer_adm$event <- "EVT_5"
+  transfer_adm$enrollment <- "ENR_3"
+  transfer_adm$occurredAt <- "2024-02-10T12:00:00.000"
+  transfer_adm$orgUnit <- "OU_DEPT_2"
+  ev$events <- c(ev$events, list(
+    end_of("EVT_3", "ENR_1", "TE_1", "2024-01-20", "OU_DEPT_1"),
+    end_of("EVT_4", "ENR_2", "TE_2", "2024-03-01", "OU_DEPT_1"),
+    transfer_adm,
+    end_of("EVT_6", "ENR_3", "TE_1", "2024-02-20", "OU_DEPT_2")))
+  fx$events <- as.character(jsonlite::toJSON(ev, auto_unbox = TRUE, null = "null"))
+
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  # Without a period the January stay is in the dataset and holds the
+  # record silent; with it only the transfer stands, and the rule stays
+  # silent too, on the stays the import read.
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_invalid_patients = FALSE))
+  expect_equal(sum(ds$validationResults$rule_id == 65L), 0L)
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    surveillance_end_from    = as.Date("2024-02-01"),
+    include_invalid_patients = FALSE))
+  expect_true("PAT_1" %in% as.character(ds$patients$patient_id))
+  expect_equal(nrow(ds$enrollments), 1L)
+  expect_equal(sum(ds$validationResults$rule_id == 65L), 0L)
+})
+
+test_that("import_dhis2 completes for full enrolments with a department tier and no patients", {
+  # `patient_key` on the enrolments needs the patient tier, while the stay's
+  # department key needs only the department tier; the enrolment reader
+  # keys its rows on patients it does not read, so the table stands empty
+  # with the stay-side column on it. The import completes, and the stay-side
+  # snapshot for rule 65 is offered only where both keys are present.
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_patient    = "no",
+    include_enrollment = "full"))
+  expect_s3_class(ds, "neoipcr_ds")
+  expect_true("department_key" %in% names(ds$enrollments))
+  expect_false("patient_key" %in% names(ds$enrollments))
 })
 
 # ---------------------------------------------------------------------------

@@ -47,17 +47,23 @@ validation_rule_64 <- function(x, exceptions)
 # neither side and counts for nothing, and a patient with no stays or no
 # department of its own has nothing to compare and is left alone. The
 # finding names the patient; its context holds one row per stay, naming
-# the patient's own department beside that stay's.
+# the patient's own department beside that stay's. The rule compares
+# against `metadata$.stays_read` where the import supplies it — the stays
+# it read, on which a reporting period narrows nothing — and against the
+# dataset's own enrolments elsewhere.
 validation_rule_65 <- function(x, exceptions)
 {
   check_neoipcr_ds(x)
   if (!("department_key" %in% names(x$patients)))
     return(.rule_skipped(65L, "the patients' department key"))
-  if (!("department_key" %in% names(x$enrollments)))
-    return(.rule_skipped(65L, "the enrolments' department key"))
-  stays <- x$enrollments |>
-    dplyr::select("patient_key", "department_key") |>
-    dplyr::rename(enrollment_department_key = "department_key")
+  stays <- x$metadata$.stays_read
+  if (is.null(stays)) {
+    if (!("department_key" %in% names(x$enrollments)))
+      return(.rule_skipped(65L, "the enrolments' department key"))
+    stays <- x$enrollments |>
+      dplyr::select("patient_key", "department_key")
+  }
+  stays <- dplyr::rename(stays, enrollment_department_key = "department_key")
   x$patients |>
     dplyr::filter(!is.na(.data$department_key)) |>
     dplyr::select("patient_key", "department_key") |>

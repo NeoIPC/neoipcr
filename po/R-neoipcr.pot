@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.0.0.9008\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-03 19:43+0100\n"
+"POT-Creation-Date: 2026-11-29 08:51+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -345,7 +345,7 @@ msgid "DHIS2 %s (the %s test-unit lookup) could not be performed: %s"
 msgstr ""
 
 #: R/dhis2-metadata.R:69
-#: R/import-dhis2.R:304
+#: R/import-dhis2.R:291
 msgid "unknown"
 msgstr ""
 
@@ -431,81 +431,72 @@ msgstr ""
 msgid "Import both with %s, or set %s to keep every patient unvalidated."
 msgstr ""
 
-#: R/import-dhis2.R:101
-msgid "Validating patients needs a department tier: rules 64 and 65 compare a record's department with its stay's."
+#: R/import-dhis2.R:103
+msgid "%s must be %s, %s, or a data frame of exception records."
 msgstr ""
 
-#: R/import-dhis2.R:102
-#: R/import-dhis2.R:121
-#: R/import-dhis2.R:128
+#: R/import-dhis2.R:107
+msgid "An exception list needs the full patient tier: its records are matched by patient id."
+msgstr ""
+
+#: R/import-dhis2.R:108
+#: R/import-dhis2.R:115
 #: R/validation-exceptions.R:38
 msgid "%s is \"%s\"."
 msgstr ""
 
-#: R/import-dhis2.R:103
-msgid "Set %s to %s or %s, or set %s to keep every patient unvalidated."
-msgstr ""
-
-#: R/import-dhis2.R:116
-msgid "%s must be %s, %s, or a data frame of exception records."
-msgstr ""
-
-#: R/import-dhis2.R:120
-msgid "An exception list needs the full patient tier: its records are matched by patient id."
-msgstr ""
-
-#: R/import-dhis2.R:122
+#: R/import-dhis2.R:109
 msgid "Set %s (%s is kept for the matching whatever %s says), or drop the exception list."
 msgstr ""
 
-#: R/import-dhis2.R:127
+#: R/import-dhis2.R:114
 #: R/validation-exceptions.R:272
 msgid "An exception list needs a department tier: its records are matched within their department."
 msgstr ""
 
-#: R/import-dhis2.R:129
+#: R/import-dhis2.R:116
 msgid "Set %s to %s or %s, or drop the exception list."
 msgstr ""
 
-#: R/import-dhis2.R:151
+#: R/import-dhis2.R:138
 #: R/validation-exceptions.R:281
 msgid "The exception list needs %s when more than one department is imported."
 msgstr ""
 
-#: R/import-dhis2.R:157
+#: R/import-dhis2.R:144
 #: R/validation-exceptions.R:287
 msgid "Add the column, or narrow the import to one department with %s."
 msgstr ""
 
-#: R/import-dhis2.R:239
+#: R/import-dhis2.R:226
 msgid "%s and %s matched no accessible %s org unit after metadata filtering; a tracker query with no org unit would be rejected by DHIS2."
 msgstr ""
 
-#: R/import-dhis2.R:243
+#: R/import-dhis2.R:230
 msgid "%s matched no accessible %s org unit after metadata filtering; a tracker query with no org unit would be rejected by DHIS2."
 msgstr ""
 
-#: R/import-dhis2.R:248
+#: R/import-dhis2.R:235
 msgid "If a test department was selected, set %s (it is %s)."
 msgstr ""
 
-#: R/import-dhis2.R:251
+#: R/import-dhis2.R:238
 msgid "A trial's member departments may lie outside the org units the account can see."
 msgstr ""
 
-#: R/import-dhis2.R:306
+#: R/import-dhis2.R:293
 msgid "DHIS2 %s returned HTTP %s.\nResponse body:\n%s"
 msgstr ""
 
-#: R/import-dhis2.R:687
+#: R/import-dhis2.R:674
 msgid "DHIS2 version %s is outside neoipcr's supported range."
 msgstr ""
 
-#: R/import-dhis2.R:689
+#: R/import-dhis2.R:676
 msgid "Supported DHIS2 lines: %s."
 msgstr ""
 
-#: R/import-dhis2.R:692
+#: R/import-dhis2.R:679
 msgid "Reading an unsupported server is unverified: it may fail outright, or return incomplete data without reporting an error."
 msgstr ""
 
@@ -682,7 +673,7 @@ msgid "Import with %s."
 msgstr ""
 
 #: R/validation-exceptions.R:248
-#: R/validation.R:404
+#: R/validation.R:388
 msgid "%s must be a data frame of exception records."
 msgstr ""
 
@@ -707,7 +698,7 @@ msgid "An exception list for more than one department is matched by department c
 msgstr ""
 
 #: R/validation-exceptions.R:338
-#: R/validation.R:558
+#: R/validation.R:535
 msgid "Got %s."
 msgstr ""
 
@@ -801,75 +792,75 @@ msgstr ""
 msgid "rules %s do not concern the %s their records name"
 msgstr ""
 
-#: R/validation.R:282
+#: R/validation.R:266
 msgid "%s must be a single %s."
 msgstr ""
 
-#: R/validation.R:298
+#: R/validation.R:282
 msgid "The age of an open enrolment is measured against the date the data was read, which this dataset does not carry."
 msgstr ""
 
-#: R/validation.R:299
+#: R/validation.R:283
 msgid "An import records it on %s; pass %s to %s otherwise."
 msgstr ""
 
-#: R/validation.R:357
+#: R/validation.R:341
 msgid "The validation pass could not run every rule on this dataset."
 msgstr ""
 
-#: R/validation.R:359
+#: R/validation.R:343
 msgid "Rule %s did not run: the dataset lacks what it reads, which the log names."
 msgstr ""
 
-#: R/validation.R:361
+#: R/validation.R:345
 msgid "Rules %s did not run: the dataset lacks what they read, which the log names for each."
 msgstr ""
 
-#: R/validation.R:363
+#: R/validation.R:347
 msgid "The pass needs the full enrolment and event tiers with every column they declare, and the events that are not completed whenever the enrolments that are not completed are requested."
 msgstr ""
 
-#: R/validation.R:405
+#: R/validation.R:389
 msgid "Pass the list %s returns, or the key form %s returns."
 msgstr ""
 
-#: R/validation.R:421
+#: R/validation.R:405
 msgid "an exception record must name the dataset record it exempts through at least one of %s"
 msgstr ""
 
-#: R/validation.R:424
+#: R/validation.R:408
 msgid "%s must hold integer keys or %s"
 msgstr ""
 
-#: R/validation.R:428
+#: R/validation.R:412
 msgid "%s in key form must name existing rules through integer keys."
 msgstr ""
 
-#: R/validation.R:554
+#: R/validation.R:531
 msgid "%s must be a result of %s."
 msgstr ""
 
-#: R/validation.R:556
+#: R/validation.R:533
 msgid "It carries no %s attribute."
 msgstr ""
 
-#: R/validation.R:1000
+#: R/validation.R:930
 msgid "%s must be a vector of whole numbers naming validation rules."
 msgstr ""
 
-#: R/validation.R:1006
+#: R/validation.R:936
 msgid "%s names validation rules that do not exist."
 msgstr ""
 
-#: R/validation.R:1008
+#: R/validation.R:938
 msgid "Unknown rule id: %s."
 msgstr ""
 
-#: R/validation.R:1010
+#: R/validation.R:940
 msgid "Unknown rule ids: %s."
 msgstr ""
 
-#: R/validation.R:1011
+#: R/validation.R:941
 msgid "The rules are numbered %d to %d; see %s."
 msgstr ""
 

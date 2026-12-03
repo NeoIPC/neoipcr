@@ -324,7 +324,12 @@ stay of the patient (\code{department_key}, beside \code{enrollment_department_k
 one context row per stay); a patient whose record sits in the department
 of one of its stays stays silent even where another stay sits elsewhere,
 which is what a transfer within the network looks like, and a patient
-without stays or without a department of its own has nothing to compare.\tabular{lll}{
+without stays or without a department of its own has nothing to compare.
+A period-limited import judges the patient on the stays it read before
+the period narrowed the dataset, so a transfer within the network stays
+silent there too. Below the full patient tier the context holds the
+stays' departments with the record's own department masked, since the
+returned dataset does not carry it.\tabular{lll}{
    Rules \tab Level \tab Context fields \cr
    1 \tab \code{patient_key} \tab none \cr
    2 \tab \code{enrollment_key} \tab none \cr
