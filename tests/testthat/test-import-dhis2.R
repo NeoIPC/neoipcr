@@ -1766,6 +1766,72 @@ test_that("import_dhis2 keeps a within-network transfer silent under a reporting
   expect_equal(sum(ds$validationResults$rule_id == 65L), 0L)
 })
 
+test_that("import_dhis2 keeps the department metadata a warning context names", {
+  # The first patient stands in the first department, with one stay under
+  # the second one, ended in January outside the period, and one under the
+  # third, ended in February inside it. Rule 65's context names all three
+  # departments, and only the third department has a stay in the returned
+  # dataset: the metadata must keep every department a finding names, so a
+  # reader of the finding can resolve each key, while the out-of-period
+  # stay itself stays out and the fourth department, named by nothing, is
+  # still pruned.
+  fx <- import_test_fixtures(patient_eligibility = TRUE)
+  fx$organisationUnits <- paste0(
+    '{"organisationUnits": [{"id": "OU_DEPT_1", "code": "DEPT_01"},',
+    ' {"id": "OU_DEPT_2", "code": "DEPT_02"},',
+    ' {"id": "OU_DEPT_3", "code": "DEPT_03"},',
+    ' {"id": "OU_DEPT_4", "code": "DEPT_04"}]}')
+  md <- jsonlite::fromJSON(fx$metadata, simplifyVector = FALSE)
+  md$programs[[1L]]$programStages <- c(md$programs[[1L]]$programStages, list(list(
+    id = "SurvEndStg1", name = "Surveillance-End", displayName = "Surveillance-End",
+    displayFormName = "Surveillance-End", displayDescription = "",
+    programStageDataElements = list())))
+  fx$metadata <- as.character(jsonlite::toJSON(md, auto_unbox = TRUE, null = "null"))
+  enr <- jsonlite::fromJSON(fx$enrollments, simplifyVector = FALSE)
+  enr$enrollments[[1L]]$orgUnit <- "OU_DEPT_2"
+  transfer <- enr$enrollments[[1L]]
+  transfer$enrollment <- "ENR_3"
+  transfer$enrolledAt <- "2024-02-10T12:00:00.000"
+  transfer$orgUnit <- "OU_DEPT_3"
+  enr$enrollments <- c(enr$enrollments, list(transfer))
+  fx$enrollments <- as.character(jsonlite::toJSON(enr, auto_unbox = TRUE, null = "null"))
+  ev <- jsonlite::fromJSON(fx$events, simplifyVector = FALSE)
+  ev$events[[1L]]$orgUnit <- "OU_DEPT_2"
+  end_of <- function(id, enrollment, entity, day, unit) list(
+    event = id, programStage = "SurvEndStg1", enrollment = enrollment,
+    trackedEntity = entity, occurredAt = paste0(day, "T12:00:00.000"),
+    followup = FALSE, orgUnit = unit, dataValues = list())
+  transfer_adm <- ev$events[[1L]]
+  transfer_adm$event <- "EVT_5"
+  transfer_adm$enrollment <- "ENR_3"
+  transfer_adm$occurredAt <- "2024-02-10T12:00:00.000"
+  transfer_adm$orgUnit <- "OU_DEPT_3"
+  ev$events <- c(ev$events, list(
+    end_of("EVT_3", "ENR_1", "TE_1", "2024-01-20", "OU_DEPT_2"),
+    end_of("EVT_4", "ENR_2", "TE_2", "2024-03-01", "OU_DEPT_1"),
+    transfer_adm,
+    end_of("EVT_6", "ENR_3", "TE_1", "2024-02-20", "OU_DEPT_3")))
+  fx$events <- as.character(jsonlite::toJSON(ev, auto_unbox = TRUE, null = "null"))
+
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    surveillance_end_from    = as.Date("2024-02-01"),
+    include_invalid_patients = FALSE))
+  expect_equal(sum(ds$validationResults$rule_id == 65L), 1L)
+  expect_equal(nrow(ds$enrollments), 1L)
+  context_keys <- dplyr::bind_rows(
+    ds$validationResults |>
+      dplyr::filter(.data$rule_id == 65L) |>
+      dplyr::pull("context"))
+  named <- unique(c(context_keys$department_key,
+                    context_keys$enrollment_department_key))
+  expect_length(named, 3L)
+  expect_true(all(named %in% ds$metadata$departments$department_key))
+  expect_equal(nrow(ds$metadata$departments), 3L)
+})
+
 test_that("import_dhis2 completes for full enrolments with a department tier and no patients", {
   # `patient_key` on the enrolments needs the patient tier, while the stay's
   # department key needs only the department tier; the enrolment reader

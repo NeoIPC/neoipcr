@@ -258,8 +258,10 @@ filter_countries <- function(
 #' 2. **Fixed-point cascade** — link-FK orphan cleanup (`patient_key`
 #'    / `enrollment_key` / `event_key`) + hierarchy-metadata upward
 #'    cascade with **per-hierarchy-key dynamic anchor selection**
-#'    (union of every data-carrying tibble that carries the key).
-#'    Iterates until no tibble loses a row in a full pass.
+#'    (union of every data-carrying tibble that carries the key, the
+#'    `validationResults` contexts included, so every hierarchy key a
+#'    finding names resolves in the returned dataset). Iterates until
+#'    no tibble loses a row in a full pass.
 #'
 #' Every join site is **column-presence-guarded**: under link-privacy
 #' gates (`include_patient` / `include_enrollment` / `include_event`
@@ -525,9 +527,13 @@ apply_postfilter <- function(x)
 # entity that reads the org unit from — `event_<key>` and
 # `enrollment_<key>` — while patients and enrollments carry the plain
 # key; a level survives if any fact row names it under any of the
-# three. The org-unit attribute-value tables are leaves of departments
-# / hospitals and are deliberately not consulted: a value row alone
-# must not keep its org unit alive.
+# three. A finding's context names its keys under the same spellings,
+# and a finding reports the record however the rest of the dataset
+# came to go — a stay outside a reporting period, a patient removed
+# under an error — so its key must resolve for a reader of the
+# finding. The org-unit attribute-value tables are leaves of
+# departments / hospitals and are deliberately not consulted: a value
+# row alone must not keep its org unit alive.
 #
 # Returns `NULL` when no tibble carries the key (caller should skip
 # filtering in that case — there's no source of truth).
@@ -552,6 +558,11 @@ apply_postfilter <- function(x)
     if (!is.null(tib) && hk %in% names(tib))
       vals[[length(vals) + 1L]] <- tib[[hk]]
   }
+  findings <- x$validationResults
+  if (!is.null(findings) && "context" %in% names(findings))
+    for (ctx in findings$context)
+      for (fn in intersect(fact_names, names(ctx)))
+        vals[[length(vals) + 1L]] <- ctx[[fn]]
 
   if (length(vals) == 0L) return(NULL)
   unique(unlist(vals))
