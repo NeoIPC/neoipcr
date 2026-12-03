@@ -92,7 +92,7 @@ record from a warning as from an error.
 
 Each rule records the fields below in \code{context}, identifies its finding
 by the key named as its level, and is exempted by an exception record
-written at that level: the patient alone for rules 1, 56–58, and 73, the
+written at that level: the patient alone for rules 1, 56–58, 65, and 73, the
 patient and the enrolment date for an enrolment-level rule, and the
 event's type and date as well for an event-level rule, the type being one
 the rule concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60
@@ -308,7 +308,23 @@ infection form that does not meet the definition of the depth it records,
 \code{infection_type} being that depth (1 superficial incisional, 2 deep
 incisional, 3 organ/space). A form that records no depth is not flagged:
 the client judges it against none of the three definitions, the depth
-being a compulsory value of the form, which no rule checks.\tabular{lll}{
+being a compulsory value of the form, which no rule checks.
+
+Rules 64 and 65 compare a record's department with its stay's, and both
+are warnings that remove nothing: the counts already answer to the stay's
+department wherever the record was recorded, so what the two rules find
+is a record the team will want to look at, not a misread figure. Rule 64
+flags an event recorded under a department other than its stay's
+(\code{event_department_key}, beside \code{enrollment_department_key}); an empty
+side of the pair proves no difference, and the import leaves a side empty
+where the department it names is not among the imported departments.
+Rule 65
+flags a patient whose own department differs from the department of every
+stay of the patient (\code{department_key}, beside \code{enrollment_department_key},
+one context row per stay); a patient whose record sits in the department
+of one of its stays stays silent even where another stay sits elsewhere,
+which is what a transfer within the network looks like, and a patient
+without stays or without a department of its own has nothing to compare.\tabular{lll}{
    Rules \tab Level \tab Context fields \cr
    1 \tab \code{patient_key} \tab none \cr
    2 \tab \code{enrollment_key} \tab none \cr
@@ -348,6 +364,8 @@ being a compulsory value of the form, which no rule checks.\tabular{lll}{
    61 \tab \code{event_key} \tab \code{infection_type} \cr
    62 \tab \code{enrollment_key} \tab \code{substance_code}, \code{substance}, \code{substance_days}, \code{ab_days} — one finding per substance and form \cr
    63 \tab \code{enrollment_key} \tab \code{substance_code}, \code{substance}, \code{substance_days}, \code{patient_days} — one finding per substance and form \cr
+   64 \tab \code{event_key} \tab \code{event_department_key}, \code{enrollment_department_key} — one finding per drifted event \cr
+   65 \tab \code{patient_key} \tab \code{department_key}, \code{enrollment_department_key} — one finding per patient, one row per stay \cr
    73 \tab \code{patient_key} \tab none \cr
 }
 }

@@ -97,7 +97,10 @@ are "no", "pseudo" and "full"}
 values are "no", "pseudo" and "full"}
 
 \item{include_department}{Include the department into the dataset. Possible
-values are "no", "pseudo" and "full"}
+values are "no", "pseudo" and "full". A validating import needs a
+department tier, since rules 64 and 65 compare a record's department with
+its stay's (see \code{\link[=import_dhis2]{import_dhis2()}}); "no" goes with
+\code{include_invalid_patients = TRUE} alone.}
 
 \item{include_trials}{Include the NeoIPC trials the imported departments
 take part in: \code{metadata$trials} lists the trials and

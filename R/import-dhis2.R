@@ -117,6 +117,21 @@ import_dhis2 <- function(
                      "`include_department`", "\"pseudo\"", "\"full\"")),
         class = "neoipcr_validation_needs_facts")
   }
+  # Rules 64 and 65 compare a record's department with its stay's, which a
+  # department tier of "no" leaves out of every table; a pass run on such a
+  # dataset would report itself complete while two of its rules never read
+  # it, so this combination is refused like the missing tiers above. The
+  # list above names the tier its own records need, so this general check
+  # follows it.
+  if (dataset_options$include_patient != "no" && validation_requested &&
+      dataset_options$include_department == "no")
+    rlang::abort(c(
+      gettext("Validating patients needs a department tier: rules 64 and 65 compare a record's department with its stay's."),
+      x = gettextf("%s is \"%s\".", "`include_department`", "no"),
+      i = gettextf("Set %s to %s or %s, or set %s to keep every patient unvalidated.",
+                   "`include_department`", "\"pseudo\"", "\"full\"",
+                   "`include_invalid_patients = TRUE`")),
+      class = "neoipcr_validation_needs_facts")
 
   d2req_base <- dhis2_request(connection_options)
 

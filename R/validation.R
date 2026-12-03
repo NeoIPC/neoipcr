@@ -215,6 +215,14 @@ validation_rules <- list(
   list(id = 63L, level = "enrollment", event_types = "end",
        context = c("substance_code", "substance", "substance_days", "patient_days"),
        fun = validation_rule_63),
+  list(id = 64L, level = "event",
+       event_types = c("adm", "pro", "bsi", "nec", "ssi", "hap", "end"),
+       severity = "warning",
+       context = c("event_department_key", "enrollment_department_key"),
+       fun = validation_rule_64),
+  list(id = 65L, level = "patient", severity = "warning",
+       context = c("department_key", "enrollment_department_key"),
+       fun = validation_rule_65),
   # The registry lists rule ids in ascending order, with gaps where an id is
   # retired (rule 16) or a range is left unused; `validation_rule_ids()` reports
   # the ids as they stand.
@@ -466,7 +474,9 @@ validation_rule_context_fields <- function()
 #' enrolment open for more than 120 days, which may be a stay still going on
 #' (rules 43 and 44), a substance recorded in two slots of a form, most
 #' often one per treatment course, whose days the analyses add up (rule 54),
-#' a procedure the group rules cannot settle from its codes alone or whose
+#' a record standing under a department other than its stay's, which the
+#' counts answer to the stay's department anyway (rules 64 and 65), a
+#' procedure the group rules cannot settle from its codes alone or whose
 #' codes say something the form's other answers contradict (rules 66 to 69),
 #' and a patient with no recorded birth weight beside a recorded gestational
 #' age, which leaves that patient out of the reports of a birth-weight class
@@ -692,7 +702,7 @@ validation_summary <- function(findings)
 #' @section Context fields:
 #' Each rule records the fields below in `context`, identifies its finding
 #' by the key named as its level, and is exempted by an exception record
-#' written at that level: the patient alone for rules 1, 56–58, and 73, the
+#' written at that level: the patient alone for rules 1, 56–58, 65, and 73, the
 #' patient and the enrolment date for an enrolment-level rule, and the
 #' event's type and date as well for an event-level rule, the type being one
 #' the rule concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60
@@ -910,6 +920,22 @@ validation_summary <- function(findings)
 #' the client judges it against none of the three definitions, the depth
 #' being a compulsory value of the form, which no rule checks.
 #'
+#' Rules 64 and 65 compare a record's department with its stay's, and both
+#' are warnings that remove nothing: the counts already answer to the stay's
+#' department wherever the record was recorded, so what the two rules find
+#' is a record the team will want to look at, not a misread figure. Rule 64
+#' flags an event recorded under a department other than its stay's
+#' (`event_department_key`, beside `enrollment_department_key`); an empty
+#' side of the pair proves no difference, and the import leaves a side empty
+#' where the department it names is not among the imported departments.
+#' Rule 65
+#' flags a patient whose own department differs from the department of every
+#' stay of the patient (`department_key`, beside `enrollment_department_key`,
+#' one context row per stay); a patient whose record sits in the department
+#' of one of its stays stays silent even where another stay sits elsewhere,
+#' which is what a transfer within the network looks like, and a patient
+#' without stays or without a department of its own has nothing to compare.
+#'
 #' | Rules | Level | Context fields |
 #' |---|---|---|
 #' | 1 | `patient_key` | none |
@@ -950,6 +976,8 @@ validation_summary <- function(findings)
 #' | 61 | `event_key` | `infection_type` |
 #' | 62 | `enrollment_key` | `substance_code`, `substance`, `substance_days`, `ab_days` — one finding per substance and form |
 #' | 63 | `enrollment_key` | `substance_code`, `substance`, `substance_days`, `patient_days` — one finding per substance and form |
+#' | 64 | `event_key` | `event_department_key`, `enrollment_department_key` — one finding per drifted event |
+#' | 65 | `patient_key` | `department_key`, `enrollment_department_key` — one finding per patient, one row per stay |
 #' | 73 | `patient_key` | none |
 #'
 #' @family validation

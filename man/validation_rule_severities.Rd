@@ -21,7 +21,9 @@ stands although it may hide a mistake the record cannot prove: an
 enrolment open for more than 120 days, which may be a stay still going on
 (rules 43 and 44), a substance recorded in two slots of a form, most
 often one per treatment course, whose days the analyses add up (rule 54),
-a procedure the group rules cannot settle from its codes alone or whose
+a record standing under a department other than its stay's, which the
+counts answer to the stay's department anyway (rules 64 and 65), a
+procedure the group rules cannot settle from its codes alone or whose
 codes say something the form's other answers contradict (rules 66 to 69),
 and a patient with no recorded birth weight beside a recorded gestational
 age, which leaves that patient out of the reports of a birth-weight class

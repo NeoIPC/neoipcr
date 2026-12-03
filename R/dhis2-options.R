@@ -64,7 +64,10 @@
 #' @param include_hospital Include the hospital into the dataset. Possible
 #'  values are "no", "pseudo" and "full"
 #' @param include_department Include the department into the dataset. Possible
-#'  values are "no", "pseudo" and "full"
+#'  values are "no", "pseudo" and "full". A validating import needs a
+#'  department tier, since rules 64 and 65 compare a record's department with
+#'  its stay's (see [import_dhis2()]); "no" goes with
+#'  `include_invalid_patients = TRUE` alone.
 #' @param include_trials Include the NeoIPC trials the imported departments
 #'  take part in: `metadata$trials` lists the trials and
 #'  `metadata$departmentTrials` links each department to its trials by

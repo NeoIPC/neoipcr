@@ -90,6 +90,7 @@ Collate:
     'validation-rules-completeness.R'
     'validation-rules-dates.R'
     'validation-rules-definitions.R'
+    'validation-rules-departments.R'
     'validation-rules-enrollment.R'
     'validation-rules-event-timing.R'
     'validation-rules-infections.R'

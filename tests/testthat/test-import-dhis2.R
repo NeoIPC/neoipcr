@@ -997,6 +997,7 @@ test_that("import_dhis2 refuses to validate patients without the full enrollment
       include_patient          = "full",
       include_enrollment       = "full",
       include_event            = "full",
+      include_department       = "pseudo",
       include_invalid_patients = NULL)),
     "Got `NULL`", class = "neoipcr_invalid_exception_list")
   # The dates join onto `Date` columns, so text dates are refused up front.
@@ -1092,6 +1093,31 @@ test_that("import_dhis2 refuses to validate patients without the full enrollment
       include_invalid_patients = exceptions)),
     class = "neoipcr_invalid_exception_list")
   expect_false(any(grepl("/tracker/", m$urls(), fixed = TRUE)))
+})
+
+test_that("import_dhis2 refuses to validate patients without a department tier", {
+  # Rules 64 and 65 compare a record's department with its stay's, which a
+  # tier of "no" leaves out of every table; the pass may not report itself
+  # complete with them left out, so the option check refuses the combination
+  # before any request.
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+  expect_error(
+    import_dhis2(test_conn(), import_test_opts(
+      include_department       = "no",
+      include_invalid_patients = FALSE)),
+    class = "neoipcr_validation_needs_facts")
+  expect_length(m$urls(), 0L)
+
+  # Without patients the pass runs nowhere and needs nothing: a
+  # metadata-only import keeps the tier of "no".
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_patient            = "no",
+    include_enrollment         = "no",
+    include_event              = "no",
+    include_department         = "no",
+    include_invalid_patients   = FALSE))
+  expect_equal(ncol(ds$validationResults), 0L)
 })
 
 test_that("import_dhis2 keeps the records an exception list names", {
@@ -2124,8 +2150,11 @@ test_that("import_dhis2 lists the trials without departments, but links none", {
   m <- new_dhis2_mock(trials_fixtures())
   httr2::local_mocked_responses(m$mock)
 
+  # The pass is kept off: a validating import needs a department tier.
   ds <- import_dhis2(test_conn(), import_test_opts(
-    include_department = "no", include_trials = "full"))
+    include_department       = "no",
+    include_trials           = "full",
+    include_invalid_patients = TRUE))
 
   expect_setequal(ds$metadata$trials$code, c("TRIAL_A", "TRIAL_B", "TRIAL_D"))
   expect_equal(ncol(ds$metadata$departmentTrials), 0L)
@@ -2138,8 +2167,11 @@ test_that("import_dhis2 lists, without departments, the trials of every departme
   m <- new_dhis2_mock(trials_fixtures(move_second_patient = FALSE))
   httr2::local_mocked_responses(m$mock)
 
+  # The pass is kept off: a validating import needs a department tier.
   ds <- import_dhis2(test_conn(), import_test_opts(
-    include_department = "no", include_trials = "full"))
+    include_department       = "no",
+    include_trials           = "full",
+    include_invalid_patients = TRUE))
 
   expect_setequal(ds$metadata$trials$code, c("TRIAL_A", "TRIAL_B", "TRIAL_D"))
   expect_equal(ncol(ds$metadata$departmentTrials), 0L)
