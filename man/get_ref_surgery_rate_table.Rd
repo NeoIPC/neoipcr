@@ -13,8 +13,16 @@ neoipcr_ds object}
 \item{use_cache}{Use the cache. Ignored if ref is a neoipcr_ref_ds object}
 }
 \value{
-A table containing the reference rates of surgical procedures and
-the 25\%, 50\%, and 75\% quantiles
+A table containing the reference rates of surgical procedures:
+\code{n}, the procedures counted, and the wired pooled figure clustered by
+department - \code{pooled}, \code{ci_lower} and \code{ci_upper} (a pooled 0 stores no
+limits and says so with \code{no_interval}), \code{effective_value}, \code{ci_df}, and
+the flags \code{no_interval}, \code{sparse_data} and \code{df_low}, with \code{few_patients}
+and \code{n_contributing_patients} \code{FALSE} and \code{NA}; the departments' quartiles
+\code{q1}, \code{q2}, and \code{q3} with their order-statistic intervals
+\code{q1_ci_lower} to \code{q3_ci_upper} (an open side \code{NA} with its flag among
+\code{q1_ci_lower_open} to \code{q3_ci_upper_open} TRUE), the \code{q1_zero_note}, and
+the department counts \code{zero_departments} and \code{entering_departments}.
 }
 \description{
 Get the reference table with rates of surgical procedures

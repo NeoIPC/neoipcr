@@ -91,7 +91,7 @@ Where a row's return-class slug is scheduled for rename by task 1.2 (the class-s
 | 21 | `get_secondary_bsi_rate_table` | [R/calc-tables.R](R/calc-tables.R) | `(x, use_cache, include_quartiles)` | `neoipcr_tbl_sec_bsi` / `_ref` *(not in task 1.2 rename scope — see §12)* | internal-stable | stable | — | Slug `_sec_bsi` not listed in task 1.2 rename table. |
 | 22 | `neoipc_poisson_ci` | [R/ci.R](R/ci.R) | `(events, exposure, multiplier = 1000, conf.level = 0.95)` | `list(rate, lower, upper)` | external-stable | stable | `neoipc_poisson_ci` → `neoipcr_poisson_ci` (D-D) | Existing prefix `neoipc_` doesn't match package name `neoipcr`. Well-documented; has `@examples`. |
 | 23 | `neoipc_wilson_ci` | [R/ci.R](R/ci.R) | `(x, n, conf.level = 0.95)` | `list(proportion, lower, upper)` | external-stable | stable | `neoipc_wilson_ci` → `neoipcr_wilson_ci` (D-D) | Existing prefix `neoipc_` doesn't match package name `neoipcr`. Well-documented; has `@examples`. |
-| 24 | `bootstrap_quantile_ci` | [R/ci.R](R/ci.R) | `(events, exposure, type, multiplier, B, conf.level, seed)` | `tibble` (6 cols) | external-stable | experimental | `bootstrap_quantile_ci` → `neoipcr_bootstrap_quantile_ci` (D-D) | The bootstrap intervals of the departments' quartiles in the reference tables: `.department_quartiles()`, which gives the five infectious-agent tables their quartiles, and six table builders call it (the usage densities, the antibiotic utilization, the reference surgery rates, both incidence-density tables, and the secondary-BSI rates). Experimental: the quartiles' interval that §13.1.4 defines is an order-statistic interval, not this bootstrap, which keeps the departments fixed rather than resampling them. |
+| 24 | `bootstrap_quantile_ci` | [R/ci.R](R/ci.R) | `(events, exposure, type, multiplier, B, conf.level, seed)` | `tibble` (6 cols) | external-stable | experimental | `bootstrap_quantile_ci` → `neoipcr_bootstrap_quantile_ci` (D-D) | The bootstrap intervals of the departments' quartiles. No table builder calls it: every reference table's quartiles take the order-statistic interval of §13.1.4, the five infectious-agent tables through `.department_quartiles()` and every other table builder by a direct call of `.order_statistic_quartile_ci()` on the departments' rates. Experimental: an interval no report produces stands on the exported surface while §3 lists its disposition. |
 | 25 | `get_infectious_agents` | [R/infectious-agents.R](R/infectious-agents.R) | `(ids = NULL)` | `tibble` (`id`, `name`, `concept_id`, `concept_name`) | external-stable | stable | — | Each code of the NeoIPC infectious-agent list with its English name and the concept it names; the lineage and the flags stay internal (§7.5). No `locale` argument while D-F and D-H are pending. A code the list lacks returns no row, under a warning of class `neoipcr_unknown_infectious_agent_code`; `ids` that are no codes are refused (`neoipcr_invalid_infectious_agent_ids`). Roxygen model for accessors over package data (§11). |
 | 26 | `is_valid_ichi_code` | [R/ichi.R](R/ichi.R) | `(code)` | `logical` | external-stable | experimental | — | Syntax validator only. Bundling ICHI code list blocked by WHO licensing (see §7). |
 | 27 | `print.neoipcr_dhis2_conopt` | [R/dhis2-connect.R](R/dhis2-connect.R) | `(x, ...)` S3 method | `invisible(x)` | external-stable | stable | — | Dispatch class: `neoipcr_dhis2_conopt` → `neoipcr_dhis2_connection_options`. |
@@ -184,7 +184,7 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 
 ### §4.2. `neoipcr_rep_ds` → post-1.2 `neoipcr_report_ds`
 
-**Constructor site**: [R/calc-api.R:358](R/calc-api.R#L358) — `structure(..., class = c("neoipcr_rep_ds", "list"))`.
+**Constructor site**: [R/calc-api.R:410](R/calc-api.R#L410) — `structure(..., class = c("neoipcr_rep_ds", "list"))`.
 
 **Shape**: list of tibbles — computed view of an imported `neoipcr_ds`, aggregated at department level.
 
@@ -198,7 +198,7 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 - `n_departments`, `n_patients`, `n_enrollments`, `n_patient_days` — summary counts.
 - `n_surgical_departments`, `n_surgical_patients`, `n_surgical_procedures` — surgery-specific counts.
 - `n_infections` — tibble (`inf_type`, `total`).
-- Fourteen result tables: `usage_density_rate_table`, `antibiotic_utilization_table`, `surgery_rate_table`, `incidence_density_rate_table`, `dev_ass_incidence_density_rate_table`, `infectious_agent_detection_rate_per_agent_table`, `infectious_agent_detection_rate_per_inf_type_table`, `abr_infection_rate_table`, `infectious_agent_resistance_rate_table`, `secondary_bsi_rate_table`, `resistance_test_rate_table`, and the full-ontology versions of the three tables whose rows are infectious agents, `infectious_agent_detection_rate_per_agent_ontology_table`, `abr_infection_rate_ontology_table`, and `infectious_agent_resistance_rate_ontology_table` — each a tibble with factors, counts, pooled rate, and its 95 % interval, whose rates §13 defines. **No quartile columns** — that's what distinguishes `neoipcr_rep_ds` from `neoipcr_ref_ds`.
+- Fourteen result tables: `usage_density_rate_table`, `antibiotic_utilization_table`, `surgery_rate_table`, `incidence_density_rate_table`, `dev_ass_incidence_density_rate_table`, `infectious_agent_detection_rate_per_agent_table`, `infectious_agent_detection_rate_per_inf_type_table`, `abr_infection_rate_table`, `infectious_agent_resistance_rate_table`, `secondary_bsi_rate_table`, `resistance_test_rate_table`, and the full-ontology versions of the three tables whose rows are infectious agents, `infectious_agent_detection_rate_per_agent_ontology_table`, `abr_infection_rate_ontology_table`, and `infectious_agent_resistance_rate_ontology_table` — each a tibble with factors, counts, pooled rate, its exact 95 % interval, and the engine's columns of §13.1.4 beside each figure, the figures clustered by the department's own patients, whose rates §13 defines. **No quartile columns** — that's what distinguishes `neoipcr_rep_ds` from `neoipcr_ref_ds`.
 
 **Invariants**:
 
@@ -206,7 +206,7 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 - `secondary_bsi_rate_table` also carries, beside each rate, the infections followed up for a secondary BSI (`followup_n`), all infections of the type (`total_n`), and the share followed up (`followup_pooled`).
 - `infectious_agent_detection_rate_per_inf_type_table` has the rows `bsi`, `hap`, and `ssi` (`inf`), none for NEC and none for all types together (§13.8.4). Each gives two shares: the share positive among the tested (`n` over `tested`, `pooled`, `ci_lower`, `ci_upper`) and the share tested (the tested over `total`, every infection of the type; `tested_pooled`, `tested_ci_lower`, `tested_ci_upper`). The share tested is `NA` for `bsi`, whose form does not record whether a blood culture was taken and whose `tested` and `total` both count every episode.
 - Summary counts inherit the user's `dataset_options` (display-purpose metadata).
-- Result tables carry pooled-rate + CI only — no department-level distribution statistics.
+- Result tables carry the pooled rate, its exact interval, and the engine's flags and effective values — no department-level distribution statistics.
 - **Withholding invariant**: a coordinate in `withheld` covers no value. `withhold_cells()` blanks the cell's measures to `NA` — keeping the columns that name the row (its key columns and the row-layout and identity columns) and, for a figure's density and frequency pieces, their `x` axis, the axis the report draws under the withheld curve — and `check_neoipcr_rep_ds()` and `write_json()` refuse a dataset whose index marks a cell that still holds a value (class `neoipcr_withheld_value`), so a suppressed count cannot leave the package through a stored or serialized dataset. A mark covers by scope: a part names one measure in the rows its keys match, a row its every measure, a whole-table mark (empty `part` and empty `key_column`) the slot's; a coordinate may key a row by a subset of the slot's key columns, which covers every row carrying those values. `get_benchmark_data()` keeps a withheld reference row figureless, so its absent count is never read as the `0` of a row the reference lacks.
 
 **Predicates**: `is_neoipcr_rep_ds()`, `check_neoipcr_rep_ds()`, `check_neoipcr_ds_or_rep_ds()` — in [R/types-check.R](R/types-check.R).
@@ -215,16 +215,17 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 
 ### §4.3. `neoipcr_ref_ds` → post-1.2 `neoipcr_reference_ds`
 
-**Constructor site**: [R/calc-api.R:157](R/calc-api.R#L157) — `structure(..., class = c("neoipcr_ref_ds", "neoipcr_rep_ds", "list"))`. **Inherits from `neoipcr_rep_ds`.**
+**Constructor site**: [R/calc-api.R:256](R/calc-api.R#L256) — `structure(..., class = c("neoipcr_ref_ds", "neoipcr_rep_ds", "list"))`. **Inherits from `neoipcr_rep_ds`.**
 
 **Shape**: same member structure as `neoipcr_rep_ds` with additional quartile statistics.
 
 **Delta from §4.2**:
 
+- The engine columns of §4.2 stand here too; what changes is the clustering: every figure pools over the departments, takes the reference's role of §13.1.4, and the department quartiles below rest on the pooled figures.
 - Every result table gains `q1`, `q2`, `q3` (25th / 50th / 75th percentiles of department-level rates).
-- Tables for which bootstrap CIs are computed gain `q1_ci_lower` / `q1_ci_upper` / `q2_ci_lower` / `q2_ci_upper` / `q3_ci_lower` / `q3_ci_upper`.
+- Their order-statistic intervals §13.1.4 gives are stored with `q1_ci_lower` / `q1_ci_upper` / `q2_ci_lower` / `q2_ci_upper` / `q3_ci_lower` / `q3_ci_upper`, an open side `NA` with its flag among `q1_ci_lower_open` to `q3_ci_upper_open`, the note `q1_zero_note`, the counts `zero_departments` and `entering_departments`, and, in the tables that give them, `quartile_departments`.
 - `secondary_bsi_rate_table` gains `followup_q1` / `followup_q2` / `followup_q3`, the quartiles of the departments' shares of infections followed up, over the departments with at least 5 infections of the type, `NA` with fewer than 5 such departments.
-- `infectious_agent_detection_rate_per_inf_type_table` also gains the departments' quartiles of the share tested, `tested_q1` / `tested_q2` / `tested_q3`, with their bootstrap intervals (`tested_q1_ci_lower` and so on) and `tested_quartile_departments`, all `NA` for `bsi`. Each share's quartiles follow the rule of §13.1.1 over the share's own denominator, a department entering with at least 5 infections in it, at 0 without the share's events.
+- `infectious_agent_detection_rate_per_inf_type_table` also gains the departments' quartiles of the share tested, `tested_q1` / `tested_q2` / `tested_q3`, with their order-statistic intervals (`tested_q1_ci_lower` and so on) and `tested_quartile_departments`, all `NA` for `bsi`. Each share's quartiles follow the rule of §13.1.1 over the share's own denominator, a department entering with at least 5 infections in it, at 0 without the share's events.
 - `metadata$dataset_options$department_filter` is the marker `"applied"` (or `NULL` for an empty filter), never the department codes; the emitted copy is asserted to name no department. `validationSummary` and `reconciliationSummary` are carried as in §4.2.
 
 **Invariants** (in addition to §4.2):
@@ -239,7 +240,7 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 
 ### §4.4. `neoipcr_tbl_sr_ref` → post-1.2 `neoipcr_surgery_rate_table_ref` (candidate — see §3.1)
 
-**Constructor sites**: [R/calc-tables.R:569](R/calc-tables.R#L569) and [R/calc-tables.R:652](R/calc-tables.R#L652) — two `add_class()` calls in `get_ref_surgery_rate_table()`.
+**Constructor site**: [R/calc-tables.R:797](R/calc-tables.R#L797) — `get_ref_surgery_rate_table()`, whose single `add_class()` call stands at [R/calc-tables.R:938](R/calc-tables.R#L938).
 
 **Shape**: tibble (a single result table, not a dataset list).
 
@@ -250,14 +251,19 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 | `pro_cat` | factor | Procedure category code — `"overall"` or one of the ICHI-derived categories (see §7 row 1). |
 | `n` | integer | Count of procedures in category. |
 | `pooled` | double | Overall pooled rate (per-100 units). |
-| `ci_lower`, `ci_upper` | double | 95 % Poisson CI on pooled rate. |
-| `q1`, `q2`, `q3` | double | 25th / 50th / 75th percentile of department-level rates (NA when gated out). |
-| `q1_ci_lower`, `q1_ci_upper`, `q2_ci_lower`, `q2_ci_upper`, `q3_ci_lower`, `q3_ci_upper` | double | Bootstrap 95 % CI on each quartile (NA when gated out). |
+| `ci_lower`, `ci_upper` | double | Exact 95 % interval on the effective count, clustered by department. A pooled 0 stores no limits and says so with `no_interval` (§13.1.4, item 2). |
+| `effective_value`, `ci_df` | double | The design-effect-corrected count the interval runs on, and its degrees of freedom (§13.1.2). |
+| `no_interval`, `sparse_data`, `df_low`, `few_patients` | logical | The engine's flags beside every figure (§13.1.2); `few_patients` is `FALSE`, a reference's figures resting on departments, and `n_contributing_patients` is `NA`. |
+| `q1`, `q2`, `q3` | double | 25th / 50th / 75th percentile of department-level rates (`NA` when gated out, the sides then open). |
+| `q1_ci_lower`, `q1_ci_upper`, `q2_ci_lower`, `q2_ci_upper`, `q3_ci_lower`, `q3_ci_upper` | double | Order-statistic interval of each quartile, §13.1.4 — an open side `NA` with its flag TRUE. |
+| `q1_ci_lower_open` … `q3_ci_upper_open` | logical | Whether that side of the quartile interval stands open. |
+| `q1_zero_note` | logical | The §13.1.4 note on a first quartile resting on zero departments. |
+| `zero_departments`, `entering_departments` | integer | Departments at a zero rate, and departments the quartiles rank over. |
 
 **Invariants**:
 
-- Fixed category vocabulary: rows correspond to `c("cvc", "pvc", "vs", "inv", "niv", "ab", "a", "w", "r", "human_milk", "probiotic", "kangaroo_care")` plus `"overall"`. Missing categories are added as rows with `n = 0`, `pooled = NA`.
-- Quartiles dropped to `NA` when `n_departments < 5` OR when `round(100 / pooled) >= median_patient_days` (protective gate).
+- Rows are the categories the dataset's procedures fell into, plus the `"overall"` row; a category no department operated has no row. Within the table, every category's figure and quartiles divide over the departments that hold patients.
+- Quartiles are gated out (`NA`, every side open, no note) when `n_departments < 5` OR when `round(100 / pooled) >= median_patients`, the median patients per department (protective gate).
 - **No schema file** — column contract is fixed by `get_ref_surgery_rate_table()` directly (anomaly relative to `neoipcr_ds` members).
 
 **Predicates**: no dedicated `is_*` or `check_*`; callers use `inherits(x, "neoipcr_tbl_sr_ref")` directly. **This is a gap**: `pretty_names.neoipcr_tbl_sr_ref` dispatches on the class but the package does not assert it — callers constructing the class by hand bypass the schema.
@@ -1079,7 +1085,7 @@ Each subsection states the question, the recommendation with rationale, and a "P
 
 - **external-stable (22):** `import_dhis2`, `dhis2_connection_options`, `dhis2_dataset_options`, `neoipc_poisson_ci`, `neoipc_wilson_ci`, `bootstrap_quantile_ci`, `get_infectious_agents`, `is_valid_ichi_code`, `print.neoipcr_dhis2_conopt`, `neoipcr_log_config`, `neoipcr_supported_versions`, `get_cumulative_incidence_table`, the validation surface — `validate`, `validation_rule_ids`, `validation_rule_context_fields`, `validation_rule_severities`, `validation_summary`, `read_validation_exceptions`, `resolve_validation_exceptions`, `validation_exception_usage` — and the reconciliation surface, `reconciliation_ids` and `reconciliation_details`.
 - **internal-stable (21):** the 12 `get_*_table` builders, both `calculate_*_data` pipeline entries, `get_benchmark_data` (pre-rename), `pretty_names` with its two methods, `write_json`, `get_procedure_group`, `withhold_cells`.
-- **Lifecycle `experimental` (19), across both tiers:** `bootstrap_quantile_ci` (the reference tables' quartiles call it, but §13.1.4 gives them an order-statistic interval instead), `is_valid_ichi_code` (syntax-only validator; the full-code bundling task is in flight), `get_cumulative_incidence_table`, the eight validation-surface symbols and the two reconciliation-surface symbols (their shapes settle with the reports that consume them), all external-stable; `pretty_names` + its two methods (the S3 generic is unstable, and §6.6 rewrites its class-specific method at [calc-api.R:953](R/calc-api.R#L953)), `write_json` (a deliberately narrow first cut — plain lists, scalars, character vectors and dates — without a reading companion), `get_procedure_group` (the classifier of §13.9.2, its levels set with the surgery table), and `withhold_cells` (no function of the package calls it, so no consumer settles its coordinate interface), all internal-stable.
+- **Lifecycle `experimental` (19), across both tiers:** `bootstrap_quantile_ci` (no table calls it: the order-statistic interval of §13.1.4 gives every reference table its quartiles), `is_valid_ichi_code` (syntax-only validator; the full-code bundling task is in flight), `get_cumulative_incidence_table`, the eight validation-surface symbols and the two reconciliation-surface symbols (their shapes settle with the reports that consume them), all external-stable; `pretty_names` + its two methods (the S3 generic is unstable, and §6.6 rewrites its class-specific method at [calc-api.R:1227](R/calc-api.R#L1227)), `write_json` (a deliberately narrow first cut — plain lists, scalars, character vectors and dates — without a reading companion), `get_procedure_group` (the classifier of §13.9.2, its levels set with the surgery table), and `withhold_cells` (no function of the package calls it, so no consumer settles its coordinate interface), all internal-stable.
 
 **Rationale.** External-stable tier covers functions that appear in all five reports AND are documented in the auth chain / data-protection section of `.claude/rules/package-internals.md` (the auth and dataset-options trio), plus standalone statistical utilities (`neoipc_*_ci`, `bootstrap_quantile_ci`), plus the accessor over the infectious-agent list and the ICHI validator, plus the two package-configuration and introspection entry points any caller may need before importing. Everything internal-stable is load-bearing for the NeoIPC pipeline but not primarily targeted at external users — Phase 5 vignettes can expose them progressively. Everything experimental has a specific reason flagged in §3.
 
@@ -1103,7 +1109,7 @@ Task 1.4 (lifecycle badges) consumes §3's Lifecycle column verbatim — `lifecy
 
 **Recommendation.** **Reject the proposed rename. Keep `get_benchmark_data()` as-is.**
 
-**Rationale (corrected after reading the source).** The task file claims `get_benchmark_data()` "actually *computes*" — that claim is wrong. The function body in [R/calc-api.R:534–934](R/calc-api.R#L534-L934) takes pre-computed `neoipcr_rep_ds` / `neoipcr_ref_ds` inputs, prefixes their column names with the dataset name, and stitches them side-by-side via `bind_cols` / `full_join`, a table only across datasets whose stamps of it match. The roxygen at [calc-api.R:430](R/calc-api.R#L430) literally describes it as "*Creates* a NeoIPC benchmark data set *from* department report datasets and a reference data set." The only computations in the body are fix-ups for zero events: `fix_zero_event_ci()` (a small CI patch where merged-in zero-event departments produced garbage CIs) and, for the tables whose rows are infectious agents, `.complete_infectious_agent_table()`, which gives a dataset a row it lacks at 0 events, with their interval, over its own denominator of the row, and puts the rows in the reference's order; those are fix-ups, not calculation primitives.
+**Rationale (corrected after reading the source).** The task file claims `get_benchmark_data()` "actually *computes*" — that claim is wrong. The function body in [R/calc-api.R:517–974](R/calc-api.R#L517-L974) takes pre-computed `neoipcr_rep_ds` / `neoipcr_ref_ds` inputs, prefixes their column names with the dataset name, and stitches them side-by-side via `bind_cols` / `full_join`, a table only across datasets whose stamps of it match. The roxygen at [calc-api.R:413](R/calc-api.R#L413) literally describes it as "*Creates* a NeoIPC benchmark data set *from* department report datasets and a reference data set." The only computations in the body are fix-ups for zero events: `fix_zero_event_ci()` (a small CI patch where merged-in zero-event departments produced garbage CIs) and, for the tables whose rows are infectious agents, `.complete_infectious_agent_table()`, which gives a dataset a row it lacks at 0 events, over the denominator of the row where its table shares one over rows (the detection and ABR tables; a resistance table's row shares none, so the lacking row keeps no figure there) — with the interval a department's side keeps (§13.1.3) and none a reference's side prints (§13.1.4, item 2) — and puts the rows in the reference's order; those are fix-ups, not calculation primitives.
 
 So the symmetry argument with `calculate_department_data()` / `calculate_reference_data()` doesn't hold — those two compute rates and CIs from raw `neoipcr_ds`; this one combines already-computed datasets for side-by-side display.
 
@@ -1385,7 +1391,14 @@ department's figure, and a zero's upper limit (§13.1.3), while its quartiles ta
    §13.7, and the patients operated on of §13.9.3), takes a design effect of 1 whatever its figure, with a reference or
    without, since its patients are its clusters, each a 0 or a 1, and leave no clustering to correct for, so that it
    carries no degrees of freedom.
-5. **Scope:** the intervals describe neonatal departments like the participating ones.
+ 5. **Stays whose days are unknown:** a stay whose patient-days are unknown enters
+    neither a figure nor the counts printed beside it, in every table that divides by
+    days; the table drops the stay, and with it that stay's events and its known other
+    days, before it builds the denominator and the counts alike. A validated import
+    holds no such stay, the validation pass reporting it as an error (§13.1.5) and the
+    import removing the flagged patient; a table still stands without stopping on an
+    import that ran no removal pass or holds an exception.
+6. **Scope:** the intervals describe neonatal departments like the participating ones.
 
 No lower limit is printed below its measure's minimum, an open one of a quartile included: 0, but 1 for the operations
 per patient operated on (§13.9.3) and the mean days per exposed patient (§13.6.2), and 100 per 100 infections for the

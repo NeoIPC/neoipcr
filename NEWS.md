@@ -148,7 +148,7 @@ section above it for the next changes.
   where at least 5 departments enter and their median denominator exceeds the number of infections
   in which the pooled share gives 1 infection, and gives the number of departments that enter them,
   shown or not, as `quartile_departments`, and for the share tested as
-  `tested_quartile_departments`, beside `tested_q1` to `tested_q3` and their bootstrap intervals.
+  `tested_quartile_departments`, beside `tested_q1` to `tested_q3` and their intervals.
 * `get_infectious_agent_detection_rate_per_agent_table()` takes its rows from the released NeoIPC
   infectious-agent list and its reporting classification, by the new argument `rows`: `"groups"`,
   the default, over the reporting groups, below a summary block of the bacteria by Gram reaction and
@@ -163,11 +163,11 @@ section above it for the next changes.
   International Committee on Taxonomy of Viruses (ICTV) is the identifier that links its taxon
   across the releases of the ICTV Master Species List rather than its node in one release. Each row
   other than the Total is the share of the confirmed infections with an infectious agent in the
-  tree in which one at or beneath the row's node was found, with a Wilson interval, so a parent's
+  tree in which one at or beneath the row's node was found, with the engine's interval, so a parent's
   share need not be the sum of its children's; an infectious agent counts once per infection, a
   synonym as its concept, and only in a slot the form asks for. The Total gives the infectious
   agents per 100 confirmed infections, "Not listed", "Unidentifiable", and the codes the list lacks
-  included, with an exact Poisson interval and their number as `n_total_only`. The columns are
+  included, with the engine's exact gamma interval and their number as `n_total_only`. The columns are
   `level`, `rank`, `node_id`, `parent_id`, `group`, `n`, `total`, `pooled`, `ci_lower`, and
   `ci_upper`, a column of each measure per infection type (`n_bsi`, `total_bsi`, `pooled_bsi`, and
   so on), and in a reference dataset the quartiles with `quartile_departments`, by the rule of the
@@ -195,8 +195,9 @@ section above it for the next changes.
   in place of shares of the infections with an infectious agent: per category a Total, the
   infections with any infectious agent recorded resistant, "Not listed", "Unidentifiable", and the
   codes the list lacks included, `n_total_only` giving those of them that no row of the block
-  counts, then its rows, with exact Poisson intervals and the patient-days as `total`. A department
-  enters a row's quartiles with at least 50 patient-days, at 0 without the row's infections, unless
+  counts, then its rows, with the engine's exact gamma intervals, the patient-days as
+  `total`. A department enters a row's quartiles with at least 50 patient-days, at 0
+  without the row's infections, unless
   it detected infectious agents of the row's node to which the list applies the category and none
   of them has a result for it, in which case it leaves the row's pooled density, interval, and
   count as well; a Total tests all of the department's detections to which the list applies the
@@ -316,8 +317,57 @@ section above it for the next changes.
   the clustering of episodes within patients and within departments, on counts, on a share, and on
   a mean; Kish's effective number of a department's patients; and the sparse-data,
   low-degrees-of-freedom, and few-patients flags beside the measure minima that cut a
-  lower limit. None of it is exported, and the quartile figures take the bootstrap
-  interval.
+  lower limit. None of it is exported.
+* The report's rate tables now compute their figures' intervals with this engine:
+  `get_usage_density_rate_table()`, `get_antibiotic_utilization_table()`,
+  `get_incidence_density_rate_table()`, `get_surgery_rate_table()` and
+  `get_ref_surgery_rate_table()`, `get_dev_ass_incidence_density_rate_table()`,
+  `get_secondary_bsi_rate_table()`, and the five infectious-agent tables —
+  `get_infectious_agent_detection_rate_per_inf_type_table()`,
+  `get_infectious_agent_detection_rate_per_agent_table()`,
+  `get_infectious_agent_resistance_rate_table()`, `get_abr_infection_rate_table()`, and
+  `get_resistance_test_rate_table()` — store, beside each figure, the interval's
+  limits, its degrees of freedom, the effective count the
+  sparse-data flag tests, the sparse-data, low-degrees-of-freedom, and few-patients flags, and, for
+  a department's own figure, the number of its patients that contribute a positive denominator of
+  the row. The infectious-agent tables carry these columns for their per-type figures too, under
+  the type's suffix, and for the tested shares, under their `tested_` prefix. A rate of counts
+  per patients, patient-days, or device-days takes the exact Poisson (gamma) interval on the
+  effective count over the effective exposure; a share takes the exact binomial
+  (Clopper-Pearson) interval on effective counts, so no limit passes its whole.
+  `include_quartiles` now selects the clustering the figures take: `TRUE` builds the
+  reference table, pooling its figures over the departments and resting the department quartiles on
+  them, and `FALSE` builds a department's own table, whose intervals correct for the clustering of
+  the department's episodes within its patients. A share of patient-days — a device, a ventilatory
+  support, any antibiotic, a protective factor, a single substance — takes the exact binomial
+  (Clopper-Pearson) interval on an effective number of days, with the binomial design effect, so no
+  limit passes the measure's whole; a row that counts days per measure, an AWaRe category or an
+  ATC5 group header, takes the exact Poisson (gamma) interval on effective days, which can pass it.
+  A rate whose numerator counts events takes a design effect of 1 where it has none of its own to
+  rest on, so its 0 keeps the exact Poisson interval over its raw exposure.
+  A pooled 0, a full pooled share, a share whose days exceed their denominator, and a pool of fewer
+  than two departments store no limits, say so with `no_interval`, and are always flagged. A stay
+  whose patient-days are unknown now leaves every table that divides by days, and with it its known
+  other days and its events: neither the figure nor the counts printed beside it carry such a stay,
+  where such a stay formerly left those tables' sums unknown; a validated import holds none, the
+  validation pass reporting it as an error and the import removing the flagged patient. A row
+  whose day count is missing stores no figure and a flag instead of stopping the calculation. A
+  cluster whose denominator of the row is zero enters neither the figure nor the count printed
+  beside it. A benchmark table's backfilled rows stand by
+  their side's role: a reference's backfilled 0 stores no limits, flags itself, and states its
+  quartiles open, while a department's keeps its interval. In the usage, antibiotic,
+  incidence-density, and surgery tables the row a dataset lacks has no denominator of its own to
+  divide: its counts stay 0 and its `pooled` is `NA` where it once printed 0. The infectious-agent
+  detection tables and the ABR densities backfill against the denominator their rows share, so the
+  lacking row there prints a `pooled` 0 over it, with the same flags; a resistance table's row has
+  no denominator the lacking row could share either, and its `pooled` stays `NA` too.
+* The department quartiles of these tables take the order-statistic interval: between the rates of
+  two of the departments that enter the row, at the innermost ranks whose binomial tails hold at
+  most two and a half per cent each. A side whose rank does not exist, or would rest on the lowest
+  or highest rank alone, is stored open: its limit is `NA` and its flag — `q1_ci_lower_open` and
+  its siblings — says so; a reader that gated on `!is.na(q1_ci_lower)` for all three quartiles at
+  once must read the per-side flags now. `q1_zero_note`, `zero_departments`, and
+  `entering_departments` say what an interval of [0, 0] covers.
 * The new rule 73, a warning the validation pass keeps the patient for, flags a patient with a
   recorded gestational age and no recorded birth weight. The registration form of a site outside the
   NeoDeco trial asks for a birth weight only where the gestational age is missing, so such a record

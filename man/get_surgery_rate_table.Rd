@@ -12,8 +12,19 @@ get_surgery_rate_table(x, use_cache = TRUE)
 \item{use_cache}{Use the per-dataset cache to short-circuit recomputation.}
 }
 \value{
-A tibble of surgical-procedure rates per category, with pooled rate
-and CI columns.
+A tibble of surgical-procedure rates per category (\code{pro_cat}):
+\code{n}, the procedures counted - the dataset filter's orphan cascade ties
+every procedure to a surviving event, its event to a surviving
+enrollment, so this is exactly the set of procedures the figure divides -
+and the wired figure for a department's own table, clustered by patient -
+\code{pooled}, the procedures per 100 patients;
+its exact gamma interval \code{ci_lower} and \code{ci_upper} (\code{NA} on a row whose
+figure carries no interval, which \code{no_interval} then says);
+\code{effective_value}, the procedures divided by the row's design effect,
+the quantity the flags test; \code{ci_df}; the flag \code{no_interval}; and the
+flags \code{sparse_data}, \code{df_low}, and \code{few_patients} with
+\code{n_contributing_patients}, the patients that contribute a positive
+denominator of the row.
 }
 \description{
 Get the table with rates of surgical procedures

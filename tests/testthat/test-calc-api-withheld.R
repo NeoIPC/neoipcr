@@ -932,11 +932,14 @@ test_that("withholding a reference incidence count and lower bound keeps its rea
   expect_equal(merged[[idr]]$ci_upper_ref[k], plain[[idr]]$ci_upper_ref[pk])
 })
 
-test_that("a reference row the reference genuinely lacks still gets its zero-event bounds", {
+test_that("a reference row the reference genuinely lacks goes through the zero-event fill and arrives flagged without an interval", {
   # The withheld marker's job is to spare a row whose count is withheld from the
   # zero-event fill, not a row the reference does not report. Drop a row the
-  # department has from the reference: it is lacking, and keeps the zero-event
-  # interval and zero count the plain merge gives it.
+  # department has from the reference: the join backfills its count with 0 - a
+  # row the marker wrongly spared would keep `NA` there - and §13.1.4 item 2
+  # gives a reference's pooled 0 no interval: the fill leaves its limits
+  # missing and flags the row, while a department's 0 keeps its interval
+  # (§13.1.3).
   ds <- make_calc_test_ds()
   idr <- "incidence_density_rate_table"
   own <- calculate_department_data(ds, use_cache = FALSE)
@@ -946,24 +949,29 @@ test_that("a reference row the reference genuinely lacks still gets its zero-eve
   k <- which(plain[[idr]]$inf == "si")
   expect_length(k, 1L)
   expect_equal(plain[[idr]]$n_ref[k], 0L)
-  expect_equal(plain[[idr]]$ci_lower_ref[k], 0)
-  expect_false(is.na(plain[[idr]]$ci_upper_ref[k]))
+  expect_true(is.na(plain[[idr]]$ci_lower_ref[k]))
+  expect_true(is.na(plain[[idr]]$ci_upper_ref[k]))
+  expect_true(plain[[idr]]$no_interval_ref[k])
+  expect_true(plain[[idr]]$sparse_data_ref[k])
 })
 
-test_that("the builders' added zero-event rows keep their bounds on both sides", {
-  # The usage and incidence builders add each level a dataset lacks as a row with
-  # `n` 0 and no bounds (R/calc-tables.R:332 to :341 and :759 to :768). Nothing is
-  # withheld in the plain merge, so every such row must still get its zero-event
-  # interval, on the department's side and the reference's alike: the marker that
-  # spares a withheld row from the fill must not spare a row the dataset merely
-  # reports with a zero count.
+test_that("the builders' added zero-event rows keep their bounds on the department's side and arrive flagged on the reference's", {
+  # The usage builder adds each level a dataset lacks as a row with `n` 0
+  # (R/calc-tables.R:431), the incidence builder each infection type it lacks
+  # likewise (R/calc-tables.R:1148), each built with the figure its side's role
+  # gives: a department's 0 keeps its exact interval (§13.1.3), a reference's
+  # pooled 0 stores no limits and says so with `no_interval` and `sparse_data`
+  # (§13.1.4 item 2). Nothing is withheld in the plain merge, so every such row
+  # is a reported row on its way through the zero-event path: the marker that
+  # spares a withheld row must not spare one the dataset merely reports with a
+  # zero count.
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
   plain <- get_benchmark_data(own = own, ref = ref)
-  # The incidence builder backfills each infection level a dataset lacks with `n`
-  # 0 and no bounds, and the plain merge withholds nothing, so the two levels its
-  # datasets lack keep their zero-event interval on both sides.
+  # The incidence builder backfills each infection level a dataset lacks, and
+  # the plain merge withholds nothing, so the two levels the fixture's
+  # datasets lack carry the figure of their side's role on both sides.
   idr <- plain$incidence_density_rate_table
   for (level in c("hap", "nec")) {
     k <- which(as.character(idr$inf) == level)
@@ -972,16 +980,20 @@ test_that("the builders' added zero-event rows keep their bounds on both sides",
     expect_equal(idr$ci_lower_own[k], 0)
     expect_gt(idr$ci_upper_own[k], 0)
     expect_equal(idr$n_ref[k], 0L)
-    expect_equal(idr$ci_lower_ref[k], 0)
-    expect_gt(idr$ci_upper_ref[k], 0)
+    expect_true(is.na(idr$ci_lower_ref[k]))
+    expect_true(is.na(idr$ci_upper_ref[k]))
+    expect_true(idr$no_interval_ref[k])
+    expect_true(idr$sparse_data_ref[k])
   }
-  # The same invariant holds wherever a side of a density table reports a zero
-  # count: that row carries its zero-event interval. In this fixture those counts
-  # sit on the incidence sides and the usage reference's; the antibiotic and surgery
-  # tables report no zero count here, so their iterations only hold the invariant
-  # for a future fixture, and the surgery row a department lacks is checked by the
-  # surgery test below. A side with no own count column (the usage table's own, a
-  # rate over days) has no zero count to check.
+  # The same holds wherever a side of a density table reports a zero count:
+  # the department's row carries its zero-event interval, the reference's
+  # carries its flags instead of limits. In this fixture those counts sit on
+  # the incidence sides and the usage reference's; the antibiotic and surgery
+  # tables report no zero count here, so those iterations pin the columns
+  # only, and the surgery row a department lacks is checked by the surgery
+  # test below. A side with no count column (the usage table's own, a rate
+  # over days) has no zero count to check; a table with a count column must
+  # state the reference-side limits' and flags' columns too.
   for (slot in c("usage_density_rate_table", "incidence_density_rate_table",
                  "antibiotic_utilization_table", "surgery_rate_table")) {
     tbl <- plain[[slot]]
@@ -993,10 +1005,26 @@ test_that("the builders' added zero-event rows keep their bounds on both sides",
       zero <- !is.na(tbl[[n_col]]) & tbl[[n_col]] == 0
       lower <- tbl[[paste0("ci_lower_", side)]][zero]
       upper <- tbl[[paste0("ci_upper_", side)]][zero]
-      expect_false(anyNA(lower), info = paste(slot, side, "lower"))
-      expect_false(anyNA(upper), info = paste(slot, side, "upper"))
-      expect_true(all(lower == 0), info = paste(slot, side, "lower non-zero"))
-      expect_true(all(upper > 0), info = paste(slot, side, "upper non-positive"))
+      if (side == "own") {
+        expect_false(anyNA(lower), info = paste(slot, side, "lower"))
+        expect_false(anyNA(upper), info = paste(slot, side, "upper"))
+        expect_true(all(lower == 0), info = paste(slot, side, "lower non-zero"))
+        expect_true(all(upper > 0), info = paste(slot, side, "upper non-positive"))
+      } else {
+        limit_cols <- paste0(c("ci_lower_", "ci_upper_", "no_interval_",
+                               "sparse_data_"), side)
+        for (name in limit_cols)
+          expect_true(name %in% names(tbl),
+                      info = paste(slot, side, "lacks", name))
+        expect_true(all(is.na(lower)),
+                    info = paste(slot, side, "lower limits on zero rows"))
+        expect_true(all(is.na(upper)),
+                    info = paste(slot, side, "upper limits on zero rows"))
+        expect_true(all(tbl[[paste0("no_interval_", side)]][zero]),
+                    info = paste(slot, side, "no_interval unflagged"))
+        expect_true(all(tbl[[paste0("sparse_data_", side)]][zero]),
+                    info = paste(slot, side, "sparse_data unflagged"))
+      }
     }
   }
 })

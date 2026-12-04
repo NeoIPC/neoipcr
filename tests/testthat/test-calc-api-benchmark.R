@@ -84,7 +84,12 @@ test_that("get_benchmark_data gives a department the reference's rows of each in
   expect_identical(yeasts$n_ref, 0L)
   expect_identical(yeasts$total_ref, 4L)
   expect_identical(yeasts$pooled_ref, 0)
-  expect_equal(yeasts$ci_upper_ref, neoipcr::neoipc_wilson_ci(0L, 4L)$upper * 100)
+  # A reference's pooled 0 keeps no interval (§13.1.4, item 2): the row
+  # stores no limits and carries the two flags that say so.
+  expect_identical(yeasts$ci_lower_ref, NA_real_)
+  expect_identical(yeasts$ci_upper_ref, NA_real_)
+  expect_identical(yeasts$no_interval_ref, TRUE)
+  expect_identical(yeasts$sparse_data_ref, TRUE)
   expect_identical(yeasts$quartile_departments_ref,
                    bacteria$quartile_departments_ref)
   expect_identical(yeasts$q1_ref, NA_real_)
@@ -98,9 +103,20 @@ test_that("get_benchmark_data gives a department the reference's rows of each in
   expect_true(all(mrsa$n_own == 0L))
   expect_true(all(mrsa$total_own == 50L))
   expect_true(all(mrsa$pooled_own == 0))
-  expect_equal(mrsa$ci_upper_own,
+  # The block's Total stands in the department's own table at 0, and the
+  # rows the department's table lacks arrive as the benchmark's backfilled
+  # zeros, whose interval the repair fills over the same raw days. These
+  # pins hold the values, not the method behind them: one patient leaves a
+  # design effect of 1, so nothing here separates the days fallback from
+  # the events rule - the device-associated raw-device-days test in
+  # test-calc-tables.R does - and a zero numerator prints the same upper
+  # limit under the gamma-rate and the Poisson family over one exposure.
+  total <- is.na(mrsa$node_id)
+  expect_equal(mrsa$ci_upper_own[total],
+               neoipcr:::.gamma_rate_ci(0, 50, multiplier = 1000)$upper)
+  expect_equal(mrsa$ci_upper_own[!total],
                rep(neoipcr::neoipc_poisson_ci(0L, 50L, multiplier = 1000)$upper,
-                   nrow(mrsa)))
+                   sum(!total)))
 
   # The resistance rates: the department has no infection in the MRSA rows'
   # denominators, so they have no rate.
@@ -182,8 +198,11 @@ test_that("get_benchmark_data gives a dataset all its patient-days on a density 
   expect_equal(kluyvera$total_ref, 240L)
   expect_equal(kluyvera$quartile_departments_ref, 2L)
   expect_identical(kluyvera$pooled_ref, 0)
-  expect_equal(kluyvera$ci_upper_ref,
-               neoipcr::neoipc_poisson_ci(0L, 240L, multiplier = 1000)$upper)
+  # The reference's 0 on this row keeps no interval (§13.1.4, item 2).
+  expect_identical(kluyvera$ci_lower_ref, NA_real_)
+  expect_identical(kluyvera$ci_upper_ref, NA_real_)
+  expect_identical(kluyvera$no_interval_ref, TRUE)
+  expect_identical(kluyvera$sparse_data_ref, TRUE)
   expect_identical(kluyvera$q1_ref, NA_real_)
 })
 
@@ -1711,4 +1730,175 @@ test_that("get_benchmark_data gives a row of the resistance rates the reference 
     expect_identical(vre$quartile_departments_ref, rep(0L, nrow(vre)),
                      label = slot)
   }
+})
+
+test_that("get_benchmark_data leaves a backfilled reference row's quartiles open, not bare NA", {
+  # The reference: 5 departments of 100 patient-days, each with 5 sepsis with
+  # Escherichia coli (1807). The department: Enterococcus faecalis (2345),
+  # VRE, which the reference lacks. The reference's side of those rows is
+  # backfilled: its quartiles stand unknown, which the open-bound columns
+  # state - TRUE on every side, the limits `NA` - with no zero-department
+  # note and no department counts.
+  ref <- calculate_reference_data(
+    make_sepsis_findings_test_ds(
+      tibble::tibble(form = 1:25, pathogen_key = 1807L),
+      department_key = rep(1:5, each = 5)),
+    use_cache = FALSE)
+  own <- calculate_department_data(
+    make_sepsis_findings_test_ds(
+      tibble::tibble(form = 1L, pathogen_key = 2345L, vre = "yes")),
+    use_cache = FALSE)
+  benchmark <- get_benchmark_data(own = own, ref = ref)
+
+  open_sides <- paste0("q", rep(1:3, each = 2L), "_ci_",
+                       rep(c("lower", "upper"), 3L), "_open_ref")
+  for (slot in neoipcr:::infectious_agent_detection_table_names) {
+    joined <- benchmark[[slot]]
+    lacking <- !joined$node_id %in% ref[[slot]]$node_id
+    expect_gt(sum(lacking), 0L, label = slot)
+    row <- joined[lacking, ][1, ]
+    for (side in open_sides) {
+      expect_true(isTRUE(row[[side]]), label = paste(slot, side))
+    }
+    expect_identical(row[["q1_zero_note_ref"]], FALSE, label = slot)
+    expect_true(is.na(row[["q1_ci_lower_ref"]]), label = slot)
+    # The repair leaves the row in the engine's row-without-departments
+    # state: no degrees-of-freedom flags, and the reference's role asks for
+    # neither of them set.
+    expect_identical(row[["df_low_ref"]], FALSE, label = slot)
+    expect_identical(row[["few_patients_ref"]], FALSE, label = slot)
+    # The denominator the rows share is known, so the zero's effective
+    # value is a known 0.
+    expect_equal(row[["effective_value_ref"]], 0, label = slot)
+    # The mirror case: a node only the reference holds, backfilled on the
+    # department's side. Its 0 stands over the total the rows share and
+    # keeps its interval, its contributing patients are unknowable, and its
+    # department's role sets few_patients.
+    own_lacking <- !joined$node_id %in% own[[slot]]$node_id
+    expect_gt(sum(own_lacking), 0L, label = slot)
+    own_row <- joined[own_lacking, ][1, ]
+    expect_equal(own_row[["n_own"]], 0L, label = slot)
+    expect_false(is.na(own_row[["ci_upper_own"]]), label = slot)
+    expect_identical(own_row[["no_interval_own"]], FALSE, label = slot)
+    expect_identical(own_row[["df_low_own"]], FALSE, label = slot)
+    expect_identical(own_row[["few_patients_own"]], TRUE, label = slot)
+    expect_equal(own_row[["effective_value_own"]], 0, label = slot)
+  }
+})
+
+test_that("get_benchmark_data leaves a backfilled surgery reference row in the open-row state", {
+  # The department's dataset holds procedures the reference dataset lacks;
+  # the reference's side of those rows is join-repaired: its counts stay at
+  # the join's, it stores no figure, and its quartiles state the unknown as
+  # the quartile functions state it - every side open, no zero-department
+  # note - while `no_interval` and `sparse_data` say the row prints none
+  # and the side's role gives the remaining flags, FALSE for a reference.
+  own_ds <- make_calc_test_ds()
+  ref_ds <- make_infection_calc_test_ds(
+    tibble::tibble(event_type_key = "bsi"))
+  ref <- calculate_reference_data(ref_ds, use_cache = FALSE)
+  own <- calculate_department_data(own_ds, use_cache = FALSE)
+  joined <- get_benchmark_data(own = own, ref = ref)$surgery_rate_table
+  lacking <- !joined$pro_cat %in% ref$surgery_rate_table$pro_cat
+  expect_gt(sum(lacking), 0L)
+  row <- joined[lacking, ][1, ]
+  open_sides <- paste0("q", rep(1:3, each = 2L), "_ci_",
+                       rep(c("lower", "upper"), 3L), "_open_ref")
+  for (side in open_sides)
+    expect_true(isTRUE(row[[side]]), label = side)
+  expect_identical(row[["q1_zero_note_ref"]], FALSE)
+  expect_true(is.na(row[["q1_ci_lower_ref"]]))
+  expect_true(isTRUE(row[["no_interval_ref"]]))
+  expect_true(isTRUE(row[["sparse_data_ref"]]))
+  expect_identical(row[["df_low_ref"]], FALSE)
+  expect_identical(row[["few_patients_ref"]], FALSE)
+  expect_true(is.na(row[["pooled_ref"]]))
+  expect_identical(row[["n_ref"]], 0L)
+  expect_true(is.na(row[["effective_value_ref"]]))
+  expect_true(is.na(row[["ci_df_ref"]]))
+})
+
+test_that("get_benchmark_data repairs an unnamed dataset's side by its role", {
+  # A dataset passed without an argument name joins under its bare column
+  # names; its backfilled zero rows stand by their side's role exactly as a
+  # named side's do: the reference's row without its figure stores no limits
+  # and says so, with the reference's role on the remaining flags, and the
+  # department's zero keeps the filled interval and the department's flags.
+  rich_ds <- make_calc_test_ds()
+  poor_ds <- make_infection_calc_test_ds(
+    tibble::tibble(event_type_key = "bsi"))
+  own_rich <- calculate_department_data(rich_ds, use_cache = FALSE)
+  ref_poor <- calculate_reference_data(poor_ds, use_cache = FALSE)
+  ref_rich <- calculate_reference_data(rich_ds, use_cache = FALSE)
+  own_poor <- calculate_department_data(poor_ds, use_cache = FALSE)
+  open_sides <- paste0("q", rep(1:3, each = 2L), "_ci_",
+                       rep(c("lower", "upper"), 3L), "_open")
+
+  bare_ref_benchmark <- get_benchmark_data(own = own_rich, ref_poor)
+  bare_ref <- bare_ref_benchmark$surgery_rate_table
+  lacking <- !bare_ref$pro_cat %in% ref_poor$surgery_rate_table$pro_cat
+  expect_gt(sum(lacking), 0L)
+  row <- bare_ref[lacking, ][1, ]
+  for (side in open_sides)
+    expect_true(isTRUE(row[[side]]), label = side)
+  expect_identical(row[["q1_zero_note"]], FALSE)
+  expect_true(is.na(row[["pooled"]]))
+  expect_identical(row[["n"]], 0L)
+  expect_true(isTRUE(row[["no_interval"]]))
+  expect_true(isTRUE(row[["sparse_data"]]))
+  expect_identical(row[["few_patients"]], FALSE)
+  expect_identical(row[["df_low"]], FALSE)
+
+  bare_own_benchmark <- get_benchmark_data(ref = ref_rich, own_poor)
+  bare_own <- bare_own_benchmark$surgery_rate_table
+  lacking <- !bare_own$pro_cat %in% own_poor$surgery_rate_table$pro_cat
+  expect_gt(sum(lacking), 0L)
+  row <- bare_own[lacking, ][1, ]
+  # The department's own surgery table holds no quartile columns, so the
+  # repair's quartile flags have nowhere to stand on its side; the figure
+  # and its flags do as a named department's do.
+  expect_identical(row[["n"]], 0L)
+  expect_equal(row[["ci_lower"]], 0)
+  expect_false(is.na(row[["ci_upper"]]))
+  expect_identical(row[["no_interval"]], FALSE)
+  expect_true(isTRUE(row[["sparse_data"]]))
+  expect_identical(row[["few_patients"]], TRUE)
+  expect_identical(row[["df_low"]], FALSE)
+  expect_equal(row[["effective_value"]], 0)
+
+  # The infectious-agent table takes the same repair on a bare side: the
+  # lacking group nodes print at 0 with their quartile sides open and the
+  # side's role flags under the bare names. The fixture's reference holds no
+  # named detection, so every group node's denominator is 0 and both sides
+  # stand figure-less over it - only the role flags differ, and the
+  # department's few_patients is what the unnamed side's role alone cannot
+  # produce without the repair.
+  agent_slot <- "infectious_agent_detection_rate_per_agent_table"
+  detected <- bare_ref_benchmark[[agent_slot]]
+  lacking_agent <- !detected$node_id %in% ref_poor[[agent_slot]]$node_id
+  expect_gt(sum(lacking_agent), 0L)
+  agent_row <- detected[lacking_agent, ][1, ]
+  for (side in open_sides)
+    expect_true(isTRUE(agent_row[[side]]), label = side)
+  expect_identical(agent_row[["q1_zero_note"]], FALSE)
+  expect_true(is.na(agent_row[["q1_ci_lower"]]))
+  expect_identical(agent_row[["df_low"]], FALSE)
+  expect_identical(agent_row[["few_patients"]], FALSE)
+  expect_equal(agent_row[["n"]], 0L)
+  expect_equal(agent_row[["total"]], 0L)
+  expect_true(is.na(agent_row[["pooled"]]))
+  expect_true(is.na(agent_row[["effective_value"]]))
+  expect_true(isTRUE(agent_row[["no_interval"]]))
+  expect_true(isTRUE(agent_row[["sparse_data"]]))
+  detected_own <- bare_own_benchmark[[agent_slot]]
+  lacking_own <- !detected_own$node_id %in% own_poor[[agent_slot]]$node_id
+  expect_gt(sum(lacking_own), 0L)
+  own_row <- detected_own[lacking_own, ][1, ]
+  expect_equal(own_row[["n"]], 0L)
+  expect_equal(own_row[["total"]], 0L)
+  expect_true(is.na(own_row[["pooled"]]))
+  expect_true(is.na(own_row[["effective_value"]]))
+  expect_true(isTRUE(own_row[["no_interval"]]))
+  expect_true(isTRUE(own_row[["sparse_data"]]))
+  expect_identical(own_row[["few_patients"]], TRUE)
 })

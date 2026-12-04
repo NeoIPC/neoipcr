@@ -18,8 +18,11 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, clustered by patient, without those columns. FALSE is what
+a department-level report asks for.}
 
 \item{rows}{The rows of the table: \code{"groups"}, the default, over the
 reporting groups, or \code{"ontology"}, over the full ontology. A calculated
@@ -34,13 +37,20 @@ for the Total, which stays the same for a node across releases of the list
 that keep it; \code{parent_id}, the \code{node_id} of the row's parent, \code{NA} for a
 top-level row; \code{group}, the row's label; \code{n}, the infectious agents (the
 Total) or the infections (every other row) counted; \code{total}, the
-denominator; \code{pooled}, the rate per 100, \code{NA} without a denominator;
-\code{ci_lower} and \code{ci_upper}, its interval; with \code{include_quartiles}, the
-departments' quartiles \code{q1}, \code{q2}, and \code{q3}, their bootstrap intervals
-\code{q1_ci_lower} to \code{q3_ci_upper}, and \code{quartile_departments}, the number of
+denominator; \code{pooled}, the wired rate per 100, \code{NA} without a denominator;
+its exact interval \code{ci_lower} and \code{ci_upper}, \code{effective_value}, \code{ci_df},
+and the flags \code{no_interval}, \code{sparse_data}, and \code{df_low}, with
+\code{few_patients} and \code{n_contributing_patients} only meaningful in a
+department's own table;
+with \code{include_quartiles}, the departments' quartiles \code{q1}, \code{q2}, and \code{q3},
+their order-statistic intervals \code{q1_ci_lower} to \code{q3_ci_upper} (an open
+side \code{NA} with its flag among \code{q1_ci_lower_open} to \code{q3_ci_upper_open}
+TRUE), the \code{q1_zero_note}, the department counts \code{zero_departments} and
+\code{entering_departments}, and \code{quartile_departments}, the number of
 departments that enter them; \code{n_total_only}, on the Total only; and, for
-each infection type (\code{bsi}, \code{hap}, \code{nec}, and \code{ssi}), \verb{n_<type>},
-\verb{total_<type>}, \verb{pooled_<type>}, \verb{ci_lower_<type>}, and \verb{ci_upper_<type>}.
+each infection type (\code{bsi}, \code{hap}, \code{nec}, and \code{ssi}), the same measures
+under a \verb{_<type>} suffix - \verb{n_<type>}, \verb{total_<type>}, \verb{pooled_<type>},
+\verb{ci_lower_<type>}, and the rest - without quartiles.
 }
 \description{
 Counts the infectious agents that the slots of the infection forms record,
@@ -56,11 +66,13 @@ stands for, count as one infectious agent.
 \details{
 The first row, the Total, gives the infectious agents per 100 confirmed
 infections, "Not listed", "Unidentifiable", and the codes the
-infectious-agent list lacks included, with an exact Poisson interval;
+infectious-agent list lacks included, over the confirmed infections,
+clustered by department or by the department's own patients as the wired
+engine gives it;
 \code{n_total_only} gives how many of them no row counts. Every other row
 gives the share of the confirmed infections with an infectious agent in the
 tree in which an infectious agent at or beneath the row's node was found,
-with a Wilson interval. An infection counts once in each row, so a parent's
+with the same clustering. An infection counts once in each row, so a parent's
 share need not be the sum of its children's, and the shares can add up to
 more than 100\%. A table has a row for each node at or above an infectious
 agent found; each row's children follow it, siblings by their share,
@@ -87,5 +99,5 @@ department enters a row's quartiles where at least 5 confirmed infections
 are in its denominator of the row, at 0 where none of them is the row's; a
 row shows its quartiles where at least 5 departments enter and their median
 denominator exceeds the number of infections in which the pooled rate gives
-1 event; the bootstrap of their intervals takes the same departments.
+1 event; the order statistics of their intervals take the same departments.
 }

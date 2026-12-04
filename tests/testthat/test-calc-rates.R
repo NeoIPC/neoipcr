@@ -397,16 +397,17 @@ test_that("a department enters a row's quartiles with a positive denominator at 
   pooled <- tibble::tibble(row = "a", pooled = 14 / 29 * 100)
 
   r <- neoipcr:::.department_quartiles(
-    departments, pooled, by = "row", scale = 100, type = "binomial",
-    denominator = "count")
+    departments, pooled, by = "row", scale = 100, denominator = "count")
 
   expect_equal(r$quartile_departments, 5L)
   expect_equal(c(r$q1, r$q2, r$q3), c(20, 40, 60))
   expect_equal(
     r[c("q1_ci_lower", "q1_ci_upper", "q2_ci_lower", "q2_ci_upper",
         "q3_ci_lower", "q3_ci_upper")],
-    bootstrap_quantile_ci(c(0L, 1L, 2L, 3L, 4L), rep(5L, 5L),
-                          type = "binomial", multiplier = 100))
+    neoipcr:::.order_statistic_quartile_ci(
+      c(0L, 1L, 2L, 3L, 4L), rep(5L, 5L), multiplier = 100)[
+        c("q1_ci_lower", "q1_ci_upper", "q2_ci_lower", "q2_ci_upper",
+          "q3_ci_lower", "q3_ci_upper")])
 })
 
 test_that("a day denominator enters the quartiles from 50 days", {
@@ -417,17 +418,23 @@ test_that("a day denominator enters the quartiles from 50 days", {
   pooled <- tibble::tibble(row = "a", pooled = 24 / 409 * 1000)
 
   r <- neoipcr:::.department_quartiles(
-    departments, pooled, by = "row", scale = 1000, type = "poisson",
-    denominator = "days")
+    departments, pooled, by = "row", scale = 1000, denominator = "days")
 
   expect_equal(r$quartile_departments, 5L)
   rates <- c(1 / 50, 2 / 60, 3 / 70, 4 / 80, 5 / 100) * 1000
   expect_equal(c(r$q1, r$q2, r$q3),
                stats::quantile(rates, c(0.25, 0.5, 0.75), names = FALSE))
+  # With these 5 departments, only the first quartile's upper and the third
+  # quartile's lower limit rest on an inner rank; the other four sides open.
   expect_equal(
-    r$q2_ci_lower,
-    bootstrap_quantile_ci(1:5, c(50L, 60L, 70L, 80L, 100L), type = "poisson",
-                          multiplier = 1000)$q2_ci_lower)
+    r[c("q1_ci_upper", "q3_ci_lower")],
+    neoipcr:::.order_statistic_quartile_ci(
+      1:5, c(50L, 60L, 70L, 80L, 100L), multiplier = 1000)[
+        c("q1_ci_upper", "q3_ci_lower")])
+  expect_identical(
+    r[c("q1_ci_lower", "q2_ci_lower", "q2_ci_upper", "q3_ci_upper")],
+    tibble::tibble(q1_ci_lower = NA_real_, q2_ci_lower = NA_real_,
+                   q2_ci_upper = NA_real_, q3_ci_upper = NA_real_))
 })
 
 test_that("a row shows its quartiles only where 5 departments enter and their median denominator exceeds the one in which the pooled rate gives 1 event", {
@@ -446,17 +453,19 @@ test_that("a row shows its quartiles only where 5 departments enter and their me
                            pooled = c(40, 20, 0, 50))
 
   r <- neoipcr:::.department_quartiles(
-    departments, pooled, by = "row", scale = 100, type = "binomial",
-    denominator = "count")
+    departments, pooled, by = "row", scale = 100, denominator = "count")
 
   expect_equal(r$row, c("a", "b", "c", "d"))
   expect_equal(r$quartile_departments, c(5L, 5L, 5L, 4L))
   expect_equal(r$q2, c(40, NA, NA, NA))
-  expect_equal(is.na(r$q2_ci_lower), c(FALSE, TRUE, TRUE, TRUE))
+  # Even the shown row a has no rank for the median among its 5 entering
+  # departments: both of its sides open, as the flags say on every row.
+  expect_identical(r$q2_ci_lower, rep(NA_real_, 4))
+  expect_identical(r$q2_ci_lower_open, c(TRUE, TRUE, TRUE, TRUE))
   # A row no department enters has none.
   r <- neoipcr:::.department_quartiles(
     departments[0, ], pooled[1, ], by = "row", scale = 100,
-    type = "binomial", denominator = "count")
+    denominator = "count")
   expect_equal(r$quartile_departments, 0L)
   expect_true(is.na(r$q1))
 })
@@ -473,15 +482,31 @@ test_that("the display test takes the median of the entering departments' denomi
   pooled <- tibble::tibble(row = c("a", "b"), pooled = c(10, 12.5))
 
   r <- neoipcr:::.department_quartiles(
-    departments, pooled, by = "row", scale = 100, type = "binomial",
-    denominator = "count")
+    departments, pooled, by = "row", scale = 100, denominator = "count")
 
   expect_equal(r$quartile_departments, c(5L, 5L))
   expect_equal(
     c(r$q1[1], r$q2[1], r$q3[1]),
     stats::quantile(c(0, 20, 1 / 12 * 100, 10, 10), c(0.25, 0.5, 0.75),
                     names = FALSE))
-  expect_false(is.na(r$q2_ci_lower[1]))
+  # The shown row a has 5 entering departments, among which the median has
+  # no order-statistic rank: its lower side opens and stores no limit.
+  expect_identical(r$q2_ci_lower[1], NA_real_)
+  expect_identical(r$q2_ci_lower_open[1], TRUE)
   expect_true(all(is.na(c(r$q1[2], r$q2[2], r$q3[2], r$q1_ci_lower[2],
                           r$q3_ci_upper[2]))))
+})
+
+test_that("an empty block answers no rows of the columns the caller binds", {
+  # The branch the caller reaches when the block's keys are empty: the
+  # table-building callers bind columns and rows per block, so an empty
+  # block must still answer with the columns, in zero rows of them.
+  out <- neoipcr:::.infectious_agent_rate_columns(
+    counts = tibble::tibble(agent_key = integer(), department_key = integer(),
+                            n = integer(), total = integer()),
+    keys = tibble::tibble(agent_key = integer()),
+    by = "agent_key", scale = 100)
+  expect_identical(nrow(out), 0L)
+  expect_true(all(c("n", "total", "pooled", "ci_lower", "ci_upper",
+                    "no_interval", "n_contributing_patients") %in% names(out)))
 })

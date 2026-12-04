@@ -13,21 +13,35 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, clustered by patient, without those columns. FALSE is what
+a department-level report asks for.}
 }
 \value{
 A table containing secondary BSI rates, a row per infection type
 (\code{event_type_key}): \code{n}, the infections with a secondary BSI; \code{pooled},
-their share of the infections followed up, in percent; \code{ci_lower} and
-\code{ci_upper}, its Wilson interval; with \code{include_quartiles} the
-departments' quartiles of the rate (\code{q1}, \code{q2}, \code{q3}) and their bootstrap
-intervals; \code{followup_n}, the infections followed up; \code{total_n}, all
-infections of the type; \code{followup_pooled}, the share followed up, in
-percent; and with \code{include_quartiles} the quartiles of the departments'
-follow-up shares (\code{followup_q1}, \code{followup_q2}, \code{followup_q3}) over the
-departments with at least 5 infections of the type, \code{NA} with fewer than
-5 such departments.
+their wired share of the infections followed up, in percent - its exact
+Clopper-Pearson interval \code{ci_lower} and \code{ci_upper} (a pooled share that
+reaches its whole stores no limits and says so with \code{no_interval}, while
+a department's own full share keeps its limits),
+\code{effective_value}, \code{ci_df}, and the flags \code{no_interval}, \code{sparse_data}
+and \code{df_low},
+with \code{few_patients} and \code{n_contributing_patients} only meaningful in a
+department's own table; with \code{include_quartiles} the quartiles of the
+rate over the departments with some infection of the type followed up
+(\code{q1}, \code{q2}, and \code{q3}) and their order-statistic
+intervals \code{q1_ci_lower} to \code{q3_ci_upper} (an open side \code{NA} with its
+flag among \code{q1_ci_lower_open} to \code{q3_ci_upper_open} TRUE), the
+\code{q1_zero_note}, and the department counts \code{zero_departments} and
+\code{entering_departments}; \code{followup_n}, the infections followed up;
+\code{total_n}, all infections of the type; \code{followup_pooled}, the share
+followed up, in percent; and with \code{include_quartiles} the quartiles of
+the departments' follow-up shares (\code{followup_q1}, \code{followup_q2},
+\code{followup_q3}) over the departments with at least 5 infections of the
+type - one that followed none up enters at share 0 -, \code{NA} with fewer
+than 5 such departments.
 }
 \description{
 Each row is the share of the NECs, pneumonias, or SSIs followed up for a

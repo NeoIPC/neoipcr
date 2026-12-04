@@ -18,12 +18,26 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, clustered by patient, without those columns. FALSE is what
+a department-level report asks for.}
 }
 \value{
 A table containing device associated incidence density rates of the
-infections with device associated risks
+infections with device associated risks: \code{n}, the device-associated
+infections counted, and the wired figure for the row's role - \code{pooled},
+the infections per 1000 device-days, its exact interval \code{ci_lower} and
+\code{ci_upper}, \code{effective_value}, \code{ci_df}, and the flags \code{no_interval},
+\code{sparse_data}, and \code{df_low}, with \code{few_patients} and
+\code{n_contributing_patients} only
+meaningful in a department's own table - \code{FALSE} and \code{NA} in a
+reference's. With \code{include_quartiles} the departments' quartiles \code{q1},
+\code{q2}, and \code{q3}, their order-statistic intervals \code{q1_ci_lower} to
+\code{q3_ci_upper} (an open side \code{NA} with its flag among
+\code{q1_ci_lower_open} to \code{q3_ci_upper_open} TRUE), the \code{q1_zero_note}, and
+the department counts \code{zero_departments} and \code{entering_departments}.
 }
 \description{
 Get the table with device associated incidence density rates of the

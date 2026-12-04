@@ -1574,6 +1574,247 @@ make_resistance_quartile_test_ds <- function() {
 }
 
 
+# Calc pipeline fixture of several patients per department and several stays
+# per patient, for the clustering of days and episodes within patients and
+# within departments: `stays` holds one row per stay (its admission and its
+# surveillance-end form, so its enrolment), naming its `patient_key`, its
+# `department_key`, its `patient_days`, and any of the surveillance-end
+# form's day columns (`cvc_days`, `pvc_days`, `inv_days`, `niv_days`,
+# `vs_days`, `ab_days`, `human_milk_days`, `kangaroo_care_days`,
+# `probiotic_days`); a day column `stays` does not name is 0. A patient's
+# stays must all lie in one department: a patient record is one department's.
+# `forms` and `findings` are as in `make_infection_calc_test_ds()`, except
+# that `forms` takes one further column, `stay`: the row of `stays` the form
+# belongs to, the form's first stay of its department where left out;
+# `department_key` where left out is the stay's. `substances` holds one row
+# per antibiotic entry: its `stay`, its `substance_code`, and its `days`;
+# every stay without one of its own gets an entry at 0 days, which keeps the
+# stay in the antibiotic-days denominator without adding days. Patient keys
+# are dense-ranked, so a subset of `stays` stands on its own.
+make_clustered_calc_test_ds <- function(stays, forms = NULL, findings = NULL,
+                                        substances = NULL) {
+  stays <- tibble::as_tibble(stays)
+  stays$patient_key <- match(stays$patient_key, sort(unique(stays$patient_key)))
+  missing_cols <- setdiff(c("patient_key", "department_key", "patient_days"),
+                          names(stays))
+  if (length(missing_cols))
+    rlang::abort(paste0("`stays` must name: ",
+                        paste(missing_cols, collapse = ", "), "."))
+  n_stays <- nrow(stays)
+  n_pat   <- max(stays$patient_key)
+  n_dep   <- max(stays$department_key)
+  one_department <- all(vapply(
+    split(stays$department_key, stays$patient_key),
+    \(d) identical(length(unique(d)), 1L), logical(1)))
+  if (!one_department)
+    rlang::abort("a patient's stays must all lie in one department.")
+  day_cols <- c("cvc_days", "pvc_days", "inv_days", "niv_days", "vs_days",
+                "ab_days", "human_milk_days", "kangaroo_care_days",
+                "probiotic_days")
+  for (col in day_cols)
+    stays[[col]] <- as.integer(if (col %in% names(stays)) stays[[col]] else 0L)
+  pat_dep <- stays$department_key[match(seq_len(n_pat), stays$patient_key)]
+
+  if (!is.null(forms) && nrow(forms) > 0L) {
+    forms <- tibble::as_tibble(forms)
+    if (!"stay" %in% names(forms))
+      forms$stay <- if ("department_key" %in% names(forms))
+        match(as.integer(forms$department_key), stays$department_key) else 1L
+    forms$stay <- as.integer(forms$stay)
+    if (!"department_key" %in% names(forms))
+      forms$department_key <- stays$department_key[forms$stay]
+    forms$department_key <- as.integer(forms$department_key)
+  }
+  n_forms <- if (is.null(forms)) 0L else nrow(forms)
+
+  md <- read_test_metadata(
+    dataset_options = dhis2_dataset_options(
+      include_department = "full",
+      include_country    = "full"))
+  md$departments      <- make_test_metadata_departments(n_dep)
+  md$hospitals        <- make_test_metadata_hospitals(n_dep)
+  md$countries        <- make_test_metadata_countries(n_dep)
+  md$worldBankClasses <- make_test_metadata_wb_classes(n_dep)
+  md$eventTypes       <- make_test_metadata_event_types()
+  md$dataset_options  <- dhis2_dataset_options(
+    include_department = "full",
+    include_country    = "full",
+    include_patient    = "full",
+    include_enrollment = "full",
+    include_event      = "full")
+
+  adm_keys <- seq_len(n_stays)
+  end_keys <- n_stays + adm_keys
+  inf_keys <- 2L * n_stays + seq_len(n_forms)
+  events <- make_test_events(
+    n               = 2L * n_stays + n_forms,
+    enrollment_keys = c(adm_keys, adm_keys, forms$stay),
+    patient_keys    = c(stays$patient_key, stays$patient_key,
+                        stays$patient_key[forms$stay]),
+    event_type_keys = c(rep("adm", n_stays), rep("end", n_stays),
+                        forms$event_type_key),
+    department_key  = c(stays$department_key, stays$department_key,
+                        forms$department_key))
+
+  # A stored value replaces the builder's default in the builder's type, so
+  # that a code stays a factor level as the reader leaves it.
+  set_columns <- function(d, values) {
+    for (col in names(values))
+      d[[col]] <- if (is.factor(d[[col]]))
+        factor(values[[col]], levels = levels(d[[col]]))
+      else values[[col]]
+    d
+  }
+  form_data <- function(type, builder) {
+    if (n_forms == 0L) return(builder(integer(0)))
+    rows <- forms$event_type_key == type
+    items <- setdiff(names(forms),
+                     c("event_type_key", "department_key", "stay"))
+    d <- builder(inf_keys[rows])
+    set_columns(d, as.list(forms[rows, intersect(items, names(d))]))
+  }
+
+  iaf <- if (is.null(findings) || nrow(findings) == 0L)
+    make_test_iaf(integer(0))
+    else
+      set_columns(
+        make_test_iaf(inf_keys[findings$form]),
+        as.list(findings[setdiff(names(findings), "form")]))
+
+  if (is.null(substances)) {
+    sub_stay  <- adm_keys
+    sub_code  <- rep("J01CA04", n_stays)
+    sub_days  <- rep(0L, n_stays)
+  } else {
+    substances <- tibble::as_tibble(substances)
+    sub_stay   <- as.integer(substances$stay)
+    sub_code   <- if ("substance_code" %in% names(substances))
+      substances$substance_code else rep("J01CA04", nrow(substances))
+    sub_days   <- as.integer(
+      if ("days" %in% names(substances)) substances$days
+      else rep(0L, nrow(substances)))
+  }
+  sub_index <- ave(sub_stay, sub_stay, FUN = seq_along)
+
+  make_test_ds(
+    metadata                = md,
+    patients                = make_test_patients(n_pat,
+                                                 department_key = pat_dep),
+    enrollments             = make_test_enrollments(
+      n_stays, patient_keys = stays$patient_key,
+      department_key = stays$department_key),
+    events                  = events,
+    admissionData           = make_test_admission_data(adm_keys),
+    surveillanceEndData     = do.call(
+      make_test_surveillance_end_data,
+      c(list(event_keys = end_keys, patient_days = as.integer(stays$patient_days)),
+        stats::setNames(lapply(day_cols, \(col) stays[[col]]), day_cols))),
+    sepsisData              = form_data("bsi", make_test_sepsis_data),
+    necData                 = form_data("nec", make_test_nec_data),
+    pneumoniaData           = form_data("hap", make_test_pneumonia_data),
+    ssiData                 = form_data("ssi", make_test_ssi_data),
+    substanceDays           = make_test_substance_days(
+      n_stays + sub_stay, index = sub_index,
+      substance_code = sub_code, days = sub_days),
+    infectiousAgentFindings = iaf)
+}
+
+# Golden scenario of the interval wiring: five departments, nineteen patients,
+# twenty stays, 1490 patient-days. Department 1: four patients of 100, 120,
+# 80 and 100 days, each with 10 central venous catheter days and 20 antibiotic
+# days (400 patient-days, 40 cvc, 80 ab). Department 2: nine patients of 40
+# days each with 4 cvc and 10 ab days (360, 36, 90). Department 3: one patient
+# on two stays of 60 and 40 days with 20 ab days each, then patients of 50 and
+# 70 days with 15 and 25 ab days (220, 0 cvc, 80 ab). Department 4: patients of
+# 300 and 10 days with 5 and 10 ab days (310, 0 cvc, 15 ab). Department 5: one
+# patient of 200 days on antibiotics for all of them (200, 0 cvc, 200 ab, a
+# department figure of 100%). `departments` keeps only the listed
+# departments' stays, standing on its own. The variant "spread" holds six bsi
+# forms, one on each of six patients in four departments; "clustered" holds
+# the same six on the first patient's single stay; both variants share every
+# total, so only the clustering of episodes within patients differs.
+make_cluster_interval_test_ds <- function(departments = 1:5,
+                                          variant = c("spread", "clustered")) {
+  variant <- rlang::arg_match(variant)
+  stays <- tibble::tribble(
+    ~patient_key, ~department_key, ~patient_days, ~cvc_days, ~ab_days,
+    1L, 1L, 100L, 10L,  20L,
+    2L, 1L, 120L, 10L,  20L,
+    3L, 1L,  80L, 10L,  20L,
+    4L, 1L, 100L, 10L,  20L,
+    5L, 2L,  40L,  4L,  10L,
+    6L, 2L,  40L,  4L,  10L,
+    7L, 2L,  40L,  4L,  10L,
+    8L, 2L,  40L,  4L,  10L,
+    9L, 2L,  40L,  4L,  10L,
+   10L, 2L,  40L,  4L,  10L,
+   11L, 2L,  40L,  4L,  10L,
+   12L, 2L,  40L,  4L,  10L,
+   13L, 2L,  40L,  4L,  10L,
+   14L, 3L,  60L,  0L,  20L,
+   14L, 3L,  40L,  0L,  20L,
+   15L, 3L,  50L,  0L,  15L,
+   16L, 3L,  70L,  0L,  25L,
+   17L, 4L, 300L,  0L,   5L,
+   18L, 4L,  10L,  0L,  10L,
+   19L, 5L, 200L,  0L, 200L)
+  stays <- stays[stays$department_key %in% departments, ]
+  forms <- if (variant == "spread")
+    tibble::tribble(~event_type_key, ~stay,
+                    "bsi",  1L, "bsi",  5L, "bsi",  8L,
+                    "bsi", 11L, "bsi", 14L, "bsi", 20L)
+    else
+      tibble::tribble(~event_type_key, ~stay,
+                      "bsi", 1L, "bsi", 1L, "bsi", 1L,
+                      "bsi", 1L, "bsi", 1L, "bsi", 1L)
+  make_clustered_calc_test_ds(stays, forms = forms)
+}
+
+# The substance-day sibling of the interval golden: the same five departments,
+# nineteen patients and 1490 patient-days, with amoxicillin (Access, J01CA04)
+# standing on every stay's antibiotic days, sparfloxacin (Watch, J01MA09)
+# only in department 1 at 20 days per stay, and tedizolid (Reserve, J01DI03)
+# only on department 5's stay, on all of its 200 patient-days — a full share
+# for that department. The sums per substance: amoxicillin 465 days,
+# sparfloxacin 80, tedizolid 200.
+make_cluster_interval_abx_test_ds <- function(departments = 1:5) {
+  stays <- tibble::tribble(
+    ~patient_key, ~department_key, ~patient_days, ~cvc_days, ~ab_days,
+    1L, 1L, 100L, 10L,  20L,
+    2L, 1L, 120L, 10L,  20L,
+    3L, 1L,  80L, 10L,  20L,
+    4L, 1L, 100L, 10L,  20L,
+    5L, 2L,  40L,  4L,  10L,
+    6L, 2L,  40L,  4L,  10L,
+    7L, 2L,  40L,  4L,  10L,
+    8L, 2L,  40L,  4L,  10L,
+    9L, 2L,  40L,  4L,  10L,
+   10L, 2L,  40L,  4L,  10L,
+   11L, 2L,  40L,  4L,  10L,
+   12L, 2L,  40L,  4L,  10L,
+   13L, 2L,  40L,  4L,  10L,
+   14L, 3L,  60L,  0L,  20L,
+   14L, 3L,  40L,  0L,  20L,
+   15L, 3L,  50L,  0L,  15L,
+   16L, 3L,  70L,  0L,  25L,
+   17L, 4L, 300L,  0L,   5L,
+   18L, 4L,  10L,  0L,  10L,
+   19L, 5L, 200L,  0L, 200L)
+  stays <- stays[stays$department_key %in% departments, ]
+  substances <- dplyr::bind_rows(
+    tibble::tibble(stay = seq_len(nrow(stays)),
+                   substance_code = "J01CA04",
+                   days = stays$ab_days),
+    tibble::tibble(stay = which(stays$department_key == 1L),
+                   substance_code = "J01MA09",
+                   days = 20L),
+    tibble::tibble(stay = which(stays$department_key == 5L),
+                   substance_code = "J01DI03",
+                   days = stays$patient_days[stays$department_key == 5L]))
+  make_clustered_calc_test_ds(stays, substances = substances)
+}
+
+
 #' Construct a minimal structurally valid neoipcr_ds object.
 #'
 #' Produces a list with the same structure and S3 classes as import_dhis2().

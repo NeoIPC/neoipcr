@@ -13,12 +13,28 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, pooled over its stays and clustered by patient, without those
+columns. FALSE is what a department-level report asks for.}
 }
 \value{
-A table containing usage density rates of the time dependent risk
-factors
+A table with a row for each time dependent risk factor
+(\code{factor}): \code{n}, the recorded days of the factor, and the wired figure
+for the chosen clustering - \code{pooled}, the rate per 100 patient-days; its
+interval \code{ci_lower} and \code{ci_upper}, the exact Clopper-Pearson bounds on
+effective days for the share rows of days and the exact gamma bounds for
+the AWaRe rows, \code{NA} with \code{no_interval} TRUE where the figure carries
+none; \code{effective_value}, the days divided by the row's design effect, the
+quantity the flags test; \code{ci_df}; and the flags \code{sparse_data} and
+\code{df_low}, and \code{few_patients} and \code{n_contributing_patients}, which are
+only meaningful in a department's own table - \code{FALSE} and \code{NA} in a
+reference's. With \code{include_quartiles} the departments' quartiles \code{q1},
+\code{q2}, and \code{q3}, their order-statistic intervals
+\code{q1_ci_lower} to \code{q3_ci_upper} (an open side \code{NA} with its flag among
+\code{q1_ci_lower_open} to \code{q3_ci_upper_open} TRUE), the \code{q1_zero_note}, and
+the department counts \code{zero_departments} and \code{entering_departments}.
 }
 \description{
 Get the table with usage density rates of the time dependent risk factors
