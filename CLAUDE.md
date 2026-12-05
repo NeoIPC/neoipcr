@@ -112,6 +112,7 @@ When adding or renaming an `R/*.R` file, update its line below and its [R code r
 - `calc-api.R`: pipeline entry points
 - `calc-tables.R`: table and figure builders
 - `calc-rates.R`: rate and count computers
+- `calc-ssi-rate.R`: SSI rate disclosure control (minimum cell, pooling, cascade)
 - `calc-denominators.R`: denominators
 - `calc-procedure-categories.R`: procedure categories
 - `scales.R`: birth-weight and gestational-age bins

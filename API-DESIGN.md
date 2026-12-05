@@ -2366,7 +2366,11 @@ to within those of the remaining departments, which may be none: a cell of 3 dep
 whatever the rule. This is accepted, and the methods texts say so, since a test of the SSIs too would withhold most
 cells, whose few SSIs come from 1 or 2 departments. A cell below the minimum is suppressed, its counts with its rate,
 and further cells are suppressed wherever a total would give a suppressed one back, until the suppressed cells meet the
-minimum together. Where the overall cell is suppressed, the report and the reference dataset also withhold every figure
+minimum together. Within the SSI rate table itself, a suppressed overall row withholds every row beneath it that would
+otherwise print — its depths, which ride the overall row's procedures, and its groups, strata and remainders, each a
+figure that counts some of the overall row's SSIs apart — since a printed one would give the withheld overall row's SSIs
+back less the rest; a cell with no procedure stays empty and shows 0 procedures and no rate. Where the
+overall cell is suppressed, the report and the reference dataset also withhold every figure
 that counts the SSIs apart or that, over all infection types, gives them back less the other types: the SSI part and the
 Total's figures of the infectious-agent section's opening (§13.8.4), the SSI rows and columns of §13.5, §13.8.3, and
 §13.8.4, §13.8.3's column for all types with its Total, the Tested share of §13.8.6, with its counts and interval, in
@@ -2390,7 +2394,11 @@ single group below the minimum takes a partner the same way. A group in the pool
 footnote, since its strata are rows beneath its own row, which the pool replaces. Where the pool holds every group with
 procedures, it prints no row of its own, since it would repeat the overall row's procedures and, beside it, give back
 the SSIs that candidates of 2 groups share (§13.10.2); the overall row prints, with its depths, where it meets the
-minimum, and an empty overall row or group shows 0 procedures and no rate.
+minimum, and an empty overall row or group shows 0 procedures and no rate. Such a pool takes no group's row away, for it
+replaces nothing: the groups keep their rows, the cascade then withholds the group rows a printed total would give back,
+and their strata and remainder follow the cascade as any withheld group's do, down to its withholding the fewest child a
+printed one would still state and leaving the rest to print in their own right. Only a group in a pool that forms a row,
+whose own row that pool takes away, shows no strata and no remainder footnote.
 
 A stratum appears only where it reaches the minimum. A group's procedures that fall in no stratum (§13.10.2) form a cell
 too, whose footnote gives their number only where they reach the minimum and no stratum of the group is withheld; where
