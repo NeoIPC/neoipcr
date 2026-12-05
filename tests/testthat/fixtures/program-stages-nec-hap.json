@@ -1,0 +1,35 @@
+{
+  "programStages": [
+    {
+      "id": "Cp8UiWONR1B",
+      "name": "Necrotizing enterocolitis",
+      "displayName": "Necrotizing enterocolitis",
+      "displayFormName": "Necrotizing enterocolitis",
+      "displayDescription": "The surveillance event where a necrotizing enterocolitis infection is recorded.",
+      "programStageDataElements": [
+        { "dataElement": { "id": "Ct7gBVqwScW", "code": "NEOIPC_NEC_DOL", "valueType": "INTEGER_POSITIVE", "displayName": "NeoIPC NEC Day of life", "displayShortName": "NeoIPC NEC DOL", "displayFormName": "NeoIPC NEC Day of life" } },
+        { "dataElement": { "id": "t4xpFiZeCHK", "code": "NEOIPC_NEC_LOS", "valueType": "INTEGER_ZERO_OR_POSITIVE", "displayName": "NeoIPC NEC Length of Stay", "displayShortName": "NeoIPC NEC LOS", "displayFormName": "NeoIPC NEC Length of Stay" } },
+        { "dataElement": { "id": "ntOxPtrVkNx", "code": "NEOIPC_NEC_SECONDARY_BSI", "valueType": "INTEGER", "optionSet": { "code": "NEOIPC_YES_NO_NO_FOLLOWUP" }, "displayName": "NeoIPC NEC Secondary bloodstream infection", "displayShortName": "NeoIPC NEC Sec. BSI", "displayFormName": "NeoIPC NEC Secondary bloodstream infection" } },
+        { "dataElement": { "id": "nIqZE9xCVJ8", "code": "NEOIPC_NEC_PNEUMATOSIS_INTESTINALIS_IMG", "valueType": "BOOLEAN", "displayName": "NeoIPC NEC Pneumatosis intestinalis imaging", "displayShortName": "NeoIPC NEC Pneumat. intest. img", "displayFormName": "NeoIPC NEC Pneumatosis intestinalis imaging" } },
+        { "dataElement": { "id": "JUwWBsov9Gr", "code": "NEOIPC_NEC_ABDOMINAL_DISTENSION", "valueType": "BOOLEAN", "displayName": "NeoIPC NEC Abdominal distension", "displayShortName": "NeoIPC NEC Abdominal distension", "displayFormName": "NeoIPC NEC Abdominal distension" } }
+      ]
+    },
+    {
+      "id": "gS3zQzPpsgV",
+      "name": "Pneumonia",
+      "displayName": "Pneumonia",
+      "displayFormName": "Pneumonia",
+      "displayDescription": "The surveillance event where a hospital-acquired pneumonia infection is recorded.",
+      "programStageDataElements": [
+        { "dataElement": { "id": "boPV9RWoanT", "code": "NEOIPC_HAP_DOL", "valueType": "INTEGER_POSITIVE", "displayName": "NeoIPC HAP Day of life", "displayShortName": "NeoIPC HAP DOL", "displayFormName": "NeoIPC HAP Day of life" } },
+        { "dataElement": { "id": "f22ppOLUE5q", "code": "NEOIPC_HAP_LOS", "valueType": "INTEGER_ZERO_OR_POSITIVE", "displayName": "NeoIPC HAP Length of Stay", "displayShortName": "NeoIPC HAP LOS", "displayFormName": "NeoIPC HAP Length of Stay" } },
+        { "dataElement": { "id": "uvcHUgCtACj", "code": "NEOIPC_HAP_SECONDARY_BSI", "valueType": "INTEGER", "optionSet": { "code": "NEOIPC_YES_NO_NO_FOLLOWUP" }, "displayName": "NeoIPC HAP Secondary bloodstream infection", "displayShortName": "NeoIPC HAP Sec. BSI", "displayFormName": "NeoIPC HAP Secondary bloodstream infection" } }
+      ]
+    }
+  ],
+  "options": [
+    { "code": "1", "displayName": "Yes", "displayFormName": "Yes", "sortOrder": 1, "optionSet": { "code": "NEOIPC_YES_NO_NO_FOLLOWUP" } },
+    { "code": "0", "displayName": "No", "displayFormName": "No", "sortOrder": 2, "optionSet": { "code": "NEOIPC_YES_NO_NO_FOLLOWUP" } },
+    { "code": "-1", "displayName": "No follow-up", "displayFormName": "No follow-up", "sortOrder": 3, "optionSet": { "code": "NEOIPC_YES_NO_NO_FOLLOWUP" } }
+  ]
+}

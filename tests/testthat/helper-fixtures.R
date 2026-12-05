@@ -411,10 +411,19 @@ make_test_events <- function(
 
   keys <- seq_len(n)
   base_time <- as.POSIXct("2024-01-01 00:00:00", tz = "UTC")
+  # A rank per patient among that patient's infection forms, in key
+  # order: the import orders equal `createdAt` by the DHIS2 event id in
+  # code-point order, which for `EVT_<n>` ids differs from key order from
+  # the tenth form on. A fixture with another rank passes the column.
+  infected <- which(event_type_keys[keys] %in% c("bsi", "nec", "hap", "ssi"))
+  infection_rank <- rep(NA_integer_, n)
+  infection_rank[infected] <- as.integer(
+    ave(seq_along(infected), patient_keys[keys][infected], FUN = seq_along))
   full <- list(
     event_key            = keys,
     event                = paste0("EVT_", keys),
     occurredAt           = as.Date("2024-01-01") + keys - 1L,
+    infection_rank       = infection_rank,
     status               = factor(rep("COMPLETED", n),
                                   levels = c("ACTIVE", "COMPLETED", "VISITED",
                                              "SCHEDULE", "OVERDUE", "SKIPPED")),

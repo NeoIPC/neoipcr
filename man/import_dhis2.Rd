@@ -18,7 +18,12 @@ server.}
 \value{
 A NeoIPC dataset. Its \code{validationResults} slot holds the findings
 of the import's validation pass in the shape \code{\link[=validate]{validate()}} returns, the
-warnings' among them (see \code{\link[=validation_rule_severities]{validation_rule_severities()}}), without
+warnings' among them (see \code{\link[=validation_rule_severities]{validation_rule_severities()}}), and naming
+only records of the stays the returned dataset held before the pass
+removed what its errors flag: the pass judges rules 19 and 49 and the
+attribution warnings 70 to 72 by the patient's every stay the import's
+org units hold, another period's and still-open ones included, and
+reports neither those stays nor the infections on them. Without
 the attributes that describe its run (\code{rules_run}, \code{rules_skipped} and
 \code{findings_exempted}) and with \code{NA} for a context value the pass read
 from a patient attribute the returned \code{patients} does not carry (rule 56's
@@ -30,13 +35,16 @@ exempted a record, with the rule's record kind — \code{patients},
 \code{\link[=validate]{validate()}} — \code{n_removed}, the distinct records an error rule flagged
 and the import removed, \code{n_exempted}, the distinct records the exception
 list exempted from the rule, and \code{n_warned}, the distinct records a
-warning flagged, which the import kept unless an error flagged a record
-of the same patient, whom it removed with them;
+warning flagged and the import kept — only an error removes a record, at
+patient level or at infection level;
 and one row per record kind, with \code{rule_id}
 \code{NA}, counting the distinct records of that kind the findings concern:
 every finding concerns its patient, a finding of an enrolment- or
 event-level rule also concerns its enrolment, and a finding of an
-event-level rule also concerns its event, so the \code{patients} row's
+event-level rule also concerns its event — only the \code{patients} and
+\code{enrollments} totals count findings of the rules whose error removes a
+patient, since a rule that flags an infection keeps the record and its
+stays — so the \code{patients} row's
 \code{n_removed} is the number of patients the pass removed. An exception
 keeps a record from the rule it names, not from the others: a record
 exempted from one rule and flagged under another counts in \code{n_exempted}

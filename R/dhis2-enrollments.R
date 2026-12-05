@@ -70,7 +70,12 @@ read_enrollments <- function(enrollments, patients, metadata, dataset_options)
         stringr::str_sub(.data$enrolledAt, end = 10))) |>
     dplyr::select(!"trackedEntity")
 
-  if("enrollments" %in% dataset_options$include_incomplete)
+  # A payload can lack the requested `status`; `finalize_to_schema` then
+  # materializes the column as missing, and the import's convention reads
+  # a missing status as completed. The conversion therefore runs only
+  # when the column is there, since on an absent one it could only error.
+  if("enrollments" %in% dataset_options$include_incomplete &&
+     "status" %in% names(enrollments))
     enrollments <- enrollments |>
       dplyr::mutate(
         status = factor(.data$status, levels = c(

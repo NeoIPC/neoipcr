@@ -1,10 +1,17 @@
 # Find surgical site infections that fall outside the follow-up window of
-# every surgical procedure recorded for the patient. The protocol counts the
+# every procedure form recorded for the patient. The protocol counts the
 # procedure date as day 1 of the window, which lasts 30 days, or 90 days for
 # a deep or organ/space infection after a procedure with an implant, so the
 # window covers the offsets 0 to 29 (or 89) from the procedure. Procedures
 # from the patient's other enrolments count, since an infection can follow a
-# procedure of an earlier stay.
+# procedure of an earlier stay. Only completed forms of enrolments that are
+# not cancelled are read: a not-yet-completed form and a cancelled stay
+# neither judge nor open a window, so that `validate()` finds what the
+# import's pass finds. The question of rule 19 is the attribution core's
+# naive one — whether ANY procedure form holds the SSI in its window,
+# whatever the form's codes and revisions — and where some form does yet no
+# surgical procedure takes the infection, it is warning 72's to ask, not
+# this error's to condemn.
 validation_rule_19 <- function(x, exceptions)
 {
   check_neoipcr_ds(x)
@@ -14,53 +21,10 @@ validation_rule_19 <- function(x, exceptions)
       19L, "the infection type on the SSI form and the implant flag on the surgery form"))
 
   # An SSI without a date has no offset to judge: it is not outside any
-  # window, so it is left to the rules about the form itself.
-  ssi_events <- x$events |>
-    dplyr::filter(.data$event_type_key == "ssi", !is.na(.data$occurredAt)) |>
-    dplyr::select("patient_key", "enrollment_key", "event_key",
-                  "ssiOccurredAt" = "occurredAt") |>
-    dplyr::inner_join(
-      x$ssiData |>
-        dplyr::select("event_key", "infection_type"),
-      dplyr::join_by("event_key"))
-
-  surgery_events <- x$events |>
-    dplyr::filter(.data$event_type_key == "pro") |>
-    dplyr::select("patient_key", "event_key", "surgeryOccurredAt" = "occurredAt") |>
-    dplyr::inner_join(
-      x$surgeryData |>
-        dplyr::select("event_key", "implant"),
-      dplyr::join_by("event_key")) |>
-    # An implant that was not recorded is no implant: the flag decides only
-    # whether the longer window applies, and left `NA` it would void both.
-    dplyr::mutate(implant = tidyr::replace_na(.data$implant, FALSE)) |>
-    dplyr::select(!"event_key")
-
-  ssi_events |>
-    dplyr::left_join(
-      surgery_events,
-      dplyr::join_by("patient_key"),
-      relationship = "many-to-many") |>
-    # A procedure covers an infection from its own day for 30 days whatever
-    # the infection's type, and for 90 days when an implant was inserted and
-    # the infection is not superficial. An infection whose type was not
-    # recorded takes the longer window where the implant allows it: the
-    # missing type is a completeness problem, not a reason to place the
-    # infection outside a window it may well be in. A procedure without a
-    # date covers nothing, since no window can be placed on it.
-    dplyr::mutate(
-      ssi_offset = as.integer(.data$ssiOccurredAt - .data$surgeryOccurredAt),
-      covered    = tidyr::replace_na(
-        .data$ssi_offset >= 0L & (
-          .data$ssi_offset < 30L |
-          (.data$implant & .data$ssi_offset < 90L &
-             (is.na(.data$infection_type) | .data$infection_type != "1"))),
-        FALSE)) |>
-    dplyr::group_by(
-      .data$patient_key, .data$enrollment_key, .data$event_key,
-      .data$infection_type) |>
-    dplyr::summarise(any_covering = any(.data$covered), .groups = "drop") |>
-    dplyr::filter(!.data$any_covering) |>
+  # window, so the core returns no row for it and it is left to the rules
+  # about the form itself.
+  .ssi_attribution(x) |>
+    dplyr::filter(!.data$held_by_form) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 19L),
       dplyr::join_by("event_key")) |>
@@ -345,4 +309,126 @@ validation_rule_69 <- function(x, exceptions)
       event_key = .data$event_key,
       context = .data$context,
       .keep = "none")
+}
+
+# The columns warnings 70 to 72 need: those the SSI attribution reads to
+# decide anything beyond rule 19's naive window question, and
+# `procedure_description`, by which its findings name the procedures they
+# list and from which they decide nothing. The warnings ask what the
+# attribution could not settle, so they guard these together: where an
+# option tier left one out, all three skip and none reports what it cannot
+# decide or cannot name.
+.attribution_missing <- function(x) {
+  setdiff(
+    c("infection_type", "infection_present",
+      "implant", "revision_procedure", "main_procedure_code",
+      "procedure_description", "reason"),
+    c(names(x$ssiData), names(x$surgeryData),
+      names(x$surveillanceEndData)))
+}
+
+.attribution_skip_text <- paste(
+  "the columns the SSI attribution reads to decide, and the description by",
+  "which its findings name procedures: the infection type and the",
+  "infection-present flag on the SSI form; the implant flag, the revision",
+  "flag, the main procedure code, and the procedure description on the",
+  "surgery form; and the reason on the surveillance-end form")
+
+# Findings of the attribution: the SSI stays the finding's record, and the
+# named procedures travel as context rows, each by its description and the
+# first of its codes, in the order the core listed them.
+.attribution_finding <- function(a, named_keys_col, rule_id, exceptions, x) {
+  named <- .attribution_procedure_names(x)
+  contexts <- a |>
+    dplyr::select("event_key",
+                  procedure_key = dplyr::all_of(named_keys_col)) |>
+    tidyr::unchop(dplyr::all_of("procedure_key")) |>
+    dplyr::left_join(named, by = c("procedure_key" = "event_key")) |>
+    dplyr::select("event_key", "procedure_description", "procedure_code") |>
+    tidyr::nest(context = c("procedure_description", "procedure_code"))
+  a |>
+    dplyr::anti_join(.rule_exceptions(exceptions, rule_id),
+                     dplyr::join_by("event_key")) |>
+    dplyr::select("patient_key", "enrollment_key", "event_key") |>
+    dplyr::inner_join(contexts, dplyr::join_by("event_key")) |>
+    dplyr::mutate(
+      rule_id        = rule_id,
+      patient_key    = .data$patient_key,
+      enrollment_key = .data$enrollment_key,
+      event_key      = .data$event_key,
+      context        = .data$context,
+      .keep = "none")
+}
+
+# The surgery forms as the findings name them: each form by its description
+# and the first of its three codes that holds one, since the classifier
+# reads all three slots together and the form does not rank them.
+.attribution_procedure_names <- function(x) {
+  slot <- function(name)
+    if (name %in% names(x$surgeryData))
+      x$surgeryData[[name]]
+    else
+      rep(NA_character_, nrow(x$surgeryData))
+  tibble::tibble(
+    event_key             = x$surgeryData$event_key,
+    procedure_description = slot("procedure_description"),
+    procedure_code = dplyr::coalesce(slot("main_procedure_code"),
+                                     slot("side_procedure_code_1"),
+                                     slot("side_procedure_code_2")))
+}
+
+# Find surgical site infections that another procedure's window holds beside
+# the one the SSI is attributed to: the record cannot tell which procedure
+# opened the infected site, which an organ/space infection's definition
+# needs, so the warning names the other holders and removes nothing — the
+# rate takes the most recent holder alone.
+validation_rule_70 <- function(x, exceptions)
+{
+  check_neoipcr_ds(x)
+  if (length(.attribution_missing(x)) > 0L)
+    return(.rule_skipped(70L, .attribution_skip_text))
+  .attribution_finding(
+    .ssi_attribution(x) |>
+      dplyr::filter(.data$eligible,
+                    !.data$attributed_is_death_procedure,
+                    lengths(.data$other_holder_keys) > 0L),
+    "other_holder_keys", 70L, exceptions, x)
+}
+
+# Find surgical site infections that two or more procedures of the most
+# recent date hold together: they share the infection in the record, so the
+# rate counts it once, in their group's row where they share a group and
+# otherwise in the overall row alone — and the warning names them all, since
+# which one opened the infected site the record cannot tell.
+validation_rule_71 <- function(x, exceptions)
+{
+  check_neoipcr_ds(x)
+  if (length(.attribution_missing(x)) > 0L)
+    return(.rule_skipped(71L, .attribution_skip_text))
+  .attribution_finding(
+    .ssi_attribution(x) |>
+      dplyr::filter(.data$eligible,
+                    !.data$attributed_is_death_procedure,
+                    lengths(.data$same_date_keys) >= 2L),
+    "same_date_keys", 71L, exceptions, x)
+}
+
+# Find surgical site infections no eligible procedure receives although a
+# procedure form holds them in its window: rule 19's error stands down
+# because some form does hold them, yet the attribution voided the one that
+# took them, or only a puncture, an unplaced code, or a procedure on the
+# date of death stood there. The SSI present at the surgery on the date of
+# death leaves with its procedure, decision 5's state the Protocol expects,
+# and stays silent. The warning leaves the infection out of the rate alone;
+# wherever else SSIs count, and in `n_infections`, it counts.
+validation_rule_72 <- function(x, exceptions)
+{
+  check_neoipcr_ds(x)
+  if (length(.attribution_missing(x)) > 0L)
+    return(.rule_skipped(72L, .attribution_skip_text))
+  .attribution_finding(
+    .ssi_attribution(x) |>
+      dplyr::filter(.data$held_by_form, !.data$eligible,
+                    !.data$attributed_is_death_procedure),
+    "form_holder_keys", 72L, exceptions, x)
 }
