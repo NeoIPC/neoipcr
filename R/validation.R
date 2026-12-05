@@ -33,10 +33,13 @@
 
 # The rules the import's pass judges over the patient's every stay before
 # the reporting period narrows the dataset: rule 19 reads the patient's
-# surgeries and rule 49 the patient's earlier infections, and both reach
-# beyond the stays of one period. Their findings name an infection of the
-# returned dataset or nothing at all.
-.wide_pass_rules <- c(19L, 49L)
+# surgeries, rule 49 the patient's earlier infections, and warnings 70 to
+# 72 the attribution rule 19 rests on — all of them reach beyond the stays
+# of one period. Each finding names its infection by event key: a warning
+# the SSI it flags, rules 19 and 49 the infection they remove, which need
+# not stand in one period's dataset; the import's pass keeps those findings
+# whose event the returned dataset held before its removals.
+.wide_pass_rules <- c(19L, 49L, 70L, 71L, 72L)
 
 # The error rules whose finding removes the infection it names, together
 # with that infection's forms, infectious agents, and secondary BSI in the
@@ -532,7 +535,9 @@ validation_rule_context_fields <- function()
 #' codes say something the form's other answers contradict (rules 66 to 69),
 #' a surgical site infection the attribution cannot settle on one eligible
 #' procedure, which leaves it out of the surgical-site-infection rate while
-#' every other count of infections keeps it (rules 70 to 72), and a patient
+#' every other count of infections keeps it (rule 72) — warnings 70 and 71
+#' report an infection an eligible procedure received and leave the rate
+#' untouched — and a patient
 #' with no recorded birth weight beside a recorded gestational age, which
 #' leaves that patient out of the reports of a birth-weight class while the
 #' overall and gestational-age reports keep it (rule 73). The slots
@@ -843,10 +848,13 @@ validation_summary <- function(findings)
 #' or 17 for another enrolment — except a surgical site infection, which no
 #' rule places against the death. Rules 47 to 49 read the patient's other
 #' enrolments. [import_dhis2()] fetches the patient's every stay before the
-#' reporting period narrows the dataset and judges rule 49 over all of them,
-#' so a repeat's 14 days is settled even by an infection of another
-#' period's or a not-yet-completed stay; the returned dataset holds neither
-#' that stay nor any finding naming an infection outside it. Rules 47 and 48
+#' reporting period narrows the dataset and judges rules 19 and 49, and the
+#' attribution warnings 70 to 72, over all of them, so a repeat's 14 days
+#' and a surgical site infection's window and attribution are settled even
+#' by an infection or a procedure of another period's or a
+#' not-yet-completed stay; the returned dataset holds neither that stay nor
+#' any finding naming an event of it, the import keeping a wide finding only
+#' where its event stands in the dataset. Rules 47 and 48
 #' judge the dataset after the narrowing, and a later `validate()` sees
 #' only the stays the dataset holds: under a surveillance-end period, a
 #' finding that needs an earlier stay, a death recorded on it or an
@@ -863,9 +871,10 @@ validation_summary <- function(findings)
 #' infection forms; an undated event is not placed in the sequence. A repeat
 #' an exception keeps counts as a base like any infection that passes, so the
 #' infection after it is judged from that repeat's date; the excepted repeat
-#' itself stays unreported. Rules 19 and 49 read only completed forms of
-#' enrolments that are not cancelled: a form not yet completed, or on a
-#' cancelled stay, is neither judged nor a base nor a window.
+#' itself stays unreported. Rules 19 and 49, and warnings 70 to 72, read
+#' only completed forms of enrolments that are not cancelled: a form not
+#' yet completed, or on a cancelled stay, is neither judged nor a base nor
+#' a window.
 #' Rule 50 flags a device-associated sepsis or
 #' pneumonia on an enrolment whose completed surveillance-end form counts no
 #' day of that device, `device` being `cvc`, `pvc`, `niv` or `inv` and
@@ -1053,8 +1062,9 @@ validation_summary <- function(findings)
 #' SSIs count (`procedure_description`, `procedure_code`, one context row
 #' per holding procedure). The SSI recorded as present at the surgery on the
 #' date of death leaves with the procedure placed there, and none of the
-#' three asks; where only a puncture stands on that date, no pair forms and
-#' warning 72 reports the infection as its own case.
+#' three asks; where only a puncture stands on that date, no pair forms:
+#' the infection is attributed to the most recent earlier window that holds
+#' it, and only where no window does it is warning 72's case.
 #'
 #' | Rules | Level | Context fields |
 #' |---|---|---|
@@ -1098,6 +1108,10 @@ validation_summary <- function(findings)
 #' | 63 | `enrollment_key` | `substance_code`, `substance`, `substance_days`, `patient_days` — one finding per substance and form |
 #' | 64 | `event_key` | `event_department_key`, `enrollment_department_key` — one finding per drifted event |
 #' | 65 | `patient_key` | `department_key`, `enrollment_department_key` — one finding per patient, one row per stay |
+#' | 66 | `event_key` | `wound_class`, `procedure_code` — the code whose tract the class I wound on the form contradicts |
+#' | 67 | `event_key` | `procedure_code` — the approach code that places the procedure alone |
+#' | 68 | `event_key` | `procedure_code` — the code no group takes, or whose group the partners queried |
+#' | 69 | `event_key` | `procedure_description`, `procedure_code` — the percutaneous drainage the procedure carries |
 #' | 70 | `event_key` | `procedure_description`, `procedure_code` — one row per procedure whose window also holds the infection, besides the one it is attributed to |
 #' | 71 | `event_key` | `procedure_description`, `procedure_code` — one row per procedure of the most recent date holding the infection |
 #' | 72 | `event_key` | `procedure_description`, `procedure_code` — one row per procedure form whose window holds the infection |

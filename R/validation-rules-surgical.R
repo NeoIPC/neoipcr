@@ -311,10 +311,13 @@ validation_rule_69 <- function(x, exceptions)
       .keep = "none")
 }
 
-# The columns the SSI attribution reads to decide anything beyond rule 19's
-# naive window question. The warnings 70 to 72 ask what the attribution
-# could not settle, so they guard these together: where an option tier left
-# one out, all three skip and none reports what it cannot decide.
+# The columns warnings 70 to 72 need: those the SSI attribution reads to
+# decide anything beyond rule 19's naive window question, and
+# `procedure_description`, by which its findings name the procedures they
+# list and from which they decide nothing. The warnings ask what the
+# attribution could not settle, so they guard these together: where an
+# option tier left one out, all three skip and none reports what it cannot
+# decide or cannot name.
 .attribution_missing <- function(x) {
   setdiff(
     c("infection_type", "infection_present",
@@ -325,10 +328,11 @@ validation_rule_69 <- function(x, exceptions)
 }
 
 .attribution_skip_text <- paste(
-  "the columns the SSI attribution reads: the infection type and the",
-  "infection-present flag on the SSI form, the implant flag, the revision",
-  "flag, the main procedure code and the description on the surgery form,",
-  "and the reason on the surveillance-end form")
+  "the columns the SSI attribution reads to decide, and the description by",
+  "which its findings name procedures: the infection type and the",
+  "infection-present flag on the SSI form; the implant flag, the revision",
+  "flag, the main procedure code, and the procedure description on the",
+  "surgery form; and the reason on the surveillance-end form")
 
 # Findings of the attribution: the SSI stays the finding's record, and the
 # named procedures travel as context rows, each by its description and the

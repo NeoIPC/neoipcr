@@ -188,6 +188,67 @@ test_that("a procedure whose codes no group takes voids within the window it wou
     ssis = list(attrib_ssi(day = 20L))))
   expect_true(d$voided)
   expect_false(d$eligible)
+  # The voider stands on the attributed procedure's own date: the voiding
+  # reads that day itself, not only what falls after it.
+  e <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 0L, main = "ZZZ.ZZ.ZZ")),
+    ssis = list(attrib_ssi(day = 10L))))
+  expect_equal(e$attributed_key, 1L)
+  expect_true(e$voided)
+  expect_equal(e$voided_by_key, 2L)
+  expect_false(e$eligible)
+  # A voider reaches an SSI only as far as the window its own implant flag
+  # would open: 40 days before a deep SSI, the day-20 voider without an
+  # implant stands outside its own 30 days and voids nothing; carrying an
+  # implant, it reaches the 90 and voids.
+  f <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L, implant = TRUE),
+                      attrib_procedure(day = 20L, main = "ZZZ.ZZ.ZZ")),
+    ssis = list(attrib_ssi(day = 60L, type = "2"))))
+  expect_equal(f$attributed_key, 1L)
+  expect_false(f$voided)
+  expect_true(f$eligible)
+  g <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L, implant = TRUE),
+                      attrib_procedure(day = 20L, main = "ZZZ.ZZ.ZZ",
+                                       implant = TRUE)),
+    ssis = list(attrib_ssi(day = 60L, type = "2"))))
+  expect_true(g$voided)
+  expect_false(g$eligible)
+})
+
+test_that("a surgery form without any code is placed by none", {
+  # Nothing shows a codeless form was a puncture: it joins the reading of
+  # the codes no group takes. It ends nothing, so the holder stands and the
+  # codeless form of its day voids the attribution.
+  a <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 5L, main = NA_character_)),
+    ssis = list(attrib_ssi(day = 10L))))
+  expect_equal(a$attributed_key, 1L)
+  expect_true(a$voided)
+  expect_equal(a$voided_by_key, 2L)
+  expect_false(a$eligible)
+  # Recorded as a revision it ends the earlier window on its own date, so
+  # the SSI of day 10 stands in no window and is attributed to nothing.
+  b <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 5L, main = NA_character_,
+                                       revision = TRUE)),
+    ssis = list(attrib_ssi(day = 10L))))
+  expect_equal(b$attributed_key, NA_integer_)
+  expect_false(b$voided)
+  expect_false(b$eligible)
+  # The codeless form on the date of death stands at the pair's centre: it
+  # is placed, only by none, so the SSI present at that day's surgery
+  # leaves with it.
+  c_row <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = NA_character_)),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L))
+  expect_equal(c_row$attributed_key, 1L)
+  expect_true(c_row$attributed_is_death_procedure)
+  expect_false(c_row$eligible)
 })
 
 # --- What is no surgical procedure ---
@@ -283,6 +344,40 @@ test_that("a procedure on the date of death takes only an SSI present at its sur
   expect_false(b$eligible)
 })
 
+test_that("a procedure on the date of death voids nothing", {
+  # The voiding skips the death date as opening and ending do: the SSI of
+  # that date keeps the attribution the earlier window gave it.
+  a <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 20L, main = "ZZZ.ZZ.ZZ")),
+    ssis = list(attrib_ssi(day = 20L)), death = 20L))
+  expect_equal(a$attributed_key, 1L)
+  expect_false(a$voided)
+  expect_true(a$eligible)
+})
+
+test_that("the date of death comes only from completed end forms of stays not cancelled", {
+  # An end form not yet completed records no death: no pair forms, and the
+  # SSI present at the surgery of its date is attributed as on any other
+  # day.
+  a <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L,
+    event_st = c("COMPLETED", "COMPLETED", "VISITED")))
+  expect_equal(a$attributed_key, 1L)
+  expect_false(a$attributed_is_death_procedure)
+  expect_true(a$eligible)
+  # The very same form on a cancelled stay records no death either.
+  b <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L,
+    n_enrollments = 2L, enrollment_st = c("COMPLETED", "CANCELLED"),
+    end_enrollment = 2L))
+  expect_equal(b$attributed_key, 1L)
+  expect_false(b$attributed_is_death_procedure)
+  expect_true(b$eligible)
+})
+
 test_that("only a procedure the classifier places can take the death pair", {
   # A needle puncture standing on the death date is no surgery at the
   # pair's centre: the SSI present at a surgery of that date goes to the
@@ -305,12 +400,20 @@ test_that("only a procedure the classifier places can take the death pair", {
   expect_equal(b$attributed_key, NA_integer_)
   expect_false(b$eligible)
   expect_false(b$attributed_is_death_procedure)
+  # A code the classifier places in no group stands at the pair's centre
+  # too: it is placed, only by none.
+  c_row <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "ZZZ.ZZ.ZZ")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L))
+  expect_equal(c_row$attributed_key, 1L)
+  expect_true(c_row$attributed_is_death_procedure)
+  expect_false(c_row$eligible)
 })
 
 test_that("a procedure event without its form row is no form to the core", {
-  # The old rule 19's inner join had nothing to join here: a completed,
-  # dated surgery event carrying no surgery form data opens no window and
-  # holds no SSI — the SSI stands outside every window.
+  # A completed, dated surgery event carrying no surgery form data is no
+  # form to the core: it opens no window and holds no SSI — the SSI stands
+  # outside every window, rule 19's to report.
   ds <- attrib_ds(procedures = list(attrib_procedure(day = 0L)),
                   ssis = list(attrib_ssi(day = 10L)))
   ds$surgeryData <- ds$surgeryData[0, , drop = FALSE]
@@ -318,6 +421,25 @@ test_that("a procedure event without its form row is no form to the core", {
   expect_false(a$held_by_form)
   expect_equal(a$attributed_key, NA_integer_)
   expect_false(a$eligible)
+  # It is no voider either: its empty code slots are no codeless form, the
+  # event carries no form at all, so the attribution stands.
+  ds2 <- attrib_ds(procedures = list(attrib_procedure(day = 0L),
+                                      attrib_procedure(day = 5L)),
+                   ssis = list(attrib_ssi(day = 10L)))
+  ds2$surgeryData <- ds2$surgeryData[ds2$surgeryData$event_key != 2L, ,
+                                      drop = FALSE]
+  b <- neoipcr:::.ssi_attribution(ds2)
+  expect_equal(b$attributed_key, 1L)
+  expect_false(b$voided)
+  expect_true(b$eligible)
+  # Nor does it stand at a pair's centre on the date of death.
+  ds3 <- attrib_ds(procedures = list(attrib_procedure(day = 20L)),
+                   ssis = list(attrib_ssi(day = 20L, present = TRUE)),
+                   death = 20L)
+  ds3$surgeryData <- ds3$surgeryData[0, , drop = FALSE]
+  c_row <- neoipcr:::.ssi_attribution(ds3)
+  expect_equal(c_row$attributed_key, NA_integer_)
+  expect_false(c_row$attributed_is_death_procedure)
 })
 
 test_that("endings read every revision form without pairing masks", {

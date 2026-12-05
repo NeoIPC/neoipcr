@@ -14,10 +14,12 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
-* The import's validation pass now judges rules 19 and 49 over the patient's every stay the import's org units hold:
+* The import's validation pass now judges rules 19 and 49 and the attribution warnings 70 to 72 over the patient's
+  every stay the import's org units hold:
   where the pass runs, the import fetches the enrolments and events that are not completed before the reporting period
   narrows the dataset, so a follow-up window and the 14 days no longer restart at the period's boundary, and a stay
-   outside the period or still open can be the base a repeat is judged from — though rules 19 and 49 judge completed
+   outside the period or still open can be the base a repeat is judged from — though rules 19 and 49 and warnings 70
+   to 72 judge completed
    forms of stays no cancellation ended wherever they run, a form not yet completed neither counting nor being a base
    and a cancelled stay neither judging nor being judged, in the pass and in a later `validate()` alike, and no other
    rule of the pass judges a cancelled stay or builds on one. What the dataset
@@ -35,7 +37,7 @@ section above it for the next changes.
   together (a rate counts it once, in their group's row where they share a group and otherwise in the overall row
   alone), and rule 72 where a procedure form's window holds the infection yet no eligible procedure receives it —
   the attribution voided by a procedure whose codes no group takes, or only forms holding nothing but a needle
-  puncture, a code no group takes or a procedure on the date of death holding it. An infection no procedure form's
+  puncture, a code no group takes, or a procedure on the date of death holding it. An infection no procedure form's
   window holds stays rule 19's error, which leaves it out of every table; a warning 72's leaves only the
   surgical-site-infection rate, counting wherever else surgical site infections count. An infection recorded as
   present at the surgery on the date of death leaves the rate with its procedure, silent.

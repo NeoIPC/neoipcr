@@ -42,12 +42,18 @@ read_fixture_text <- function(name) {
 # the option sets of those items and of the admission type. `nec_hap` adds the
 # necrotizing enterocolitis and pneumonia stages, which the baseline program
 # lacks, so an import can hold NEC and HAP events at all.
+# The mock id of the main ICHI-code data element the `procedure_codes` flag
+# below merges in; the test suite's pass fixtures carry it as
+# `pass_des$pro_main_code`.
+pro_main_code_de_id <- "surgMainCd1"
+
 build_metadata_response <- function(version = "2.40.3.2",
                                     org_unit_attributes = FALSE,
                                     surveillance_end = FALSE,
                                     patient_eligibility = FALSE,
                                     reconciliation = FALSE,
-                                    nec_hap = FALSE) {
+                                    nec_hap = FALSE,
+                                    procedure_codes = FALSE) {
   read_fx <- function(name)
     jsonlite::fromJSON(
       testthat::test_path("fixtures", name), simplifyVector = FALSE)
@@ -75,6 +81,30 @@ build_metadata_response <- function(version = "2.40.3.2",
     md$programs[[1]]$programStages <- c(
       md$programs[[1]]$programStages, stages$programStages)
     md$options <- c(md$options, stages$options)
+  }
+  # The baseline program's surgical stage carries no ICHI-code element: a
+  # test that wants its procedures placed by the classifier turns this flag
+  # on and records the data value whose id is `pro_main_code_de_id`;
+  # `pass_fixtures` turns it on for every event set that records such a
+  # value, so a coded form is never served by metadata that would drop it.
+  if (procedure_codes) {
+    stages <- md$programs[[1]]$programStages
+    at <- which(vapply(stages, function(s) any(vapply(
+      s$programStageDataElements, function(pde)
+        identical(pde$dataElement$code, "NEOIPC_SURGERY_EMERGENCY_PROCEDURE"),
+      logical(1))), logical(1)))
+    if (length(at) != 1L)
+      rlang::abort("procedure_codes: the surgical stage is not in the program")
+    stages[[at]]$programStageDataElements <- c(
+      stages[[at]]$programStageDataElements,
+      list(list(dataElement = list(
+        id = pro_main_code_de_id,
+        code = "NEOIPC_SURGERY_MAIN_PROCEDURE_CODE",
+        valueType = "TEXT",
+        displayName = "NeoIPC Surgery Main procedure code",
+        displayShortName = "NeoIPC Surg. Main ICHI",
+        displayFormName = "Main procedure code"))))
+    md$programs[[1]]$programStages <- stages
   }
   am <- read_fx("antimicrobials.json")
   md$options        <- c(md$options, am$options)

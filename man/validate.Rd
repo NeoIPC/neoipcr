@@ -168,10 +168,13 @@ enterocolitis, pneumonia or procedure of the death enrolment, this rule
 or 17 for another enrolment — except a surgical site infection, which no
 rule places against the death. Rules 47 to 49 read the patient's other
 enrolments. \code{\link[=import_dhis2]{import_dhis2()}} fetches the patient's every stay before the
-reporting period narrows the dataset and judges rule 49 over all of them,
-so a repeat's 14 days is settled even by an infection of another
-period's or a not-yet-completed stay; the returned dataset holds neither
-that stay nor any finding naming an infection outside it. Rules 47 and 48
+reporting period narrows the dataset and judges rules 19 and 49, and the
+attribution warnings 70 to 72, over all of them, so a repeat's 14 days
+and a surgical site infection's window and attribution are settled even
+by an infection or a procedure of another period's or a
+not-yet-completed stay; the returned dataset holds neither that stay nor
+any finding naming an event of it, the import keeping a wide finding only
+where its event stands in the dataset. Rules 47 and 48
 judge the dataset after the narrowing, and a later \code{validate()} sees
 only the stays the dataset holds: under a surveillance-end period, a
 finding that needs an earlier stay, a death recorded on it or an
@@ -188,9 +191,10 @@ alike the one created later, by the \code{infection_rank} the import gives the
 infection forms; an undated event is not placed in the sequence. A repeat
 an exception keeps counts as a base like any infection that passes, so the
 infection after it is judged from that repeat's date; the excepted repeat
-itself stays unreported. Rules 19 and 49 read only completed forms of
-enrolments that are not cancelled: a form not yet completed, or on a
-cancelled stay, is neither judged nor a base nor a window.
+itself stays unreported. Rules 19 and 49, and warnings 70 to 72, read
+only completed forms of enrolments that are not cancelled: a form not
+yet completed, or on a cancelled stay, is neither judged nor a base nor
+a window.
 Rule 50 flags a device-associated sepsis or
 pneumonia on an enrolment whose completed surveillance-end form counts no
 day of that device, \code{device} being \code{cvc}, \code{pvc}, \code{niv} or \code{inv} and
@@ -378,8 +382,9 @@ leaves the surgical-site-infection rate alone and counts wherever else
 SSIs count (\code{procedure_description}, \code{procedure_code}, one context row
 per holding procedure). The SSI recorded as present at the surgery on the
 date of death leaves with the procedure placed there, and none of the
-three asks; where only a puncture stands on that date, no pair forms and
-warning 72 reports the infection as its own case.\tabular{lll}{
+three asks; where only a puncture stands on that date, no pair forms:
+the infection is attributed to the most recent earlier window that holds
+it, and only where no window does it is warning 72's case.\tabular{lll}{
    Rules \tab Level \tab Context fields \cr
    1 \tab \code{patient_key} \tab none \cr
    2 \tab \code{enrollment_key} \tab none \cr
@@ -421,6 +426,10 @@ warning 72 reports the infection as its own case.\tabular{lll}{
    63 \tab \code{enrollment_key} \tab \code{substance_code}, \code{substance}, \code{substance_days}, \code{patient_days} — one finding per substance and form \cr
    64 \tab \code{event_key} \tab \code{event_department_key}, \code{enrollment_department_key} — one finding per drifted event \cr
    65 \tab \code{patient_key} \tab \code{department_key}, \code{enrollment_department_key} — one finding per patient, one row per stay \cr
+   66 \tab \code{event_key} \tab \code{wound_class}, \code{procedure_code} — the code whose tract the class I wound on the form contradicts \cr
+   67 \tab \code{event_key} \tab \code{procedure_code} — the approach code that places the procedure alone \cr
+   68 \tab \code{event_key} \tab \code{procedure_code} — the code no group takes, or whose group the partners queried \cr
+   69 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — the percutaneous drainage the procedure carries \cr
    70 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure whose window also holds the infection, besides the one it is attributed to \cr
    71 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure of the most recent date holding the infection \cr
    72 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure form whose window holds the infection \cr

@@ -713,6 +713,16 @@ test_that("warning 72 reports the SSI no eligible procedure receives", {
   expect_equal(nrow(neoipcr:::validation_rule_72(ds, NULL)), 1L)
   expect_equal(nrow(neoipcr:::validation_rule_70(ds, NULL)), 0L)
   expect_equal(nrow(neoipcr:::validation_rule_71(ds, NULL)), 0L)
+  # The voided attribution of two procedures standing together on one
+  # date: warning 71 names a date's holders only where the attribution
+  # stands, so it keeps silent on the voided one and this warning reports.
+  ds2 <- attrib_ds(
+    procedures = list(attrib_procedure(day = 10L, main = "KBF.LI.AA"),
+                      attrib_procedure(day = 10L),
+                      attrib_procedure(day = 12L, main = "ZZZ.ZZ.ZZ")),
+    ssis = list(attrib_ssi(day = 15L)))
+  expect_equal(nrow(neoipcr:::validation_rule_72(ds2, NULL)), 1L)
+  expect_equal(nrow(neoipcr:::validation_rule_71(ds2, NULL)), 0L)
   # The procedure on the date of death holds the SSI in its form's window
   # yet takes nothing: the date's other SSI is this warning's.
   expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
@@ -725,6 +735,18 @@ test_that("warning 72 reports the SSI no eligible procedure receives", {
   expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
     procedures = list(attrib_procedure(day = 20L, main = "PAK.JB.AE")),
     ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L), NULL)), 1L)
+  # A surgery form without any code is placed by none: voiding the
+  # attribution, and ending the earlier window as a revision, both leave
+  # the SSI this warning's.
+  expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 5L, main = NA_character_)),
+    ssis = list(attrib_ssi(day = 10L))), NULL)), 1L)
+  expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 5L, main = NA_character_,
+                                       revision = TRUE)),
+    ssis = list(attrib_ssi(day = 10L))), NULL)), 1L)
 })
 
 test_that("warning 72 stays silent where no form holds the SSI and for the surgery's own", {
@@ -738,6 +760,11 @@ test_that("warning 72 stays silent where no form holds the SSI and for the surge
   # procedure: the record as it should be, no warning.
   expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
     procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L), NULL)), 0L)
+  # The pair's centre may be a code no group takes: the SSI present at its
+  # surgery leaves with it, silent like any other pair's.
+  expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "ZZZ.ZZ.ZZ")),
     ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L), NULL)), 0L)
 })
 
@@ -764,12 +791,14 @@ test_that("warnings 70 to 72 skip without a warning when the attribution cannot 
   # decide what is a surgical procedure, the infection-present flag that
   # decides the death-date procedure's own SSI, the infection type and the
   # implant that place the windows, and the surveillance-end reason that
-  # says which date is a death.
+  # says which date is a death. The description decides nothing, but a
+  # finding that cannot name its procedures is no finding.
   drop <- function(which) {
     ds <- attrib_ds(procedures = list(attrib_procedure(day = 0L)),
                     ssis = list(attrib_ssi(day = 10L)))
     switch(which,
       codes = ds$surgeryData$main_procedure_code <- NULL,
+      description = ds$surgeryData$procedure_description <- NULL,
       revision = ds$surgeryData$revision_procedure <- NULL,
       present = ds$ssiData$infection_present <- NULL,
       type = ds$ssiData$infection_type <- NULL,
@@ -777,7 +806,8 @@ test_that("warnings 70 to 72 skip without a warning when the attribution cannot 
       reason = ds$surveillanceEndData$reason <- NULL)
     ds
   }
-  for (which in c("codes", "revision", "present", "type", "implant", "reason")) {
+  for (which in c("codes", "description", "revision", "present", "type",
+                  "implant", "reason")) {
     ds <- drop(which)
     expect_no_warning(r70 <- neoipcr:::validation_rule_70(ds, NULL))
     expect_null(r70, info = which)

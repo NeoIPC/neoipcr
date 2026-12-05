@@ -27,19 +27,23 @@
 #    window and stays out of the denominator; an operation that records a
 #    drain beside its codes stays surgical, and rule 69 keeps asking about
 #    the drainage codes. A form the classifier places in no group — its
-#    codes naming nothing it takes, or one of the two held-pending codes,
-#    which holds its whole procedure out of every group — opens none.
+#    codes naming nothing it takes, one of the two held-pending codes,
+#    which holds its whole procedure out of every group, or no code at all
+#    — opens none; a codeless form reads as placed by none, never as a
+#    puncture.
 # 4. A procedure recorded as a revision ends every earlier window on its own
 #    date included — the Protocol counts a procedure's own day inside its
-#    window — and opens its own; a revision whose codes no group takes ends
-#    them too and opens none. Punctures end nothing, revision flag or not.
+#    window — and opens its own; a revision whose codes no group takes, or
+#    which carries no code, ends them too and opens none. Punctures end
+#    nothing, revision flag or not.
 # 5. A procedure on the date a surveillance-end form records death — the
 #    earliest such form's date, of completed forms of stays not cancelled —
 #    is absent for attribution: it ends no window, voids no attribution,
 #    and takes no SSI but one recorded as present at its own surgery. The
 #    pair needs a surgery at its centre: only a procedure the classifier
-#    places, in a group or in none, can take it, and a needle puncture on
-#    that date cannot. The pair leaves with its procedure: attributed to
+#    places, in a group or in none — the none of a codeless form included
+#    — can take it, and a needle puncture on that date cannot. The pair
+#    leaves with its procedure: attributed to
 #    it, yet out of the rate, and silent — the record as the Protocol
 #    expects it, no warning's to ask. Any other SSI of that date, and one
 #    present at a surgery of it that no placed procedure there can take,
@@ -122,13 +126,19 @@
     group <- as.character(get_procedure_group(
       pro$main_procedure_code, slot("side_procedure_code_1"),
       slot("side_procedure_code_2")))
+    # The classifier answers `NA` exactly where all three code slots are
+    # empty; nothing marks such a form a puncture, so a form that carries
+    # them is placed by none like the codes that name no operation. An
+    # event with no form row at all stays inert, as it is to every other
+    # reading of the core.
+    pro$ungrouped <- pro$has_form_data & (is.na(group) | group == "no_group")
   } else {
     # No code column to classify: no procedure can be placed, so none
     # opens a window, ends one, or voids an attribution.
     group <- rep(NA_character_, nrow(pro))
+    pro$ungrouped <- rep(FALSE, nrow(pro))
   }
   pro$surgical <- group %in% .procedure_group_levels
-  pro$ungrouped <- !is.na(group) & group == "no_group"
 
   death_forms <- NULL
   if ("reason" %in% names(x$surveillanceEndData))
@@ -173,8 +183,7 @@
     .attribute_one(
       ssi[i, ],
       pro[pro$patient_key == ssi$patient_key[[i]], ],
-      if (is.null(deaths)) NA else deaths$death_date[
-        match(ssi$patient_key[[i]], deaths$patient_key)]))
+      deaths$death_date[match(ssi$patient_key[[i]], deaths$patient_key)]))
   out <- dplyr::bind_rows(!!!rows)
   out$patient_key <- as.integer(out$patient_key)
   out$enrollment_key <- as.integer(out$enrollment_key)

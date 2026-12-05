@@ -2306,13 +2306,14 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   validation of an SSI against the procedure forms of its patient record, and the repeat rule (§13.3) read every stay of
   the patient record, those of other periods included, and attribution counts the stays still open; the import's wide
   read holds for all of them the completed forms of stays no cancellation ended, so a not-yet-completed form is no base
-  and no window there and a cancelled stay judges nothing, and the period narrows the dataset
-  only after them, a finding of either rule removing no stay of any period, while the rest of the validation pass
-  judges the period's stays after the narrowing, on a copy from which every stay a cancellation ended is removed
-  with its records, so that an error on a form of another period removes none of them.
-  `validate()` judges both rules over the completed forms of the stays its dataset holds that no cancellation ended,
-  as the import's wide read does: in a dataset that holds every stay of its patient records, as the Validation
-  Reports' datasets do, imported without a period and with the stays not yet completed, it
+  and no window there and a cancelled stay judges nothing, and the period narrows the dataset only after them, a
+  finding of any of these rules and warnings removing no stay of any period. The import keeps a wide finding only where
+  its event stands in the returned dataset, before its removals. The rest of the validation pass judges the period's
+  stays after the narrowing, on a copy from which every stay a cancellation ended is removed with its records, so that
+  an error on a form of another period removes none of them.
+  `validate()` judges these rules and warnings over the completed forms of the stays its dataset holds that no
+  cancellation ended, as the import's wide read does: in a dataset that holds every stay of its patient records, as the
+  Validation Reports' datasets do, imported without a period and with the stays not yet completed, it
   finds what the import's pass finds, while in a dataset imported with a period and without a validation pass (§13.1.5)
   its findings can differ wherever a stay of another period bears on them. An SSI not yet recorded when its procedure's
   period is calculated is missing from that period, which the methods texts say. The rate thus counts the SSIs seen in

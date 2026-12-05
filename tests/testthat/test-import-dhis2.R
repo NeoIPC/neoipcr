@@ -2920,7 +2920,8 @@ test_that("import_dhis2 writes a summary at zero where nothing needs reconciling
 })
 
 # ---------------------------------------------------------------------------
-# The every-stay read of the validation pass — rules 19 and 49 judge each
+# The every-stay read of the validation pass — rules 19 and 49 and the
+# attribution warnings 70 to 72 judge each
 # period infection against every stay of its patient record, the ones of
 # other periods and the ones not yet completed included, while the dataset
 # returned still holds only what `surveillance_end_*` and `include_incomplete`
@@ -2939,6 +2940,7 @@ pass_des <- list(
   adm_dol      = "rvq4L9wWbwW",
   adm_type     = "AgBqfnnsUzd",
   pro_emergency = "DTZ9HfILgnX",
+  pro_main_code = pro_main_code_de_id,
   ssi_infection_type = "bRwNwkGZDnx",
   ssi_purulent_superf = "P38wa79hn0H",
   bsi_org1     = "aeua6ZD9pb7",
@@ -3012,9 +3014,17 @@ pass_end <- function(id, enrolment, te, at, days = 10L)
 # (rule 61 otherwise removes the patient for a depth no criterion confirms);
 # the procedure records its emergency flag, whose absence rule 19 reads as no
 # implant.
-pass_procedure <- function(id, enrolment, te, at)
-  pass_event(id, pass_stages$pro, enrolment, te, at,
-             list(list(dataElement = pass_des$pro_emergency, value = "false")))
+# `code` records the main ICHI code; `pass_fixtures` declares its data
+# element as soon as any event carries one, so a coded form can never be
+# served by metadata that drops the code. Without `code` the form is a
+# codeless one.
+pass_procedure <- function(id, enrolment, te, at, code = NULL) {
+  dv <- list(list(dataElement = pass_des$pro_emergency, value = "false"))
+  if (!is.null(code))
+    dv <- c(dv, list(list(dataElement = pass_des$pro_main_code,
+                          value = code)))
+  pass_event(id, pass_stages$pro, enrolment, te, at, dv)
+}
 
 pass_ssi <- function(id, enrolment, te, at, status = "COMPLETED")
   pass_event(id, pass_stages$ssi, enrolment, te, at,
@@ -3057,7 +3067,19 @@ pass_hap <- function(id, enrolment, te, at)
 # metadata carries the surveillance-end, sepsis and SSI stages and the
 # eligible patients' birth weight and gestational age, so the pass runs the
 # whole registry on these fixtures.
-pass_fixtures <- function(enrolments, events, nec_hap = FALSE) {
+pass_fixtures <- function(enrolments, events, nec_hap = FALSE,
+                          procedure_codes = FALSE) {
+  # A form that carries a main code cannot be served by metadata without its
+  # data element: the import's join drops an undeclared id, and the form
+  # would import as codeless instead of failing. Declaring the data element
+  # follows from the events, so the two cannot disagree.
+  if (any(vapply(events, function(e) {
+        dv <- e$dataValues
+        !is.null(dv) && any(vapply(
+          dv, function(d) identical(d$dataElement, pass_des$pro_main_code),
+          logical(1)))
+      }, logical(1))))
+    procedure_codes <- TRUE
   completed <- vapply(
     Filter(function(e) identical(e$status, "COMPLETED"), enrolments),
     function(e) e$enrollment, character(1))
@@ -3109,7 +3131,8 @@ pass_fixtures <- function(enrolments, events, nec_hap = FALSE) {
     me                = read_fixture_text("me-nested.json"),
     metadata          = build_metadata_response(
       "2.40.12.0", surveillance_end = TRUE, patient_eligibility = TRUE,
-      reconciliation = TRUE, nec_hap = nec_hap),
+      reconciliation = TRUE, nec_hap = nec_hap,
+      procedure_codes = procedure_codes),
     organisationUnits = read_fixture_text("orgunits-departments.json"),
     trackedEntities   = served_patients,
     enrollments       = served_enrolments,
@@ -3286,13 +3309,15 @@ test_that("import_dhis2 judges an SSI by a procedure of an earlier stay and remo
       pass_enrolment("ENR_3", "TE_2", "2024-01-01")),
     list(
       pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-01", 1),
-      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2023-12-10"),
+      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2023-12-10",
+                     code = "PAM.MK.AA"),
       pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-20", 20),
       pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
       pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-04-01"),
       pass_end("EVT_E1", "ENR_1", "TE_1", "2024-04-05", 96),
       pass_admission("EVT_A2", "ENR_2", "TE_2", "2023-12-01", 1),
-      pass_procedure("EVT_P2", "ENR_2", "TE_2", "2023-12-10"),
+      pass_procedure("EVT_P2", "ENR_2", "TE_2", "2023-12-10",
+                     code = "PAM.MK.AA"),
       pass_end("EVT_E2", "ENR_2", "TE_2", "2023-12-20", 20),
       pass_admission("EVT_A3", "ENR_3", "TE_2", "2024-01-01", 1),
       pass_ssi("EVT_S3", "ENR_3", "TE_2", "2024-01-02"),
@@ -3302,9 +3327,9 @@ test_that("import_dhis2 judges an SSI by a procedure of an earlier stay and remo
 
   ds <- import_dhis2(test_conn(), pass_opts())
 
-  # The wide read judges both SSIs against the December procedures of the
-  # earlier stays: PAT_2's is covered and stays, PAT_1's leaves alone, its
-  # patient and stays kept.
+  # The wide read judges both SSIs against the coded December procedures of
+  # the earlier stays: PAT_2's is covered and stays, PAT_1's leaves alone,
+  # its patient and stays kept.
   expect_setequal(as.character(ds$patients$patient_id), c("PAT_1", "PAT_2"))
   expect_equal(ds$validationResults$rule_id, 19L)
   expect_equal(nrow(ds$validationResults), 1L)
@@ -3314,6 +3339,49 @@ test_that("import_dhis2 judges an SSI by a procedure of an earlier stay and remo
     format(ds$events$occurredAt[ds$events$event_type_key == "ssi"],
            "%Y-%m-%d"),
     "2024-01-02")
+})
+
+test_that("import_dhis2's pass judges warnings 70 and 72 over every stay", {
+  # The attribution reads the patient's other stays, and so must the
+  # warnings that report what it cannot settle. PAT_1: the puncture of
+  # 01-15 holds the SSI of 01-20 in its naive window, but the coded
+  # procedure of 12-22 holds it in a real window over the earlier stay —
+  # warning 72 belongs to neither read. PAT_2: the December procedure and
+  # the one of 01-15 both hold the SSI of 01-20; the most recent takes it
+  # and rule 70 names the earlier holder, which only the wide read sees.
+  fx <- pass_fixtures(
+    list(
+      pass_enrolment("ENR_0", "TE_1", "2023-12-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_2", "TE_2", "2023-12-01"),
+      pass_enrolment("ENR_3", "TE_2", "2024-01-01")),
+    list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-01", 1),
+      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2023-12-22",
+                     code = "PAM.MK.AA"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-30", 10),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+      pass_procedure("EVT_P1", "ENR_1", "TE_1", "2024-01-15",
+                     code = "KMA.JB.AE"),
+      pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-01-20"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-25"),
+      pass_admission("EVT_A2", "ENR_2", "TE_2", "2023-12-01", 1),
+      pass_procedure("EVT_P2", "ENR_2", "TE_2", "2023-12-27",
+                     code = "PAM.MK.AA"),
+      pass_end("EVT_E2", "ENR_2", "TE_2", "2023-12-31", 11),
+      pass_admission("EVT_A3", "ENR_3", "TE_2", "2024-01-01", 1),
+      pass_procedure("EVT_P3", "ENR_3", "TE_2", "2024-01-15",
+                     code = "PAM.MK.AA"),
+      pass_ssi("EVT_S3", "ENR_3", "TE_2", "2024-01-20"),
+      pass_end("EVT_E3", "ENR_3", "TE_2", "2024-01-25")))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_false(72L %in% ds$validationResults$rule_id)
+  expect_equal(sum(ds$validationResults$rule_id == 70L), 1L)
+  expect_false(71L %in% ds$validationResults$rule_id)
 })
 
 test_that("import_dhis2 breaks a same-date pair of infections alike in its pass and in a later validate()", {
@@ -3427,7 +3495,8 @@ test_that("import_dhis2 lets no not-yet-completed infection of an earlier stay b
 })
 
 test_that("import_dhis2 without a period and a later validate() agree on the repeat rule", {
-  # Rules 19 and 49 judge and build on completed forms of non-cancelled
+  # Rules 19 and 49 and warnings 70 to 72 judge and build on completed
+  # forms of non-cancelled
   # stays alone, in the import's pass and in a later validate() alike. One
   # open stay (whose age rule 43 only warns of) holds a draft BSI of 01-10,
   # a completed BSI of 01-14 four days later, and a draft SSI no procedure

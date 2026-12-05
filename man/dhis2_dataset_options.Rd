@@ -49,7 +49,8 @@ whose enrolments are all left out, while one that arrived without any
 stays for rule 1. The enrolments left out are outside the period, not
 invalid: the validation pass counts neither them nor the infections on
 them, though it reads them beside the period's stays before the
-narrowing so that rules 19 and 49 judge across the boundary (see
+narrowing so that rules 19 and 49 and the attribution warnings 70 to 72
+judge across the boundary (see
 \code{\link[=import_dhis2]{import_dhis2()}}); an overlap
 between a stay in the period and one that ended outside it (rule 17) is
 not visible to the pass either. The bounds select by the enrolments'

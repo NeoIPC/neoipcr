@@ -35,7 +35,7 @@ attrib_ssi <- function(day = 10L, type = "1", present = FALSE,
 
 attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
                       n_enrollments = 1L, enrollment_st = NULL,
-                      event_st = NULL) {
+                      event_st = NULL, end_enrollment = 1L) {
   pro <- lapply(procedures, function(p)
     modifyList(list(day = 0L, main = "PAM.MK.AA", side1 = NA_character_,
                     side2 = NA_character_, revision = FALSE, implant = FALSE,
@@ -57,7 +57,7 @@ attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
     events = make_test_events(n,
       enrollment_keys = c(vapply(pro, `[[`, integer(1), "enrollment"),
                           vapply(ssi, `[[`, integer(1), "enrollment"),
-                          if (n_end) 1L),
+                          if (n_end) end_enrollment),
       patient_keys = rep(1L, n),
       event_type_keys = c(rep("pro", n_pro), rep("ssi", n_ssi),
                           if (n_end) "end"),
