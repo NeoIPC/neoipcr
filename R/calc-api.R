@@ -108,25 +108,29 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
     stats::quantile(probs = quartile_probs) |>
     as.integer()
 
-  sr <- x |>
-    get_surgery_risk(use_cache = use_cache)
-
-  sr_dept <- x |>
-    get_surgery_risk(
+  # The dataset's surgical counts stand on the surgery table's denominator:
+  # their totals are the overall row's of the table, and their
+  # per-department mean and quartiles take every department, one that does
+  # not operate at 0 (§13.9.4).
+  surgery_counts <- x |>
+    get_surgery_counts(use_cache = use_cache)
+  surgery_counts_by_dept <- x |>
+    get_surgery_counts(
       group_cols = "enrollment_department_key",
-      use_cache = use_cache) |>
+      use_cache = use_cache)
+  surgery_by_dept <- surgery_counts_by_dept |>
     dplyr::full_join(
       x$enrollments |>
         dplyr::select(enrollment_department_key = "department_key") |>
         dplyr::distinct(),
       dplyr::join_by("enrollment_department_key")) |>
     dplyr::mutate(
-      n_patients = tidyr::replace_na(.data$n_patients, 0L),
-      n_procedures = tidyr::replace_na(.data$n_procedures, 0L))
-  sur_pat_q <- sr_dept$n_patients |>
+      n_patients_operated = tidyr::replace_na(.data$n_patients_operated, 0L),
+      n_operations = tidyr::replace_na(.data$n_operations, 0L))
+  sur_pat_q <- surgery_by_dept$n_patients_operated |>
     stats::quantile(probs = quartile_probs) |>
     as.integer()
-  sur_proc_q <- sr_dept$n_procedures |>
+  sur_proc_q <- surgery_by_dept$n_operations |>
     stats::quantile(probs = quartile_probs) |>
     as.integer()
 
@@ -209,10 +213,10 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
         q3 = pd_q[3],
         quartile_departments = sum(
           pd_dept >= quartile_minimum_denominator[["days"]])),
-      n_surgical_departments = sr$n_departments,
+      n_surgical_departments = nrow(surgery_counts_by_dept),
       n_surgical_patients = tibble::tibble(
-        total = sr$n_patients,
-        pooled_mean = sr_dept$n_patients |>
+        total = surgery_counts$n_patients_operated,
+        pooled_mean = surgery_by_dept$n_patients_operated |>
           mean() |>
           round() |>
           as.integer(),
@@ -220,8 +224,8 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
         q2 = sur_pat_q[2],
         q3 = sur_pat_q[3]),
       n_surgical_procedures = tibble::tibble(
-        total = sr$n_procedures,
-        pooled_mean = sr_dept$n_procedures |>
+        total = surgery_counts$n_operations,
+        pooled_mean = surgery_by_dept$n_operations |>
           mean() |>
           round() |>
           as.integer(),
@@ -326,8 +330,12 @@ calculate_department_data <- function(x, use_cache = TRUE) {
     get_risk_time(use_cache = use_cache)
   rp <- x |>
     get_risk_population(use_cache = use_cache)
-  sr <- x |>
-    get_surgery_risk(use_cache = use_cache)
+  surgery_counts <- x |>
+    get_surgery_counts(use_cache = use_cache)
+  surgery_counts_by_dept <- x |>
+    get_surgery_counts(
+      group_cols = "enrollment_department_key",
+      use_cache = use_cache)
 
   usage_density_rate_table <- rt |>
     dplyr::select(!"patient_days" & tidyselect::ends_with("_days")) |>
@@ -453,9 +461,9 @@ calculate_department_data <- function(x, use_cache = TRUE) {
       n_enrollments = list(total = rp$n_enrollments),
       n_patient_days = list(total = rt$patient_days),
       n_infections = n_infections,
-      n_surgical_departments = sr$n_departments,
-      n_surgical_procedures = list(total = sr$n_procedures),
-      n_surgical_patients = list(total = sr$n_patients),
+      n_surgical_departments = nrow(surgery_counts_by_dept),
+      n_surgical_procedures = list(total = surgery_counts$n_operations),
+      n_surgical_patients = list(total = surgery_counts$n_patients_operated),
       validationSummary = x$validationSummary,
       # NEOIPC-PERMANENT(dataset-format): `NULL` for a raw dataset written
       # before the slot existed; see `assert_reconciliation_summary()`.
@@ -945,11 +953,10 @@ get_benchmark_data <- function(...) {
       } else {
         output$surgery_rate_table <- output$surgery_rate_table |>
           dplyr::full_join(tbl, dplyr::join_by("pro_cat")) |>
-          # The counts backfill to 0; `fix_zero_event_ci()` fills a named
-          # side's backfilled pooled rate over that side's own patients,
-          # and none over 0 patients; an unnamed side takes no fill, as
-          # the fill loops over the named suffixes alone, so its rate
-          # columns stay as the join left them.
+          # The counts backfill to 0; the measures and the interval
+          # columns stay as the join left them, and the share fill below
+          # reaches every side's backfilled rows, named or not, wherever
+          # that side has patients of its own.
           dplyr::mutate(
             dplyr::across(
               !tidyselect::matches("^q|^ci_|^pooled", ignore.case = FALSE) &
@@ -959,11 +966,49 @@ get_benchmark_data <- function(...) {
               c(dplyr::starts_with("ci_lower_"), dplyr::starts_with("ci_upper_")),
               ~tidyr::replace_na(.x, NA_real_)))
 
-        output$surgery_rate_table <- fix_zero_event_ci(
-          output$surgery_rate_table, suffixes,
-          denominator_tbl = denominators$n_patients,
-          multiplier = 100, reference = is_reference,
-          withheld_columns = paste0(neoipcr_withheld_measure_column, suffixes))
+        # The backfilled share rows: a row one side lacks is a share of 0
+        # of no infant operated on over that side's patients, whose number
+        # the row states as its denominator and whose upper limit the
+        # department side keeps and the reference side leaves empty, as a
+        # pooled 0 has no interval (§13.1.4 item 2). The operations
+        # measure takes no fill: its empty row is no patient operated on,
+        # a figure over no denominator rather than a zero event over a
+        # known one (§13.9.3).
+        for (j in seq_along(suffixes)) {
+          sfx <- suffixes[j]
+          n_col <- paste0("n_patients_operated", sfx)
+          n_pat_col <- paste0("n_patients", sfx)
+          share_col <- paste0("pooled_share", sfx)
+          lo_col <- paste0("ci_lower_share", sfx)
+          hi_col <- paste0("ci_upper_share", sfx)
+          d_col <- paste0("total", sfx)
+          tbl <- output$surgery_rate_table
+          # NEOIPC-PERMANENT(dataset-format): the guard below skips a side
+          # by name when its surgery table lacks any of these four columns.
+          # A side serialized before that table held a share carries none of
+          # them and keeps its share columns absent (the benchmark test of a
+          # surgery table serialized before the share columns asserts that
+          # absence); a side carrying only some of them must likewise not be
+          # handed the rest, since an assignment below would write a missing
+          # column into its table as 0s and `NA`s it never reported.
+          # A file on disk outlives the code that wrote it.
+          if (!all(c(n_col, share_col, lo_col, hi_col) %in% names(tbl)) ||
+              !(d_col %in% names(denominators$n_patients)))
+            next
+          zero <- !is.na(tbl[[n_col]]) & tbl[[n_col]] == 0L &
+            is.na(tbl[[share_col]])
+          if (!any(zero) || !isTRUE(denominators$n_patients[[d_col]] > 0))
+            next
+          tbl[[share_col]][zero] <- 0
+          if (n_pat_col %in% names(tbl))
+            tbl[[n_pat_col]][zero] <- denominators$n_patients[[d_col]]
+          if (!is_reference[[j]]) {
+            tbl[[lo_col]][zero] <- 0
+            tbl[[hi_col]][zero] <- .clopper_pearson_ci(
+              0L, denominators$n_patients[[d_col]], scale = 100)$upper
+          }
+          output$surgery_rate_table <- tbl
+        }
       }
     }
     if (!is.na(joins[["incidence_density_rate_table"]])) {
@@ -1389,8 +1434,19 @@ pretty_names.default <- function(x, ...) x
 #' @export
 pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
   col_names <- stats::setNames(
-    gettext("Procedure category","N","Pooled","Q1","Q2","Q3"),
-    c("pro_cat","n","pooled","q1","q2","q3"))
+    gettext(
+      "Procedure category", "Patients", "Patients operated on",
+      "Operations", "Patients operated on (%)",
+      "Operations per patient operated on",
+      "Q1 patients operated on (%)", "Q2 patients operated on (%)",
+      "Q3 patients operated on (%)",
+      "Q1 operations per patient operated on",
+      "Q2 operations per patient operated on",
+      "Q3 operations per patient operated on"),
+    c("pro_cat", "n_patients", "n_patients_operated", "n_operations",
+      "pooled_share", "pooled_operations",
+      "q1_share", "q2_share", "q3_share",
+      "q1_operations", "q2_operations", "q3_operations"))
 
   pairs <- x |>
     dplyr::select("pro_cat") |>
@@ -1408,12 +1464,18 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
     dplyr::rename_with(
       ~ dplyr::recode_values(
         .x,
-        "pro_cat"~col_names[["pro_cat"]],
-        "n"~col_names[["n"]],
-        "pooled"~col_names[["pooled"]],
-        "q1"~col_names[["q1"]],
-        "q2"~col_names[["q2"]],
-        "q3"~col_names[["q3"]],
+        "pro_cat" ~ col_names[["pro_cat"]],
+        "n_patients" ~ col_names[["n_patients"]],
+        "n_patients_operated" ~ col_names[["n_patients_operated"]],
+        "n_operations" ~ col_names[["n_operations"]],
+        "pooled_share" ~ col_names[["pooled_share"]],
+        "pooled_operations" ~ col_names[["pooled_operations"]],
+        "q1_share" ~ col_names[["q1_share"]],
+        "q2_share" ~ col_names[["q2_share"]],
+        "q3_share" ~ col_names[["q3_share"]],
+        "q1_operations" ~ col_names[["q1_operations"]],
+        "q2_operations" ~ col_names[["q2_operations"]],
+        "q3_operations" ~ col_names[["q3_operations"]],
         default = .x))
 }
 

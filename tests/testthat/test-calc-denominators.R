@@ -1,5 +1,5 @@
 # Tests for R/calc-denominators.R — the denominators of the rates:
-# get_risk_time(), get_surgery_risk(), the substance-day and AWaRe totals
+# get_risk_time(), get_surgery_counts(), the substance-day and AWaRe totals
 # beneath them, and each patient's days of exposure that
 # get_patient_exposure_days() gives (make_exposure_patients_test_ds()).
 
@@ -215,7 +215,7 @@ test_that("the risk time's per-day rates stand empty over 0 patient-days", {
   expect_identical(grouped$nc_rate, rep(NA_real_, 2L))
 })
 
-test_that("a procedure on a stay without an antibiotic entry counts in the surgical risk", {
+test_that("a procedure on a stay without an antibiotic entry counts in the surgical counts", {
   ds <- make_risk_time_test_ds(
     patient_days = c(10L, 15L),
     extra_forms = c("pro"))
@@ -225,11 +225,11 @@ test_that("a procedure on a stay without an antibiotic entry counts in the surgi
   expect_equal(ds$events$event_department_key[proc_event], 1L)
   ds$surgeryData <- make_test_surgery_data(proc_event,
     main_procedure_code = "PAM.MK.AA")
-  sr <- neoipcr:::get_surgery_risk(
+  sr <- neoipcr:::get_surgery_counts(
     ds, group_cols = "enrollment_department_key", use_cache = FALSE)
   expect_equal(sr$enrollment_department_key, 1L)
-  expect_equal(sr$n_procedures, 1L)
-  expect_equal(sr$n_patients, 1L)
+  expect_equal(sr$n_operations, 1L)
+  expect_equal(sr$n_patients_operated, 1L)
 })
 
 # --- Entries without days ---

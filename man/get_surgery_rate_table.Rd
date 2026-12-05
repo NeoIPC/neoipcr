@@ -2,7 +2,7 @@
 % Please edit documentation in R/calc-tables.R
 \name{get_surgery_rate_table}
 \alias{get_surgery_rate_table}
-\title{Get the table with rates of surgical procedures}
+\title{Get the table of the surgery measures of operated infants}
 \usage{
 get_surgery_rate_table(x, use_cache = TRUE)
 }
@@ -12,9 +12,23 @@ get_surgery_rate_table(x, use_cache = TRUE)
 \item{use_cache}{Use the per-dataset cache to short-circuit recomputation.}
 }
 \value{
-A tibble of surgical-procedure rates per category, with pooled rate
-and CI columns.
+A tibble with the columns \code{pro_cat}, \code{n_patients},
+\code{n_patients_operated}, \code{n_operations}, \code{pooled_share}, \code{ci_lower_share},
+\code{ci_upper_share}, \code{pooled_operations}, \code{ci_lower_operations} and
+\code{ci_upper_operations}.
 }
 \description{
-Get the table with rates of surgical procedures
+The table of API design §13.9 for one dataset: per procedure group and
+overall, the share of the patients operated on over every patient with
+its Clopper-Pearson interval, and the operations per patient operated on
+with its gamma interval, each on the effective counts of §13.1.4. All
+nine rows stand, the overall row first; a group the dataset holds no
+surgical procedure of stands at no patient operated on and no
+operations figure over none. The dataset edition's share counts every
+patient once, at a design effect of 1. Its operations ratio rests on
+the design effect of its own operations clustering in the patients
+operated on at eight degrees of freedom or more, takes the larger of
+that effect and the fallback of one effective operation per patient
+operated on below eight, and the fallback alone where no effect can be
+estimated; no lower limit of the ratio prints below one operation.
 }

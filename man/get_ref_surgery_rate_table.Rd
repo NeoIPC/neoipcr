@@ -2,7 +2,7 @@
 % Please edit documentation in R/calc-tables.R
 \name{get_ref_surgery_rate_table}
 \alias{get_ref_surgery_rate_table}
-\title{Get the reference table with rates of surgical procedures}
+\title{Get the reference table of the surgery measures of operated infants}
 \usage{
 get_ref_surgery_rate_table(ref, use_cache = TRUE)
 }
@@ -13,9 +13,31 @@ neoipcr_ds object}
 \item{use_cache}{Use the cache. Ignored if ref is a neoipcr_ref_ds object}
 }
 \value{
-A table containing the reference rates of surgical procedures and
-the 25\%, 50\%, and 75\% quantiles
+A table containing the reference's surgery measures and, per
+measure, the departments' quartiles \code{q1_share} to \code{q3_share} and
+\code{q1_operations} to \code{q3_operations} with their intervals
+\code{q1_share_ci_lower} to \code{q3_share_ci_upper} and
+\code{q1_operations_ci_lower} to \code{q3_operations_ci_upper}, which stand
+empty where a row shows no quartiles, and the number of entering
+departments \code{quartile_departments_share} and
+\code{quartile_departments_operations}, which a row states whether its
+quartiles show or not.
 }
 \description{
-Get the reference table with rates of surgical procedures
+The dataset table of \code{\link[=get_surgery_rate_table]{get_surgery_rate_table()}} with the reference's
+pooled intervals, which divide the counts by the CR2 design effect of
+the clustering in the departments and leave no interval where none can
+be estimated (§13.1.4 item 2), and with the quartiles the departments
+that operate form of the two measures. Only departments with at least 1
+surgical procedure in the period enter the share's quartiles, the
+display test and its interval, since a department that transfers its
+infants elsewhere for surgery is not at risk of operations performed in
+it (§13.9.3); it enters a group's share quartiles at its 0 where it
+operated on none in the group. A department enters the share's quartiles
+with at least 5 patients and the operations' with at least 5 patients
+operated on in the group, the quartiles standing where at least 5
+departments enter and the entering departments' median denominator
+exceeds the denominator in which the pooled figure gives 1 event; the
+quartiles' intervals are the order-statistic ones (§13.1.4 item 1), and
+no lower limit of the operations quartiles prints below one operation.
 }

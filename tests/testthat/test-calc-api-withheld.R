@@ -1090,13 +1090,12 @@ test_that("the builders' added zero-event rows keep their bounds on both sides",
   }
   # The same invariant holds wherever a side of a density table reports a zero
   # count: that row carries its zero-event interval. In this fixture those counts
-  # sit on the incidence sides and the usage reference's; the antibiotic and surgery
-  # tables report no zero count here, so their iterations only hold the invariant
-  # for a future fixture, and the surgery row a department lacks is checked by the
-  # surgery test below. A side with no own count column (the usage table's own, a
+  # sit on the incidence sides and the usage reference's; the antibiotic table
+  # reports no zero count here, so its iteration only holds the invariant for a
+  # future fixture. A side with no own count column (the usage table's own, a
   # rate over days) has no zero count to check.
   for (slot in c("usage_density_rate_table", "incidence_density_rate_table",
-                 "antibiotic_utilization_table", "surgery_rate_table")) {
+                 "antibiotic_utilization_table")) {
     tbl <- plain[[slot]]
     for (side in c("own", "ref")) {
       n_col <- paste0("n_", side)
@@ -1112,34 +1111,89 @@ test_that("the builders' added zero-event rows keep their bounds on both sides",
       expect_true(all(upper > 0), info = paste(slot, side, "upper non-positive"))
     }
   }
+  # The surgery table reports the same invariant under its own columns, and its
+  # sides then differ by rule: a department row of 0 infants operated on stands
+  # on its patients and carries the zero-event Clopper-Pearson upper limit,
+  # while a reference row's 0 is a pooled 0, which holds no interval (§13.1.3)
+  # and leaves its share bounds empty. The rows come in the fixed nine, so both
+  # sides do report zeros.
+  surgical <- plain[["surgery_rate_table"]]
+  zero_own <- !is.na(surgical$n_patients_operated_own) &
+    surgical$n_patients_operated_own == 0
+  expect_true(any(zero_own), info = "surgery holds no own zero row")
+  expect_true(all(surgical$ci_lower_share_own[zero_own] == 0))
+  expect_true(all(surgical$ci_upper_share_own[zero_own] > 0))
+  zero_ref <- !is.na(surgical$n_patients_operated_ref) &
+    surgical$n_patients_operated_ref == 0
+  expect_true(any(zero_ref), info = "surgery holds no reference zero row")
+  expect_true(all(is.na(surgical$ci_lower_share_ref[zero_ref])))
+  expect_true(all(is.na(surgical$ci_upper_share_ref[zero_ref])))
 })
 
-test_that("the surgery table's zero-event fill respects the withheld marker both ways", {
-  # Surgery's zero-fill matches every non-`q`/`ci` column, so it must leave every
-  # dataset's withheld marker alone: coercing a marked value would let a withheld
-  # row be recomputed as a zero-event one and lose its real upper bound. A row the
-  # department lacks still gets its zero-event bounds; the reference's row with a
-  # withheld count keeps its real upper bound.
+test_that("the surgery table's zero-event share fill respects the withheld marker both ways", {
+  # Surgery's zero-fill backfills the counts and the department's own share
+  # bounds over that side's patients, matching every count column but leaving
+  # every `q`/`ci` column and the withheld marker alone: coercing a marked
+  # value would let a withheld row be recomputed as a zero-event one and lose
+  # its real upper bound. The operations measure takes no fill, so its bounds
+  # stay empty. A row the department lacks still gets its share bounds; the
+  # reference's row with a withheld count keeps its real upper bound.
   ds <- make_calc_test_ds()
   srt <- "surgery_rate_table"
   own <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
-  head_lacking <- own[[srt]]$pro_cat[1]
+  head_lacking <- own[[srt]]$pro_cat[2]
   own[[srt]] <- own[[srt]][own[[srt]]$pro_cat != head_lacking, ]
   plain <- get_benchmark_data(own = own, ref = ref)
   khl <- which(plain[[srt]]$pro_cat == head_lacking)
-  expect_equal(plain[[srt]]$n_own[khl], 0L)
-  expect_equal(plain[[srt]]$ci_lower_own[khl], 0)
-  expect_false(is.na(plain[[srt]]$ci_upper_own[khl]))
+  expect_equal(plain[[srt]]$n_operations_own[khl], 0L)
+  expect_equal(plain[[srt]]$n_patients_own[khl], 3)
+  expect_equal(plain[[srt]]$ci_lower_share_own[khl], 0)
+  expect_false(is.na(plain[[srt]]$ci_upper_share_own[khl]))
+  # The operations measure is a figure over no denominator, not a zero event
+  # over a known one, so the fill leaves its empty bounds empty.
+  expect_true(is.na(plain[[srt]]$ci_lower_operations_own[khl]))
   withheld <- withhold_cells(
-    ref, srt, part = "n", keys = c(pro_cat = "overall"))
+    ref, srt, part = "n_patients_operated", keys = c(pro_cat = "overall"))
   withheld <- withhold_cells(
-    withheld, srt, part = "ci_lower", keys = c(pro_cat = "overall"))
+    withheld, srt, part = "ci_lower_share", keys = c(pro_cat = "overall"))
   merged <- get_benchmark_data(own = own, ref = withheld)
   wo <- which(plain[[srt]]$pro_cat == "overall")
   mw <- which(merged[[srt]]$pro_cat == "overall")
-  expect_true(is.na(merged[[srt]]$n_ref[mw]))
-  expect_equal(merged[[srt]]$ci_upper_ref[mw], plain[[srt]]$ci_upper_ref[wo])
+  expect_true(is.na(merged[[srt]]$n_patients_operated_ref[mw]))
+  expect_equal(merged[[srt]]$ci_upper_share_ref[mw],
+               plain[[srt]]$ci_upper_share_ref[wo])
+})
+
+test_that("a withheld share of a genuine zero row stays blank through the benchmark", {
+  # A genuine zero row whose share the department withheld reads to the
+  # benchmark's fill exactly like a row to complete: the count stands at 0
+  # and the share is missing. What a report may print is the end state: the
+  # withheld share stays blank, and the row's own zero-event bounds, which
+  # no part withheld, stand as its table built them — the benchmark may
+  # leave no figure of its own in a cell the index marks withheld, however
+  # equal the numbers would come out.
+  ds <- make_calc_test_ds()
+  srt <- "surgery_rate_table"
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  zero_rows <- which(own[[srt]]$n_patients_operated == 0L &
+                       own[[srt]]$pro_cat != "overall")
+  expect_true(length(zero_rows) > 0L)
+  key <- own[[srt]]$pro_cat[zero_rows[1]]
+  own_plain <- calculate_department_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  ref[[srt]] <- ref[[srt]][ref[[srt]]$pro_cat != key, ]
+  plain <- get_benchmark_data(own = own_plain, ref = ref)
+  own <- withhold_cells(own, srt, part = "pooled_share",
+                        keys = c(pro_cat = key))
+  merged <- get_benchmark_data(own = own, ref = ref)
+  k <- which(merged[[srt]]$pro_cat == key)
+  kp <- which(plain[[srt]]$pro_cat == key)
+  expect_true(is.na(merged[[srt]]$pooled_share_own[k]))
+  expect_equal(merged[[srt]]$ci_lower_share_own[k],
+               plain[[srt]]$ci_lower_share_own[kp])
+  expect_equal(merged[[srt]]$ci_upper_share_own[k],
+               plain[[srt]]$ci_upper_share_own[kp])
 })
 
 test_that("the stale withheld mark's refusal names a repair that works", {

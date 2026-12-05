@@ -139,6 +139,9 @@ test_that("get_surgery_rate_table works with NA hierarchy keys (no surgeries)", 
   ds <- make_test_unit_ds()
   result <- get_surgery_rate_table(ds, use_cache = FALSE)
   expect_s3_class(result, "tbl_df")
-  # No surgery events → single "overall" row with n=0
-  expect_equal(result$n[result$pro_cat == "overall"], 0L)
+  # No surgical events → the nine fixed rows, the overall one at no infant
+  # operated on and no operations.
+  expect_equal(nrow(result), 9L)
+  expect_equal(result$n_patients_operated[result$pro_cat == "overall"], 0L)
+  expect_equal(result$n_operations[result$pro_cat == "overall"], 0L)
 })
