@@ -28,6 +28,17 @@ section above it for the next changes.
   and the summary's `patients` and `enrollments` totals count only findings of the rules that do.
   The reconciliation summary counts what it has always counted — the repairs of records the returned dataset holds —
   so repairs to records that stay when an infection-level removal keeps the patient now count too.
+* A surgical site infection is now attributed by date to the most recent surgical procedure whose 30- or 90-day
+  window holds it, over every stay of the patient's record. Three new warnings report what that attribution cannot
+  settle, and none removes a record: rule 70 where another procedure's window holds the infection beside the one it
+  goes to, which the record cannot tell apart, rule 71 where two or more procedures of the most recent date hold it
+  together (a rate counts it once, in their group's row where they share a group and otherwise in the overall row
+  alone), and rule 72 where a procedure form's window holds the infection yet no eligible procedure receives it —
+  the attribution voided by a procedure whose codes no group takes, or only forms holding nothing but a needle
+  puncture, a code no group takes or a procedure on the date of death holding it. An infection no procedure form's
+  window holds stays rule 19's error, which leaves it out of every table; a warning 72's leaves only the
+  surgical-site-infection rate, counting wherever else surgical site infections count. An infection recorded as
+  present at the surgery on the date of death leaves the rate with its procedure, silent.
 * The repeat rule (49) counts its 14 days from the patient's previous infection of the same type that is itself no
   repeat: a failing repeat resets nothing, while an infection another rule leaves out and a repeat an exception keeps
   start the interval. Of two infections of one type on one date, the one without a microbiologically confirmed

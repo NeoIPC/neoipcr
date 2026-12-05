@@ -27,9 +27,12 @@ a record standing under a department other than its stay's, which the
 counts answer to the stay's department anyway (rules 64 and 65), a
 procedure the group rules cannot settle from its codes alone or whose
 codes say something the form's other answers contradict (rules 66 to 69),
-and a patient with no recorded birth weight beside a recorded gestational
-age, which leaves that patient out of the reports of a birth-weight class
-while the overall and gestational-age reports keep it (rule 73). The slots
+a surgical site infection the attribution cannot settle on one eligible
+procedure, which leaves it out of the surgical-site-infection rate while
+every other count of infections keeps it (rules 70 to 72), and a patient
+with no recorded birth weight beside a recorded gestational age, which
+leaves that patient out of the reports of a birth-weight class while the
+overall and gestational-age reports keep it (rule 73). The slots
 of one substance adding up to more days than the form's antibiotic or
 patient days prove a mistake, and are an error (rules 62 and 63).
 }

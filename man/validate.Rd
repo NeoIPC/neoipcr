@@ -100,9 +100,11 @@ patient and the enrolment date for an enrolment-level rule, and the
 event's type and date as well for an event-level rule, the type being one
 the rule concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60
 necrotizing enterocolitis, 9, 14 and 31–34 pneumonia, 10, 15, 22–24, 39
-and 40 surgical procedures, 11, 19, 41, 42 and 61 surgical site
+and 40 surgical procedures, 11, 19, 41, 42, 61 and 70 to 72 surgical site
 infections, 20 and 49 any infection, 50 sepsis or pneumonia, 55
-necrotizing enterocolitis, pneumonia or a surgical site infection). An
+necrotizing enterocolitis, pneumonia or a surgical site infection; rules
+70 to 72 name the SSI event itself, the procedures they ask about travel
+in the context). An
 enrolment-level rule that compares a form carries that form's event on
 its finding, so a document shows the finding on the form; a record for
 such a rule may name that form's type and date as well, or leave them
@@ -350,7 +352,34 @@ makes the comparison on the stays it read before the period narrowed the
 dataset, so a transfer within the network stays silent there too. Below
 the full patient tier
 the context holds the stays' departments with the record's own
-department masked, since the returned dataset does not carry it.\tabular{lll}{
+department masked, since the returned dataset does not carry it.
+
+Rules 70 to 72 report what the attribution of the surgical site
+infections could not settle, and are warnings that remove nothing: the
+SSI form names neither a procedure nor a site, so an SSI is attributed by
+date to the most recent surgical procedure of the patient's record, in
+any of its stays, whose follow-up window of 30 or 90 days holds it (its
+windows, endings by a revision and voidings by codes no group takes in
+\code{.ssi_attribution()}). Rule 70 flags an SSI an earlier procedure's window
+holds beside the one it is attributed to: the record cannot tell which
+procedure opened the infected site, which an organ/space infection's
+definition asks of it (\code{procedure_description}, \code{procedure_code}, one
+context row per other holding procedure). Rule 71 flags an SSI two or
+more procedures of the most recent date hold together — the rate counts
+it once, in their group's row where they share a group and otherwise in
+the overall row alone (\code{procedure_description}, \code{procedure_code}, one
+context row per procedure of that date). Rule 72 flags an SSI no
+eligible procedure receives although a procedure form holds it in its
+window: rule 19's error condemns an infection no form holds at all, while
+an attribution voided by a procedure whose codes no group takes, a form
+holding nothing but needle punctures, an unplaced code, or a procedure on
+the date of death leaves this infection held yet unattributable; it
+leaves the surgical-site-infection rate alone and counts wherever else
+SSIs count (\code{procedure_description}, \code{procedure_code}, one context row
+per holding procedure). The SSI recorded as present at the surgery on the
+date of death leaves with the procedure placed there, and none of the
+three asks; where only a puncture stands on that date, no pair forms and
+warning 72 reports the infection as its own case.\tabular{lll}{
    Rules \tab Level \tab Context fields \cr
    1 \tab \code{patient_key} \tab none \cr
    2 \tab \code{enrollment_key} \tab none \cr
@@ -392,6 +421,9 @@ department masked, since the returned dataset does not carry it.\tabular{lll}{
    63 \tab \code{enrollment_key} \tab \code{substance_code}, \code{substance}, \code{substance_days}, \code{patient_days} — one finding per substance and form \cr
    64 \tab \code{event_key} \tab \code{event_department_key}, \code{enrollment_department_key} — one finding per drifted event \cr
    65 \tab \code{patient_key} \tab \code{department_key}, \code{enrollment_department_key} — one finding per patient, one row per stay \cr
+   70 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure whose window also holds the infection, besides the one it is attributed to \cr
+   71 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure of the most recent date holding the infection \cr
+   72 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure form whose window holds the infection \cr
    73 \tab \code{patient_key} \tab none \cr
 }
 }

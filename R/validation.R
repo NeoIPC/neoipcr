@@ -251,6 +251,15 @@ validation_rules <- list(
   list(id = 69L, level = "event", event_types = "pro", severity = "warning",
        context = c("procedure_description", "procedure_code"),
        fun = validation_rule_69),
+  list(id = 70L, level = "event", event_types = "ssi", severity = "warning",
+       context = c("procedure_description", "procedure_code"),
+       fun = validation_rule_70),
+  list(id = 71L, level = "event", event_types = "ssi", severity = "warning",
+       context = c("procedure_description", "procedure_code"),
+       fun = validation_rule_71),
+  list(id = 72L, level = "event", event_types = "ssi", severity = "warning",
+       context = c("procedure_description", "procedure_code"),
+       fun = validation_rule_72),
   list(id = 73L, level = "patient", severity = "warning", context = character(),
        fun = validation_rule_73))
 
@@ -521,9 +530,12 @@ validation_rule_context_fields <- function()
 #' counts answer to the stay's department anyway (rules 64 and 65), a
 #' procedure the group rules cannot settle from its codes alone or whose
 #' codes say something the form's other answers contradict (rules 66 to 69),
-#' and a patient with no recorded birth weight beside a recorded gestational
-#' age, which leaves that patient out of the reports of a birth-weight class
-#' while the overall and gestational-age reports keep it (rule 73). The slots
+#' a surgical site infection the attribution cannot settle on one eligible
+#' procedure, which leaves it out of the surgical-site-infection rate while
+#' every other count of infections keeps it (rules 70 to 72), and a patient
+#' with no recorded birth weight beside a recorded gestational age, which
+#' leaves that patient out of the reports of a birth-weight class while the
+#' overall and gestational-age reports keep it (rule 73). The slots
 #' of one substance adding up to more days than the form's antibiotic or
 #' patient days prove a mistake, and are an error (rules 62 and 63).
 #'
@@ -763,9 +775,11 @@ validation_summary <- function(findings)
 #' event's type and date as well for an event-level rule, the type being one
 #' the rule concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60
 #' necrotizing enterocolitis, 9, 14 and 31–34 pneumonia, 10, 15, 22–24, 39
-#' and 40 surgical procedures, 11, 19, 41, 42 and 61 surgical site
+#' and 40 surgical procedures, 11, 19, 41, 42, 61 and 70 to 72 surgical site
 #' infections, 20 and 49 any infection, 50 sepsis or pneumonia, 55
-#' necrotizing enterocolitis, pneumonia or a surgical site infection). An
+#' necrotizing enterocolitis, pneumonia or a surgical site infection; rules
+#' 70 to 72 name the SSI event itself, the procedures they ask about travel
+#' in the context). An
 #' enrolment-level rule that compares a form carries that form's event on
 #' its finding, so a document shows the finding on the form; a record for
 #' such a rule may name that form's type and date as well, or leave them
@@ -1015,6 +1029,33 @@ validation_summary <- function(findings)
 #' the context holds the stays' departments with the record's own
 #' department masked, since the returned dataset does not carry it.
 #'
+#' Rules 70 to 72 report what the attribution of the surgical site
+#' infections could not settle, and are warnings that remove nothing: the
+#' SSI form names neither a procedure nor a site, so an SSI is attributed by
+#' date to the most recent surgical procedure of the patient's record, in
+#' any of its stays, whose follow-up window of 30 or 90 days holds it (its
+#' windows, endings by a revision and voidings by codes no group takes in
+#' `.ssi_attribution()`). Rule 70 flags an SSI an earlier procedure's window
+#' holds beside the one it is attributed to: the record cannot tell which
+#' procedure opened the infected site, which an organ/space infection's
+#' definition asks of it (`procedure_description`, `procedure_code`, one
+#' context row per other holding procedure). Rule 71 flags an SSI two or
+#' more procedures of the most recent date hold together — the rate counts
+#' it once, in their group's row where they share a group and otherwise in
+#' the overall row alone (`procedure_description`, `procedure_code`, one
+#' context row per procedure of that date). Rule 72 flags an SSI no
+#' eligible procedure receives although a procedure form holds it in its
+#' window: rule 19's error condemns an infection no form holds at all, while
+#' an attribution voided by a procedure whose codes no group takes, a form
+#' holding nothing but needle punctures, an unplaced code, or a procedure on
+#' the date of death leaves this infection held yet unattributable; it
+#' leaves the surgical-site-infection rate alone and counts wherever else
+#' SSIs count (`procedure_description`, `procedure_code`, one context row
+#' per holding procedure). The SSI recorded as present at the surgery on the
+#' date of death leaves with the procedure placed there, and none of the
+#' three asks; where only a puncture stands on that date, no pair forms and
+#' warning 72 reports the infection as its own case.
+#'
 #' | Rules | Level | Context fields |
 #' |---|---|---|
 #' | 1 | `patient_key` | none |
@@ -1057,6 +1098,9 @@ validation_summary <- function(findings)
 #' | 63 | `enrollment_key` | `substance_code`, `substance`, `substance_days`, `patient_days` — one finding per substance and form |
 #' | 64 | `event_key` | `event_department_key`, `enrollment_department_key` — one finding per drifted event |
 #' | 65 | `patient_key` | `department_key`, `enrollment_department_key` — one finding per patient, one row per stay |
+#' | 70 | `event_key` | `procedure_description`, `procedure_code` — one row per procedure whose window also holds the infection, besides the one it is attributed to |
+#' | 71 | `event_key` | `procedure_description`, `procedure_code` — one row per procedure of the most recent date holding the infection |
+#' | 72 | `event_key` | `procedure_description`, `procedure_code` — one row per procedure form whose window holds the infection |
 #' | 73 | `patient_key` | none |
 #'
 #' @family validation

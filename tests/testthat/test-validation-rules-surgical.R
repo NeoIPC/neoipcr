@@ -1,4 +1,7 @@
-# Tests for R/validation-rules-surgical.R — rules 19, 22-24, 66-69.
+# Tests for R/validation-rules-surgical.R — rules 19, 22-24, 66-69, 70-72.
+# The attribution the warnings 70 to 72 report rests on R/ssi-attribution.R,
+# whose own tests are in test-ssi-attribution.R; the builders they share are
+# in helper-ssi-attribution.R.
 
 # --- Rule 19: SSI outside the follow-up window of every surgery ---
 
@@ -52,6 +55,15 @@ test_that("rule 19 counts the procedure date as day 1 of the window", {
   expect_equal(nrow(neoipcr:::validation_rule_19(rule_19_ds(20L), NULL)), 0L)
   expect_equal(nrow(neoipcr:::validation_rule_19(rule_19_ds(29L), NULL)), 0L)
   expect_equal(nrow(neoipcr:::validation_rule_19(rule_19_ds(30L), NULL)), 1L)
+})
+
+test_that("rule 19 reports an SSI a procedure event without its form row could cover", {
+  # A completed, dated surgery event carrying no surgery form row is no form:
+  # nothing stands to hold the SSI, and the event must not save the rule's
+  # error the way a form's window would.
+  ds <- rule_19_ds(10L)
+  ds$surgeryData <- ds$surgeryData[0, , drop = FALSE]
+  expect_equal(nrow(neoipcr:::validation_rule_19(ds, NULL)), 1L)
 })
 
 test_that("rule 19 detects an SSI dated before its only surgery", {
@@ -591,4 +603,198 @@ test_that("rule 69 skips without a warning when the description or a code column
   ds$surgeryData$main_procedure_code <- NULL
   expect_no_warning(result <- neoipcr:::validation_rule_69(ds, NULL))
   expect_null(result)
+})
+
+# --- Warnings 70 to 72: what the SSI attribution decides ---
+
+test_that("warning 70 names every other procedure whose window holds the SSI", {
+  # The SSI of the revision's own date still lies in the earlier window
+  # through that date: the finding names the earlier procedure, the SSI
+  # going to the revision as the most recent.
+  result <- neoipcr:::validation_rule_70(attrib_ds(
+    procedures = list(
+      attrib_procedure(day = 0L, description = "First procedure"),
+      attrib_procedure(day = 20L, main = "KBF.LI.AA", revision = TRUE,
+                       description = "Revision")),
+    ssis = list(attrib_ssi(day = 20L))), NULL)
+  expect_equal(nrow(result), 1L)
+  expect_declared_context(result)
+  expect_equal(result$rule_id, 70L)
+  expect_equal(result$patient_key, 1L)
+  expect_equal(result$enrollment_key, 1L)
+  expect_equal(result$event_key, 3L)
+  expect_named(result$context[[1]], c("procedure_description", "procedure_code"))
+  expect_equal(nrow(result$context[[1]]), 1L)
+  expect_equal(result$context[[1]]$procedure_description, "First procedure")
+  expect_equal(result$context[[1]]$procedure_code, "PAM.MK.AA")
+})
+
+test_that("warning 70 stays silent where nothing else holds the SSI", {
+  # One window holding the SSI: the attribution has no other holder to ask
+  # about, though the SSI of one date with several procedures is warning
+  # 71's to report.
+  expect_equal(nrow(neoipcr:::validation_rule_70(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L)),
+    ssis = list(attrib_ssi(day = 10L))), NULL)), 0L)
+  expect_equal(nrow(neoipcr:::validation_rule_70(attrib_ds(
+    procedures = list(attrib_procedure(day = 10L, main = "KBF.LI.AA"),
+                      attrib_procedure(day = 10L, main = "PAM.MK.AA")),
+    ssis = list(attrib_ssi(day = 20L))), NULL)), 0L)
+})
+
+test_that("warning 71 names the procedures of the most recent date that hold the SSI", {
+  # Two procedures of one date hold it: counted once, the finding names
+  # both. The most recent date's holders stand beside an earlier window
+  # all the same.
+  result <- neoipcr:::validation_rule_71(attrib_ds(
+    procedures = list(
+      attrib_procedure(day = 10L, main = "KBF.LI.AA"),
+      attrib_procedure(day = 10L, main = "PAM.MK.AA",
+                       description = "Second procedure")),
+    ssis = list(attrib_ssi(day = 20L))), NULL)
+  expect_equal(nrow(result), 1L)
+  expect_declared_context(result)
+  expect_equal(result$rule_id, 71L)
+  expect_equal(result$event_key, 3L)
+  expect_equal(nrow(result$context[[1]]), 2L)
+  expect_equal(result$context[[1]]$procedure_description,
+               c("Test procedure", "Second procedure"))
+  expect_equal(result$context[[1]]$procedure_code,
+               c("KBF.LI.AA", "PAM.MK.AA"))
+  result <- neoipcr:::validation_rule_71(attrib_ds(
+    procedures = list(
+      attrib_procedure(day = 0L, main = "JBA.MK.AA"),
+      attrib_procedure(day = 10L, main = "KBF.LI.AA"),
+      attrib_procedure(day = 10L, main = "PAM.MK.AA",
+                       description = "Second procedure")),
+    ssis = list(attrib_ssi(day = 20L))), NULL)
+  expect_equal(nrow(result$context[[1]]), 2L)
+  expect_equal(result$context[[1]]$procedure_code,
+               c("KBF.LI.AA", "PAM.MK.AA"))
+})
+
+test_that("warning 71 stays silent for one procedure of the most recent date", {
+  expect_equal(nrow(neoipcr:::validation_rule_71(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L, main = "JBA.MK.AA"),
+                      attrib_procedure(day = 10L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 20L))), NULL)), 0L)
+})
+
+test_that("warning 72 reports the SSI no eligible procedure receives", {
+  # A puncture's window holds the SSI: rule 19's error stands down, and
+  # the finding names the form whose window holds it.
+  result <- neoipcr:::validation_rule_72(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "PAK.JB.AE",
+                                       description = "Drain")),
+    ssis = list(attrib_ssi(day = 25L))), NULL)
+  expect_equal(nrow(result), 1L)
+  expect_declared_context(result)
+  expect_equal(result$rule_id, 72L)
+  expect_equal(result$event_key, 2L)
+  expect_named(result$context[[1]], c("procedure_description", "procedure_code"))
+  expect_equal(nrow(result$context[[1]]), 1L)
+  expect_equal(result$context[[1]]$procedure_description, "Drain")
+  expect_equal(result$context[[1]]$procedure_code, "PAK.JB.AE")
+  # The ungrouped revision of the SSI's own date: the earlier procedure
+  # still holds it through the date and the revision voids it.
+  expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 20L, main = "ZZZ.ZZ.ZZ",
+                                       revision = TRUE)),
+    ssis = list(attrib_ssi(day = 20L))), NULL)), 1L)
+  # An attribution voided while an earlier window holds the SSI too: the
+  # SSI goes without an eligible procedure, so warning 70 and 71 stand
+  # silent and this one reports.
+  ds <- attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 10L),
+                      attrib_procedure(day = 12L, main = "ZZZ.ZZ.ZZ")),
+    ssis = list(attrib_ssi(day = 15L)))
+  expect_equal(nrow(neoipcr:::validation_rule_72(ds, NULL)), 1L)
+  expect_equal(nrow(neoipcr:::validation_rule_70(ds, NULL)), 0L)
+  expect_equal(nrow(neoipcr:::validation_rule_71(ds, NULL)), 0L)
+  # The procedure on the date of death holds the SSI in its form's window
+  # yet takes nothing: the date's other SSI is this warning's.
+  expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 20L)), death = 20L), NULL)), 1L)
+  # A needle puncture on the date of death is no surgery at the pair's
+  # centre and no window: the SSI present at a surgery of that date is held
+  # by the puncture's form yet received by nothing — this warning's, not a
+  # silent pair.
+  expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "PAK.JB.AE")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L), NULL)), 1L)
+})
+
+test_that("warning 72 stays silent where no form holds the SSI and for the surgery's own", {
+  # No form's window holds the SSI at all: rule 19's error, not a warning.
+  expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L)),
+    ssis = list(attrib_ssi(day = 40L))), NULL)), 0L)
+  expect_equal(nrow(neoipcr:::validation_rule_72(
+    attrib_ds(ssis = list(attrib_ssi(day = 10L))), NULL)), 0L)
+  # The SSI present at the surgery of the date of death leaves with its
+  # procedure: the record as it should be, no warning.
+  expect_equal(nrow(neoipcr:::validation_rule_72(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L), NULL)), 0L)
+})
+
+test_that("warnings 70 to 72 honour exceptions", {
+  expect_equal(nrow(neoipcr:::validation_rule_70(
+    attrib_ds(procedures = list(attrib_procedure(day = 0L),
+                                attrib_procedure(day = 20L, main = "KBF.LI.AA",
+                                                 revision = TRUE)),
+              ssis = list(attrib_ssi(day = 20L))),
+    make_test_exceptions(70L, event_key = 3L))), 0L)
+  expect_equal(nrow(neoipcr:::validation_rule_71(
+    attrib_ds(procedures = list(attrib_procedure(day = 10L, main = "KBF.LI.AA"),
+                                attrib_procedure(day = 10L)),
+              ssis = list(attrib_ssi(day = 20L))),
+    make_test_exceptions(71L, event_key = 3L))), 0L)
+  expect_equal(nrow(neoipcr:::validation_rule_72(
+    attrib_ds(procedures = list(attrib_procedure(day = 20L, main = "PAK.JB.AE")),
+              ssis = list(attrib_ssi(day = 25L))),
+    make_test_exceptions(72L, event_key = 2L))), 0L)
+})
+
+test_that("warnings 70 to 72 skip without a warning when the attribution cannot be read", {
+  # The rules share the core's columns: the codes and revision flag that
+  # decide what is a surgical procedure, the infection-present flag that
+  # decides the death-date procedure's own SSI, the infection type and the
+  # implant that place the windows, and the surveillance-end reason that
+  # says which date is a death.
+  drop <- function(which) {
+    ds <- attrib_ds(procedures = list(attrib_procedure(day = 0L)),
+                    ssis = list(attrib_ssi(day = 10L)))
+    switch(which,
+      codes = ds$surgeryData$main_procedure_code <- NULL,
+      revision = ds$surgeryData$revision_procedure <- NULL,
+      present = ds$ssiData$infection_present <- NULL,
+      type = ds$ssiData$infection_type <- NULL,
+      implant = ds$surgeryData$implant <- NULL,
+      reason = ds$surveillanceEndData$reason <- NULL)
+    ds
+  }
+  for (which in c("codes", "revision", "present", "type", "implant", "reason")) {
+    ds <- drop(which)
+    expect_no_warning(r70 <- neoipcr:::validation_rule_70(ds, NULL))
+    expect_null(r70, info = which)
+    expect_no_warning(r71 <- neoipcr:::validation_rule_71(ds, NULL))
+    expect_null(r71, info = which)
+    expect_no_warning(r72 <- neoipcr:::validation_rule_72(ds, NULL))
+    expect_null(r72, info = which)
+  }
+})
+
+test_that("warnings 70 to 72 take a surgery form without the side codes", {
+  # As in rules 66 to 69: an absent side-code column stands in as a
+  # missing value in every row.
+  ds <- attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "PAK.JB.AE")),
+    ssis = list(attrib_ssi(day = 25L)))
+  ds$surgeryData$side_procedure_code_1 <- NULL
+  ds$surgeryData$side_procedure_code_2 <- NULL
+  expect_equal(nrow(neoipcr:::validation_rule_72(ds, NULL)), 1L)
 })
