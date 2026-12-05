@@ -34,6 +34,22 @@ section above it for the next changes.
   infectious agent fails, and of two alike the one created later — by `infection_rank`, which full-tier datasets now
   carry: the rank the import gives a patient record's infection forms by `createdAt` and by DHIS2 event id, kept
   whatever `include_timestamps` and `include_dhis2_ids` say.
+* The exposure rates and the antibiotic use of two datasets now join only where the
+  datasets' metadata give every substance the same AWaRe category, and the antibiotic
+  use only where they also place every substance in the same ATC group: a calculated
+  dataset stamps these 2 tables with a digest of the category and of the group its
+  metadata give every substance of the antimicrobial substances option set, a substance
+  without a category or without a group included as such
+  (`aware_category_digest` and `atc5_group_digest` in `metadata$rate_definitions`), and
+  `get_benchmark_data()` lists a table whose digests differ in `not_comparable` like
+  every other mismatching stamp. The antibiotic use shows the substances its metadata
+  place in no group beneath a last group row, "No ATC group", with that row's
+  `atc5_group` missing. The import now refuses metadata that place one substance in 2
+  groups of the `WHO_AWARE` or of the `ATC5` option group set, which each classification
+  excludes (`neoipcr_metadata_double_group_placement`), so no dataset the import returns
+  carries such a placement. A dataset calculated
+  before these stamps lacked the columns, and that alone leaves its 2 tables unjoined
+  with a stamped dataset's. The package now needs R (>= 4.5).
 * A calculated dataset carries a `withheld` index recording the cells the report
   suppresses by their coordinate — their table, part, and row-key column and value,
   never the count behind them — so a consumer is told that a cell was withheld

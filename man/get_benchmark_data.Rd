@@ -40,10 +40,12 @@ reference data set
 }
 \details{
 A table is joined only across datasets whose stamps of it match: the
-version of its rate definitions and the digests of what it reads from the
-infectious-agent list (see \code{\link[=calculate_reference_data]{calculate_reference_data()}}). A later dataset
-whose stamps of a table differ from those of the first dataset that holds
-the table is not joined into it: the table keeps the rows of the datasets
+version of its rate definitions, the digests of what it reads from the
+infectious-agent list, and, for the exposure rates and the antibiotic use,
+the digests of the AWaRe category and the ATC group each dataset's own
+metadata gives its substances (see \code{\link[=calculate_reference_data]{calculate_reference_data()}}). A later
+dataset whose stamps of a table differ from those of the first dataset that
+holds the table is not joined into it: the table keeps the rows of the datasets
 joined, the table and the dataset are recorded in \code{not_comparable}, and
 one warning of class \code{neoipcr_tables_not_comparable} is raised, whose
 field \code{not_comparable} holds the same record; a figure takes none of that

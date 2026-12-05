@@ -224,9 +224,15 @@ read_metadata_AntimicrobialSubstances <- function(metadata)
     tidyr::unnest_longer("options") |>
     tidyr::hoist("options", code = "code")
 
-  read_metadata_options(metadata) |>
+  # A group's `options` array may list one option twice; that repeats the
+  # same assignment rather than contradicting it, so the rows fall to one
+  # before the refusal below and the pivot after it.
+  memberships <- read_metadata_options(metadata) |>
     filter_metadata_options("NEOIPC_ANTIMICROBIAL_SUBSTANCES") |>
     dplyr::left_join(optionGroupSets, dplyr::join_by("code")) |>
+    dplyr::distinct()
+  .assert_one_group_per_set(memberships)
+  memberships |>
     tidyr::pivot_wider(names_from = "system", values_from = "group") |>
     dplyr::mutate(
       WHO_AWARE = factor(.data$WHO_AWARE,
@@ -234,6 +240,35 @@ read_metadata_AntimicrobialSubstances <- function(metadata)
                            "WHO_AWARE_ACCESS","WHO_AWARE_WATCH",
                            "WHO_AWARE_RESERVE"))) |>
     dplyr::mutate(dplyr::across(tidyselect::where(rlang::is_character), factor))
+}
+
+# Refuse metadata that place one substance in 2 groups of an option group
+# set: each classification gives a substance at most one group, and the
+# toolkit's antibiotic list calls a double placement corrupt; DHIS2 does not
+# prevent one, and the wide table below could carry both no better than a
+# nameless average of them. The error names every such substance and its
+# groups.
+.assert_one_group_per_set <- function(memberships) {
+  doubles <- memberships |>
+    dplyr::filter(!is.na(.data$system)) |>
+    dplyr::summarise(groups = list(unique(.data$group)),
+                     .by = c("code", "system")) |>
+    dplyr::filter(lengths(.data$groups) > 1L)
+  if (nrow(doubles) == 0L)
+    return(invisible())
+  n <- nrow(doubles)
+  bullets <- vapply(seq_len(n), function(i)
+    gettextf("%s stands in %d groups of the option group set %s: %s.",
+             doubles$code[i], length(doubles$groups[[i]]), doubles$system[i],
+             paste(sort(unlist(doubles$groups[[i]])), collapse = ", ")),
+    character(1))
+  rlang::abort(
+    c(if (n == 1L)
+        gettext("Invalid DHIS2 metadata. One substance stands in more than one group of an option group set, where each classification gives a substance at most one group.")
+      else
+        gettext("Invalid DHIS2 metadata. Some substances stand in more than one group of an option group set, where each classification gives a substance at most one group."),
+      rlang::set_names(bullets, rep("x", n))),
+    class = "neoipcr_metadata_double_group_placement")
 }
 
 read_metadata_AWaReCategories <- function(metadata)

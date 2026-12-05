@@ -3,7 +3,7 @@
 
 # --- Versions of the rate definitions and the benchmark's guard ------------
 
-test_that("both calculation functions stamp every table with the version of its rate definitions and the digests of what it reads from the infectious-agent list", {
+test_that("both calculation functions stamp every table with the version of its rate definitions and the digests of what it reads from the infectious-agent list and the substance metadata", {
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
@@ -22,7 +22,8 @@ test_that("both calculation functions stamp every table with the version of its 
     expect_named(stamps, c("table", "version", "common_commensal_digest",
                            "concept_mapping_digest", "groups_tree_digest",
                            "ontology_tree_digest", "layout",
-                           "applicability_digest"))
+                           "applicability_digest", "aware_category_digest",
+                           "atc5_group_digest"))
     # Every table, once, and nothing else.
     expect_setequal(stamps$table, calculated_tables(calculated))
     expect_equal(anyDuplicated(stamps$table), 0L)
@@ -57,6 +58,20 @@ test_that("both calculation functions stamp every table with the version of its 
       stamps$applicability_digest,
       ifelse(stamps$table %in% applicability_tables(),
              provenance$applicability_digest, NA_character_))
+    # The exposure rates read the AWaRe category the dataset's substance
+    # metadata gives every substance, and the antibiotic use that category
+    # and the ATC group, each a digest of the whole assignment.
+    antimicrobials <- neoipcr:::.antimicrobial_digests(
+      ds$metadata$antimicrobialSubstances)
+    expect_identical(
+      stamps$aware_category_digest,
+      ifelse(stamps$table %in% c("usage_density_rate_table",
+                                 "antibiotic_utilization_table"),
+             antimicrobials$aware, NA_character_))
+    expect_identical(
+      stamps$atc5_group_digest,
+      ifelse(stamps$table == "antibiotic_utilization_table",
+             antimicrobials$atc5, NA_character_))
   }
   expect_identical(own$metadata$rate_definitions,
                    ref$metadata$rate_definitions)
@@ -291,7 +306,8 @@ test_that("a release that changes only the concept an Id names, only the full on
     expect_identical(release$changed, c("classification", case$digest))
     changed <- ref
     changed$metadata$rate_definitions <-
-      neoipcr:::.rate_definitions(release$provenance)
+      neoipcr:::.rate_definitions(
+        release$provenance, ds$metadata$antimicrobialSubstances)
 
     r <- benchmark_warnings(get_benchmark_data(own = own, ref = changed))
     expect_length(r$warnings, 1L)

@@ -11,7 +11,69 @@
 # Valid values for the `include` parameter of read_test_metadata(): fixtures
 # merged only on request, so the baseline metadata graph stays what the
 # existing tests assume.
-.valid_inclusions <- c("org_unit_attributes", "duplicate_tracked_entity_type")
+.valid_inclusions <- c(
+  "org_unit_attributes", "duplicate_tracked_entity_type",
+  "antimicrobials_watch_j01ca04", "antimicrobials_without_j01ca04",
+  "antimicrobials_atc_j01ca04", "antimicrobials_double_aware",
+  "antimicrobials_double_atc5", "antimicrobials_without_j01ma17")
+
+# The antimicrobials variants of the `include` argument, each a membership
+# edit to the antimicrobials fixture that the AWaRe and ATC5 stamps compare.
+.antimicrobial_variants <- c(
+  "antimicrobials_watch_j01ca04", "antimicrobials_without_j01ca04",
+  "antimicrobials_atc_j01ca04", "antimicrobials_double_aware",
+  "antimicrobials_double_atc5", "antimicrobials_without_j01ma17")
+
+# The antimicrobials fixture `am` (a parsed options and optionGroupSets
+# block) with the edit the variant `variant` stands for. The two double
+# placements stand for the metadata the stamp's refusal refuses: DHIS2 does
+# not prevent them.
+.variant_antimicrobials <- function(am, variant) {
+  set <- function(code)
+    which(vapply(am$optionGroupSets, \(s) s$code == code, logical(1)))
+  group <- function(set_code, group_code) {
+    groups <- am$optionGroupSets[[set(set_code)]]$optionGroups
+    which(vapply(groups, \(g) g$code == group_code, logical(1)))
+  }
+  drop_member <- function(set_code, group_code, option_code) {
+    g <- group(set_code, group_code)
+    options <- am$optionGroupSets[[set(set_code)]]$optionGroups[[g]]$options
+    am$optionGroupSets[[set(set_code)]]$optionGroups[[g]]$options <<-
+      options[!vapply(options, \(o) identical(o$code, option_code), logical(1))]
+  }
+  add_member <- function(set_code, group_code, option_code) {
+    g <- group(set_code, group_code)
+    options <- am$optionGroupSets[[set(set_code)]]$optionGroups[[g]]$options
+    am$optionGroupSets[[set(set_code)]]$optionGroups[[g]]$options <<-
+      c(options, list(list(code = option_code)))
+  }
+  drop_option <- function(option_code) {
+    am$options <<- am$options[
+      !vapply(am$options, \(o) identical(o$code, option_code), logical(1))]
+  }
+  switch(variant,
+    antimicrobials_watch_j01ca04 = {
+      drop_member("WHO_AWARE", "WHO_AWARE_ACCESS", "J01CA04")
+      add_member("WHO_AWARE", "WHO_AWARE_WATCH", "J01CA04")
+    },
+    antimicrobials_without_j01ca04 =
+      drop_member("WHO_AWARE", "WHO_AWARE_ACCESS", "J01CA04"),
+    antimicrobials_atc_j01ca04 = {
+      atc5 <- set("ATC5")
+      am$optionGroupSets[[atc5]]$optionGroups[[
+        length(am$optionGroupSets[[atc5]]$optionGroups) + 1L ]] <- list(
+          code = "J01CA", displayName = "Aminopenicillins",
+          displayShortName = "Aminopenicillins",
+          options = list(list(code = "J01CA04")))
+    },
+    antimicrobials_double_aware =
+      add_member("WHO_AWARE", "WHO_AWARE_WATCH", "J01CA04"),
+    antimicrobials_double_atc5 =
+      add_member("ATC5", "J01DH", "J01CR02"),
+    # J01MA17 is the option the baseline lists in no group of either set.
+    antimicrobials_without_j01ma17 = drop_option("J01MA17"))
+  am
+}
 
 # The metadata read_test_metadata() has read, by its arguments, in this worker
 # (each test worker sources the helpers itself). Reading it costs more than the
@@ -134,6 +196,8 @@ read_test_metadata <- function(
   # --- antimicrobials (options + optionGroupSets) ---
   if (!("antimicrobials" %in% exclude)) {
     am <- read_fixture("antimicrobials.json")
+    for (variant in .antimicrobial_variants[.antimicrobial_variants %in% include])
+      am <- .variant_antimicrobials(am, variant)
     metadata$options <- c(metadata$options, am$options)
     metadata$optionGroupSets <- c(metadata$optionGroupSets, am$optionGroupSets)
   }
@@ -1182,8 +1246,9 @@ make_populated_test_ds <- function(
 # Calc pipeline fixture: realistic neoipcr_ds for calculate_department_data()
 # ---------------------------------------------------------------------------
 
-make_calc_test_ds <- function() {
+make_calc_test_ds <- function(include = character()) {
   md <- read_test_metadata(
+    include = include,
     dataset_options = dhis2_dataset_options(
       include_department = "full",
       include_country    = "full"))

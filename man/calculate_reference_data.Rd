@@ -58,7 +58,14 @@ susceptibility testing count an infectious agent once per infection;
 the reporting groups or over the full ontology, which a table whose rows
 are infectious agents reads in its version, with the \code{layout} of its rows;
 and \code{applicability_digest}, to which infectious agents each resistance
-category applies, which the tables of the resistance categories read.
+category applies, which the tables of the resistance categories read. Two
+digests of what the table reads from the dataset's own substance metadata
+stand beside them: \code{aware_category_digest}, the AWaRe category the
+metadata gives every substance of the antimicrobial substances option set,
+a substance without a category included as such, which the exposure rates
+and the antibiotic use read; and \code{atc5_group_digest}, the ATC group the
+metadata gives each such substance, a substance without a group included
+as such, which the antibiotic use reads.
 \code{\link[=get_benchmark_data]{get_benchmark_data()}} joins a table of two datasets only where its stamps
 match, so that a release of the list that changes only what a table does
 not read leaves it comparable. \code{metadata$infectious_agent_tables} names
