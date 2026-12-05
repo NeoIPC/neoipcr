@@ -1386,44 +1386,60 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
 #'
 #' @param x The data set which can be either a neoipcr_ds or a neoipcr_rep_ds
 #'  object. In case of a neoipcr_rep_ds it has to be a neoipcr_ref_ds if
-#'  include_quartiles is TRUE.
+#'  include_quartiles is TRUE. A `neoipcr_ds` must be imported with
+#'  `include_event = "full"`: the sepsis kinds read each finding's
+#'  `pathogen_key`, which the pseudonymized tier leaves out.
 #' @param use_cache Use the cache. Ignored if x is a neoipcr_rep_ds object
 #' @param include_quartiles Include quartile columns (q1, q2, q3) in the output.
 #'  Set to FALSE for department-level reports to simplify output.
 #'
 #' @returns A table containing incidence density rates of the infections with
-#'  time dependent risks, one row per infection type: `n`, the infections;
-#'  `pooled`, the rate per 1000 patient-days, and its Poisson interval
-#'  (`ci_lower`, `ci_upper`). With `include_quartiles`, the departments'
-#'  quartiles (`q1`, `q2`, `q3`) and their bootstrap intervals
-#'  (`q1_ci_lower` to `q3_ci_upper`): a department enters every type's
-#'  quartiles with at least 50 of its patient-days, at 0 where it holds none
-#'  of the type's infections; the quartiles are shown where at least five
-#'  departments enter, the type's infections number above 0, and the entering
-#'  departments' median patient-days exceed the patient-days in which the
-#'  pooled rate gives one infection; `quartile_departments` gives that
-#'  number whether or not the quartiles are shown.
+#'  time dependent risks, one row per infection type and kind: the sepsis
+#'  divided into recognized pathogen, common commensal, and clinical
+#'  (`bsi_recognized`, `bsi_commensal`, `bsi_clinical`), which add up to the
+#'  sepsis row, and the NEC divided into its surgical and medical forms
+#'  (`nec_surgical`, `nec_medical`), which add up to the NEC row. `n`, the
+#'  infections; `n_agent_unclassified`, on the sepsis row only, the positive
+#'  cultures whose infectious agent the infectious-agent list cannot
+#'  classify, `NA` on the other rows; `pooled`, the rate per 1000
+#'  patient-days, and its Poisson interval (`ci_lower`, `ci_upper`). With
+#'  `include_quartiles`, the departments' quartiles (`q1`, `q2`, `q3`) and
+#'  their bootstrap intervals (`q1_ci_lower` to `q3_ci_upper`): a department
+#'  enters every type's quartiles with at least 50 of its patient-days, at 0
+#'  where it holds none of the type's infections; the quartiles are shown
+#'  where at least five departments enter, the type's infections number above
+#'  0, and the entering departments' median patient-days exceed the
+#'  patient-days in which the pooled rate gives one infection;
+#'  `quartile_departments` gives that number whether or not the quartiles are
+#'  shown.
 #' @export
 get_incidence_density_rate_table <- function(
     x, use_cache = TRUE, include_quartiles = TRUE) {
   cache_key <- "incidence_density_rate_table"
   if(!is.null(r <- x |> check_ds_and_try_get_table(
-    cache_key, use_cache, include_quartiles)))
+    cache_key, use_cache, include_quartiles, include_event = "full")))
     return(r)
 
   # The pooled rates and the departments' quartiles over patient-days: every
   # department with the minimum of them enters every type's quartiles, at 0
-  # where it holds none of the type's infections. The rows are every type, so
-  # the table is built from the departments' counts alone: their sums give the
-  # pooled rate and its interval, the ungrouped rates add nothing here.
-  counts <- get_incidence_density_rates(
-    x, group_cols = "enrollment_department_key", use_cache = use_cache) |>
+  # where it holds none of the type's infections. The rows are every type and
+  # kind, so the table is built from the departments' counts alone: their
+  # sums give the pooled rate and its interval, the ungrouped rates add
+  # nothing here.
+  density <- get_incidence_density_rates(
+    x, group_cols = "enrollment_department_key", use_cache = use_cache)
+  counts <- density |>
     dplyr::mutate(
       inf = .data$inf,
       department_key = .data$enrollment_department_key,
       n = .data$n,
       total = .data$patient_days,
       .keep = "none")
+
+  # The positive cultures the infectious-agent list cannot classify, summed
+  # over the departments like the infections' `n`, ride on the bsi row alone
+  # and leave the other rows NA.
+  n_unc <- sum(density$unclassified[density$inf == "bsi"])
 
   r <- .infectious_agent_rate_columns(
     counts,
@@ -1434,6 +1450,10 @@ get_incidence_density_rate_table <- function(
     denominator = "days",
     include_quartiles = include_quartiles) |>
     dplyr::select(-"total") |>
+    dplyr::mutate(
+      n_agent_unclassified = dplyr::if_else(
+        .data$inf == "bsi", as.integer(n_unc), NA_integer_),
+      .after = "n") |>
     add_class("neoipcr_tbl_idr")
   if(include_quartiles)
     r <- add_class(r, "neoipcr_tbl_idr_ref")

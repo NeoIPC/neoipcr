@@ -10,7 +10,9 @@ get_incidence_density_rate_table(x, use_cache = TRUE, include_quartiles = TRUE)
 \arguments{
 \item{x}{The data set which can be either a neoipcr_ds or a neoipcr_rep_ds
 object. In case of a neoipcr_rep_ds it has to be a neoipcr_ref_ds if
-include_quartiles is TRUE.}
+include_quartiles is TRUE. A \code{neoipcr_ds} must be imported with
+\code{include_event = "full"}: the sepsis kinds read each finding's
+\code{pathogen_key}, which the pseudonymized tier leaves out.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
@@ -19,17 +21,24 @@ Set to FALSE for department-level reports to simplify output.}
 }
 \value{
 A table containing incidence density rates of the infections with
-time dependent risks, one row per infection type: \code{n}, the infections;
-\code{pooled}, the rate per 1000 patient-days, and its Poisson interval
-(\code{ci_lower}, \code{ci_upper}). With \code{include_quartiles}, the departments'
-quartiles (\code{q1}, \code{q2}, \code{q3}) and their bootstrap intervals
-(\code{q1_ci_lower} to \code{q3_ci_upper}): a department enters every type's
-quartiles with at least 50 of its patient-days, at 0 where it holds none
-of the type's infections; the quartiles are shown where at least five
-departments enter, the type's infections number above 0, and the entering
-departments' median patient-days exceed the patient-days in which the
-pooled rate gives one infection; \code{quartile_departments} gives that
-number whether or not the quartiles are shown.
+time dependent risks, one row per infection type and kind: the sepsis
+divided into recognized pathogen, common commensal, and clinical
+(\code{bsi_recognized}, \code{bsi_commensal}, \code{bsi_clinical}), which add up to the
+sepsis row, and the NEC divided into its surgical and medical forms
+(\code{nec_surgical}, \code{nec_medical}), which add up to the NEC row. \code{n}, the
+infections; \code{n_agent_unclassified}, on the sepsis row only, the positive
+cultures whose infectious agent the infectious-agent list cannot
+classify, \code{NA} on the other rows; \code{pooled}, the rate per 1000
+patient-days, and its Poisson interval (\code{ci_lower}, \code{ci_upper}). With
+\code{include_quartiles}, the departments' quartiles (\code{q1}, \code{q2}, \code{q3}) and
+their bootstrap intervals (\code{q1_ci_lower} to \code{q3_ci_upper}): a department
+enters every type's quartiles with at least 50 of its patient-days, at 0
+where it holds none of the type's infections; the quartiles are shown
+where at least five departments enter, the type's infections number above
+0, and the entering departments' median patient-days exceed the
+patient-days in which the pooled rate gives one infection;
+\code{quartile_departments} gives that number whether or not the quartiles are
+shown.
 }
 \description{
 Get the table with incidence density rates of the infections with time

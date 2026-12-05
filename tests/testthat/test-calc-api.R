@@ -11,7 +11,8 @@ test_that("calculate_department_data produces neoipcr_rep_ds", {
   expected_slots <- c(
     "metadata", "birth_weight_figure", "gestational_age_figure",
     "n_departments", "n_patients", "n_enrollments", "n_patient_days",
-    "n_infections", "n_surgical_departments",
+    "n_infections", "n_patients_with_severe_infection",
+    "n_surgical_departments",
     "n_surgical_procedures", "n_surgical_patients",
     "usage_density_rate_table", "patients_exposed_table",
     "antibiotic_utilization_table",
@@ -36,6 +37,68 @@ test_that("calculate_reference_data carries the patients exposed and their days,
   # version of its rate definitions rides with it, because
   # `get_benchmark_data()` compares it for every table it joins.
   expect_true("patients_exposed_table" %in% ref$metadata$rate_definitions$table)
+})
+
+test_that("both calculation functions carry the count of patients with a severe infection", {
+  # Severe infections are the sepsis and the pneumonias. Department 1 holds
+  # nine sepsis, a pneumonia, and five NEC for one patient; department 2 a
+  # second patient's pneumonia; departments 3 and 4 hold a stay but no
+  # infection: the sepsis patient and the pneumonia patient count, two in
+  # all. The fixture names code 999999, which the list lacks, to drive the
+  # unclassified bsi count; its calculation warns of it, as it must.
+  ds <- make_infection_kinds_test_ds()
+  own <- NULL
+  ref <- NULL
+  expect_warning(
+    own <- calculate_department_data(ds, use_cache = FALSE),
+    class = "neoipcr_unknown_infectious_agent_code")
+  expect_warning(
+    ref <- calculate_reference_data(ds, use_cache = FALSE),
+    class = "neoipcr_unknown_infectious_agent_code")
+  expect_equal(own$n_patients_with_severe_infection, 2L)
+  expect_equal(ref$n_patients_with_severe_infection, 2L)
+
+  # The benchmark joins the count like the department count, one row with
+  # the column `n` suffixed by each dataset's name.
+  benchmark <- get_benchmark_data(own = own, ref = ref)
+  joined <- benchmark$n_patients_with_severe_infection
+  expect_s3_class(joined, "tbl_df")
+  expect_equal(joined$n_own, 2L)
+  expect_equal(joined$n_ref, 2L)
+})
+
+test_that("the benchmark keeps the unclassified count NA on the rows other than the sepsis", {
+  # The table's `n_agent_unclassified` stands on the sepsis row alone by
+  # documentation; the benchmark's zero fill of rows one side lacks must
+  # leave that `NA` where the table has it.
+  ds <- make_infection_kinds_test_ds()
+  own <- NULL
+  ref <- NULL
+  expect_warning(
+    own <- calculate_department_data(ds, use_cache = FALSE),
+    class = "neoipcr_unknown_infectious_agent_code")
+  expect_warning(
+    ref <- calculate_reference_data(ds, use_cache = FALSE),
+    class = "neoipcr_unknown_infectious_agent_code")
+  joined <- get_benchmark_data(
+    own = own, ref = ref)$incidence_density_rate_table
+  expect_equal(joined$n_agent_unclassified_own[joined$inf == "bsi"], 4L)
+  expect_equal(joined$n_agent_unclassified_ref[joined$inf == "bsi"], 4L)
+  expect_true(all(is.na(joined$n_agent_unclassified_own[joined$inf != "bsi"])))
+  expect_true(all(is.na(joined$n_agent_unclassified_ref[joined$inf != "bsi"])))
+})
+
+test_that("the incidence-density table is stamped at rate definitions version 1", {
+  # The table's rate definitions stand at version 1; a later bump must be
+  # decided here. The fixture names code 999999, which the list lacks, so
+  # the calculation warns of it, as it must.
+  ds <- make_infection_kinds_test_ds()
+  own <- NULL
+  expect_warning(
+    own <- calculate_department_data(ds, use_cache = FALSE),
+    class = "neoipcr_unknown_infectious_agent_code")
+  expect_identical(own$metadata$rate_definitions$version[
+    own$metadata$rate_definitions$table == "incidence_density_rate_table"], 1L)
 })
 
 test_that("both calculation functions carry both versions of the table of the infectious agents detected", {

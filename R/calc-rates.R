@@ -86,11 +86,16 @@ get_dev_ass_incidence_density_rates <- function(
     cache(x, cache_key)
 }
 
-# The infection types the incidence-density tables count, in the order the
-# grouped rates return them: the three time-dependent-risk types and the
-# severe-infection composite over sepsis and pneumonia. The rate tables show
-# the composite first, by their own display order.
-incidence_density_types <- c("bsi", "hap", "nec", "si")
+# The infection types and kinds the incidence-density tables count, in the
+# order the grouped rates return them: the three time-dependent-risk types,
+# each of the sepsis and the NEC divided into its kinds, and the
+# severe-infection composite over sepsis and pneumonia. A kind row counts the
+# infections of its type that answer to its kind, so the kinds of a type add
+# up to that type's row. The rate tables show the composite first, by their
+# own display order.
+incidence_density_types <-
+  c("bsi", "bsi_recognized", "bsi_commensal", "bsi_clinical",
+    "hap", "nec", "nec_surgical", "nec_medical", "si")
 
 get_incidence_density_rates <- function(
     x, group_cols = NULL, use_cache = TRUE) {
@@ -121,6 +126,25 @@ get_incidence_density_rates <- function(
     dplyr::mutate(si = sum(dplyr::c_across(tidyselect::any_of(c("bsi","hap"))))) |>
     dplyr::ungroup() |>
     tidyr::pivot_longer(!tidyselect::all_of(group_cols), names_to = "inf", values_to = "n")
+  # The kinds beneath the two divided types, counted from the same events:
+  # the sepsis by its blood culture and the infectious agent its form names,
+  # the NEC by its surgical finding.
+  events_of <- function(type)
+    x$events |>
+      dplyr::filter(.data$event_type_key == type) |>
+      dplyr::select(dplyr::all_of(c(group_cols, "event_key")))
+  bsi_kinds <- dplyr::inner_join(
+    events_of("bsi"), .bsi_infection_kinds(x), dplyr::join_by("event_key"))
+  kinds <- dplyr::bind_rows(
+    dplyr::select(bsi_kinds, tidyselect::all_of(c(group_cols, "kind"))),
+    events_of("nec") |>
+      dplyr::inner_join(.nec_infection_kinds(x), dplyr::join_by("event_key")) |>
+      dplyr::select(tidyselect::all_of(c(group_cols, "kind")))) |>
+    dplyr::group_by(dplyr::across(tidyselect::all_of(c(group_cols, "kind")))) |>
+    dplyr::summarise(n = dplyr::n(), .groups = "drop") |>
+    dplyr::rename(inf = "kind")
+  counts <- dplyr::bind_rows(counts, kinds)
+
   r <- if (is.null(group_cols)) {
     tibble::tibble(inf = incidence_density_types) |>
       dplyr::left_join(counts, by = "inf")
@@ -145,6 +169,26 @@ get_incidence_density_rates <- function(
   else
     dplyr::left_join(r, risk_days, by = group_cols) |>
     dplyr::mutate(patient_days = dplyr::coalesce(.data$patient_days, 0L))
+
+  # The positive cultures the infectious-agent list cannot classify ride on
+  # the bsi row alone, where they qualify the recognized pathogen's count.
+  unc_by_group <- bsi_kinds |>
+    dplyr::group_by(dplyr::across(tidyselect::all_of(group_cols))) |>
+    dplyr::summarise(
+      n_unc = sum(.data$unclassified), .groups = "drop")
+  r <- if (is.null(group_cols))
+    dplyr::mutate(
+      r,
+      unclassified = dplyr::if_else(
+        .data$inf == "bsi",
+        unc_by_group$n_unc[1], 0L))
+  else
+    r |>
+      dplyr::left_join(unc_by_group, by = group_cols) |>
+      dplyr::mutate(unclassified = dplyr::if_else(
+        .data$inf == "bsi",
+        dplyr::coalesce(.data$n_unc, 0L), 0L)) |>
+      dplyr::select(-"n_unc")
 
   r |>
     dplyr::mutate(
@@ -782,6 +826,108 @@ get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
 # `pathogen_key`, which names none and enters no figure.
 .findings_naming_infectious_agent <- function(findings)
   dplyr::filter(findings, !is.na(.data$pathogen_key))
+
+# Each sepsis of `x` by `event_key` with its `kind` for the incidence-density
+# table:
+# The form's single culture item "No positive blood culture" is a `TRUE_ONLY`
+# data element the import stores as `TRUE` or `NA`: `kind` is `bsi_clinical`
+# where it is checked — the recorded culture-negative, which is also how a
+# blood culture without result reads, the form not telling the two apart. Of
+# the culture-positive sepses, `kind` is `bsi_recognized` where an own slot
+# (`secondary_bsi` FALSE) names an agent the infectious-agent list carries
+# unflagged, again `bsi_recognized` where one holds a code the list lacks —
+# an agent it cannot classify is a recognized pathogen —,
+# `bsi_commensal` where an own slot names one the list flags as a common
+# commensal and none it carries unflagged or lacks, and otherwise again
+# `bsi_recognized`, the culture positive without an agent named at all.
+# `unclassified` is TRUE whenever the culture is positive and the sepsis
+# names no agent the list carries unflagged, yet either holds a code the list
+# lacks or names none: the recognized-pathogen count then holds sepses the
+# list's flags say nothing about. "Not listed" and "Unidentifiable" the list
+# carries unflagged, so they name a recognized pathogen and classify. An
+# event without a sepsis form row reads as a form with the item blank, and a
+# dataset whose forms carry no such item classifies every sepsis as having a
+# positive culture.
+.bsi_infection_kinds <- function(x) {
+  named_own <- classify_infectious_agent_findings(x$infectiousAgentFindings) |>
+    dplyr::filter(.data$secondary_bsi %in% FALSE) |>
+    dplyr::mutate(
+      known = .data$pathogen_key %in%
+        internal_infectious_agent_classification$input_id) |>
+    dplyr::group_by(.data$event_key) |>
+    dplyr::summarise(
+      names_known_unflagged = any(.data$known & !.data$common_commensal),
+      names_known_flagged = any(.data$known & .data$common_commensal),
+      names_unlisted = any(!.data$known),
+      .groups = "drop")
+  no_pos <- if ("no_pos_culture" %in% names(x$sepsisData))
+    dplyr::select(x$sepsisData, "event_key", "no_pos_culture") else
+    tibble::tibble(event_key = integer(), no_pos_culture = logical())
+  x$events |>
+    dplyr::filter(.data$event_type_key == "bsi") |>
+    dplyr::select("event_key") |>
+    dplyr::left_join(no_pos, dplyr::join_by("event_key")) |>
+    dplyr::left_join(named_own, dplyr::join_by("event_key")) |>
+    dplyr::mutate(
+      names_known_unflagged = dplyr::coalesce(.data$names_known_unflagged, FALSE),
+      names_known_flagged = dplyr::coalesce(.data$names_known_flagged, FALSE),
+      names_unlisted = dplyr::coalesce(.data$names_unlisted, FALSE),
+      culture_positive = !dplyr::coalesce(.data$no_pos_culture, FALSE),
+      kind = dplyr::case_when(
+        !.data$culture_positive ~ "bsi_clinical",
+        .data$names_known_unflagged ~ "bsi_recognized",
+        .data$names_unlisted ~ "bsi_recognized",
+        .data$names_known_flagged ~ "bsi_commensal",
+        .default = "bsi_recognized"),
+      unclassified = .data$culture_positive & !.data$names_known_unflagged &
+        (.data$names_unlisted | !.data$names_known_flagged)) |>
+    dplyr::select("event_key", "kind", "unclassified")
+}
+
+# Each NEC of `x` by `event_key` with its `kind` for the incidence-density
+# table:
+# `kind` is `nec_surgical` where the form notes bowel necrosis, intestinal
+# pneumatosis with a surgical finding, or pneumoperitoneum, and `nec_medical`
+# otherwise, pneumatosis on imaging alone among the rest; a blank reads as
+# absent, and a dataset whose forms carry none of the three items classifies
+# every NEC medical.
+.nec_infection_kinds <- function(x) {
+  surgical_items <- c("bowel_necrosis", "pneumatosis_intestinalis_surg",
+                      "pneumoperitoneum")
+  held <- intersect(surgical_items, names(x$necData))
+  surgical <- if (length(held) > 0L)
+    x$necData |>
+      dplyr::mutate(
+        event_key = .data$event_key,
+        surgical = dplyr::if_any(
+          tidyselect::all_of(held), \(v) v %in% TRUE),
+        .keep = "none") else
+    tibble::tibble(event_key = integer(), surgical = logical())
+  x$events |>
+    dplyr::filter(.data$event_type_key == "nec") |>
+    dplyr::select("event_key") |>
+    dplyr::left_join(surgical, dplyr::join_by("event_key")) |>
+    dplyr::mutate(
+      kind = dplyr::if_else(
+        dplyr::coalesce(.data$surgical, FALSE),
+        "nec_surgical", "nec_medical")) |>
+    dplyr::select("event_key", "kind")
+}
+
+# The patients of `x` who hold an infection with a time-dependent risk that
+# counts as severe for the report — a sepsis or a pneumonia — once each,
+# however many they hold; NEC alone counts none.
+.get_severe_infection_patient_count <- function(x, use_cache = TRUE) {
+  cache_key <- "severe_infection_patient_count"
+  if (use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+  x$events |>
+    dplyr::filter(.data$event_type_key %in% c("bsi", "hap")) |>
+    dplyr::summarise(
+      n = dplyr::n_distinct(.data$patient_key), .groups = "drop") |>
+    dplyr::pull(.data$n) |>
+    cache(x, cache_key)
+}
 
 # The secondary-BSI item of the NEC, pneumonia, and SSI forms by event
 # (`event_key`, `sec_bsi`), as the stored option code: "1" Yes, "0" No, "-1"
