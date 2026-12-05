@@ -17,7 +17,10 @@ attrib_enrollment_status <- function(x)
 # flags, description, and the enrolment it stands on), `ssis` one list per
 # SSI form (its day, infection type, infection-present flag, and
 # enrolment), and `death` is a vector of days of completed surveillance-end
-# forms recording death — one form per day — or NULL. Event keys run over
+# forms recording death, each form standing on the stay `end_enrollment`
+# names for it — so where `death` names several days, `end_enrollment`
+# names one stay per form, as the stage holds no more than one end form
+# per stay. Event keys run over
 # the surgery forms first (1..k), then the SSI forms, then the end forms.
 # The date origin is 2024-01-01, so a day is its offset from it.
 attrib_procedure <- function(day = 0L, main = "PAM.MK.AA",
@@ -57,7 +60,7 @@ attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
     events = make_test_events(n,
       enrollment_keys = c(vapply(pro, `[[`, integer(1), "enrollment"),
                           vapply(ssi, `[[`, integer(1), "enrollment"),
-                          if (n_end) rep(end_enrollment, n_end)),
+                          if (n_end) rep_len(end_enrollment, n_end)),
       patient_keys = rep(1L, n),
       event_type_keys = c(rep("pro", n_pro), rep("ssi", n_ssi),
                           if (n_end) rep("end", n_end)),

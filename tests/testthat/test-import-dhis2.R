@@ -2920,14 +2920,13 @@ test_that("import_dhis2 writes a summary at zero where nothing needs reconciling
 })
 
 # ---------------------------------------------------------------------------
-# The every-stay read of the validation pass — rules 19 and 49 and the
-# attribution warnings 70 to 72 judge each
-# period infection against every stay of its patient record, the ones of
-# other periods and the ones not yet completed included, while the dataset
-# returned still holds only what `surveillance_end_*` and `include_incomplete`
-# select; the infections rules 19 and 49 flag leave with their infectious
-# agents and secondary BSI organisms, the patient record staying, while the
-# warnings 70 to 72 remove nothing.
+# The every-stay read of the validation pass — rules 19 and 49, and the
+# attribution warnings 70 to 72, judge each period infection against every
+# stay of its patient record, the ones of other periods and the ones not
+# yet completed included, while the dataset returned still holds only what
+# `surveillance_end_*` and `include_incomplete` select; the infections
+# rules 19 and 49 flag leave with their infectious agents, the patient
+# record staying, while the warnings 70 to 72 remove nothing.
 # ---------------------------------------------------------------------------
 
 # Stage and data-element ids of the forms the metadata builder merges in with

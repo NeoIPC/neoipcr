@@ -175,7 +175,7 @@ by an infection or a procedure of another period's or a
 not-yet-completed stay; the returned dataset holds neither that stay nor
 a finding flagged on an event of it, the import keeping a wide finding
 where the event it flags stands in the dataset — while the context of
-warnings 70 and 72 can name a procedure of a stay it does not hold.
+warnings 70 to 72 can name a procedure of a stay it does not hold.
 Rules 47 and 48
 judge the dataset after the narrowing, and a later \code{validate()} sees
 only the stays the dataset holds: under a surveillance-end period, a

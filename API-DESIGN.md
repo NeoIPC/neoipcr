@@ -2183,11 +2183,12 @@ of a ventricular shunt's peritoneal end, is abdominal surgery unless the procedu
 query is still pending places nothing, and the procedure takes its group from the codes that do place. Two of the
 pending codes, `NMR.MK.AB` and `BAA.BA.AD`, name no operation that the procedure's other codes can be trusted to be:
 a procedure that holds one of them is one whose codes no group takes, whatever else it holds, until the query is
-answered. A procedure none of whose codes a group takes, such as one holding only a code that is no valid ICHI
-code, leaves the surgery table, the
-dataset's surgical counts, and the SSI rate's denominator until its codes are corrected, and §13.10.1 states what it
-does to the attribution of an SSI. Validation rules report, as warnings that remove no record, a procedure that holds
-only an approach code, a code that no group takes or whose group depends on what was done, such as `KMA.FA.AA`, a
+answered. A procedure none of whose codes a group takes, such as one holding only a code that is no valid ICHI code,
+leaves the surgery table, the dataset's surgical counts, and the SSI rate's denominator until its codes are corrected,
+and §13.10.1 states what it does to the attribution of an SSI. A procedure that carries no code at all is one whose
+codes no group takes too, not a procedure item 1 leaves without codes: codes drop only from a procedure that was
+entered with some. Validation rules report, as warnings that remove no record, a procedure that holds only an approach
+code, a code that no group takes or whose group depends on what was done, such as `KMA.FA.AA`, a
 percutaneous drainage of the peritoneum (`KMA.JB.AE`) or of the abdomen (`PAK.JB.AE`), since a primary peritoneal drain
 placed through an incision may have been coded so, and a procedure recorded as wound class I although a code of its
 group opens a tract. A code that is no valid ICHI code fails validation as an error, which removes its patient record
@@ -2232,12 +2233,13 @@ procedures, crude and adjusted for nothing, as the NeoIPC Core Protocol defines 
 §13.3 state with their reasons, which the reports' methods texts say: the rate leaves out an SSI present at surgery and
 a procedure on the date of death, which the protocol's formula keeps; it follows a procedure's window into a
 readmission, where the protocol ends the follow-up at transfer and discharge; a revision on any date but that of death
-ends every earlier window, where the protocol ends only that of a procedure in the same area; a procedure whose codes no
-group takes (§13.9.2), a revision included, leaves the denominator and opens no window, since its codes cannot say
-whether it was a surgical procedure or in which group, and, on any date but that of death, it takes out of the rate an
-SSI that its window would hold where it falls on or after the date of the most recent surgical procedure whose window
-holds that SSI, where the protocol counts the SSI with a recorded procedure whose follow-up holds it; and an SSI's onset
-is judged by its window alone, where the protocol states the cut-offs of day of life 4 and day 3 of the stay for every
+ends every earlier window, where the protocol ends only that of a procedure in the same area; a procedure whose codes
+no group takes or which carries no code (§13.9.2), a revision included, leaves the denominator and opens no window,
+since its codes cannot say whether it was a surgical procedure or in which group, and, on any date but that of death,
+it takes out of the rate an SSI that its window would hold where it falls on or after the date of the most recent
+surgical procedure whose window holds that SSI, where the protocol counts the SSI with a recorded procedure whose
+follow-up holds it; and an SSI's onset is judged by its window alone, where the protocol states the cut-offs of day of
+life 4 and day 3 of the stay for every
 infection it records, SSIs included. The rate is not comparable with NHSN's crude SSI rate: NHSN counts only the
 operative procedures of its code mapping done in an operating room (Patient Safety Component Manual, ch. 9, January
 2026, p. 9-4), its crude rate only those closed primarily (p. 9-28), and it counts SSIs found after discharge, where
@@ -2297,8 +2299,8 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   error leaves that SSI out of every table and count, its patient record staying (§13.1.5). It reports as a warning,
   which removes nothing and takes the SSI out of the SSI rate alone, any other SSI without an eligible procedure, such
   as one held only in the windows of procedures that no group takes or that carry no code, that are no surgical
-  procedure, or that fall on the date of death, or in windows that a revision ended; such an SSI counts in the other tables that count SSIs (§13.5,
-  §13.8) and in `n_infections`, for its own stay (§13.1.5).
+   procedure, or that fall on the date of death, or in windows that a revision ended; such an SSI counts in the other
+   tables that count SSIs (§13.5, §13.8) and in `n_infections`, for its own stay (§13.1.5).
 - **Observation:** death ends the follow-up, while a readmission of the patient record continues it within the window,
   since an SSI belongs to its procedure's follow-up, which can run past a discharge into a readmission; the protocol
   ends the follow-up at transfer and discharge as well, which the reports' methods texts say. An SSI that a later stay
@@ -2309,7 +2311,7 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   read holds for all of them the completed forms of stays no cancellation ended, so a not-yet-completed form is no base
   and no window there and a cancelled stay judges nothing, and the period narrows the dataset only after them, a
   finding of any of these rules and warnings removing no stay of any period. The import keeps a wide finding only where
-  the event it flags stands in the returned dataset, before its removals; the context of warnings 70 and 72 can name a
+  the event it flags stands in the returned dataset, before its removals; the context of warnings 70 to 72 can name a
   procedure of a stay the dataset does not hold. The rest of the validation pass judges the period's
   stays after the narrowing, on a copy from which every stay a cancellation ended is removed with its records, so that
   an error on a form of another period removes none of them.

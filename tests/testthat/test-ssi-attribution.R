@@ -385,12 +385,13 @@ test_that("the date of death comes only from completed end forms of stays not ca
   expect_equal(b$attributed_key, 1L)
   expect_false(b$attributed_is_death_procedure)
   expect_true(b$eligible)
-  # Of two completed death forms, the earliest records the death: the
-  # procedure of that day takes the pair even when the later form was
-  # built first, so it is the earliest date the pair falls on.
+  # Of two completed death forms, one per stay, the earliest records the
+  # death: the procedure of that day takes the pair even when the later
+  # form was built first, so it is the earliest date the pair falls on.
   c_row <- neoipcr:::.ssi_attribution(attrib_ds(
     procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA")),
-    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = c(40L, 20L)))
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = c(40L, 20L),
+    n_enrollments = 2L, end_enrollment = c(1L, 2L)))
   expect_equal(c_row$attributed_key, 1L)
   expect_true(c_row$attributed_is_death_procedure)
   expect_false(c_row$eligible)
