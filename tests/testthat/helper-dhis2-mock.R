@@ -28,6 +28,11 @@ read_fixture_text <- function(name) {
   paste(readLines(path, warn = FALSE), collapse = "\n")
 }
 
+# The mock id of the main ICHI-code data element the `procedure_codes` flag
+# of build_metadata_response() merges in; the test suite's pass fixtures
+# carry it as `pass_des$pro_main_code`.
+pro_main_code_de_id <- "surgMainCd1"
+
 # Assemble a synthetic /api/metadata response body from the shared metadata
 # fixtures (the same merge read_test_metadata() feeds to read_metadata()), so
 # the version matrix reuses one metadata graph and varies only the reported
@@ -41,12 +46,9 @@ read_fixture_text <- function(name) {
 # surgical site infection stages with the items the reconciliations read, and
 # the option sets of those items and of the admission type. `nec_hap` adds the
 # necrotizing enterocolitis and pneumonia stages, which the baseline program
-# lacks, so an import can hold NEC and HAP events at all.
-# The mock id of the main ICHI-code data element the `procedure_codes` flag
-# below merges in; the test suite's pass fixtures carry it as
-# `pass_des$pro_main_code`.
-pro_main_code_de_id <- "surgMainCd1"
-
+# lacks, so an import can hold NEC and HAP events at all. `procedure_codes`
+# adds the main ICHI-code data element to the surgical stage, which the
+# baseline program likewise lacks, so a form can carry its code.
 build_metadata_response <- function(version = "2.40.3.2",
                                     org_unit_attributes = FALSE,
                                     surveillance_end = FALSE,

@@ -54,12 +54,13 @@
 #    the record cannot settle against the one that took it — warning 70's
 #    and 71's question, asked at the SSI and answered by naming the
 #    procedures.
-# 7. A procedure whose codes no group takes, dated on or after the most
-#    recent holder and not on the date of death, voids the attribution
-#    within the window it would open. What is left without an eligible
-#    procedure although a form holds it — voided, punctured, ungrouped, or
-#    death-absent — is warning 72's: it leaves only the rate, counting
-#    wherever else SSIs count, and its patient record stays.
+# 7. A procedure whose codes no group takes, or a procedure carrying no
+#    code, dated on or after the most recent holder and not on the date of
+#    death, voids the attribution within the window it would open. What is
+#    left without an eligible procedure although a form holds it — voided,
+#    punctured, ungrouped, or death-absent — is warning 72's: it leaves
+#    only the rate, counting wherever else SSIs count, and its patient
+#    record stays.
 #
 # `.ssi_attribution()` reads a dataset and returns one row per completed,
 # dated SSI event of an enrolment that is not cancelled, in patient and

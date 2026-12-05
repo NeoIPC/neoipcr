@@ -342,6 +342,15 @@ test_that("a procedure on the date of death takes only an SSI present at its sur
   expect_true(b$held_by_form)
   expect_equal(b$attributed_key, NA_integer_)
   expect_false(b$eligible)
+  # The pair is dated: a present-at-surgery SSI of an earlier date keeps
+  # its ordinary attribution beside a procedure on the date of death.
+  c_row <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 30L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 10L, present = TRUE)), death = 30L))
+  expect_equal(c_row$attributed_key, 1L)
+  expect_false(c_row$attributed_is_death_procedure)
+  expect_true(c_row$eligible)
 })
 
 test_that("a procedure on the date of death voids nothing", {
@@ -376,6 +385,15 @@ test_that("the date of death comes only from completed end forms of stays not ca
   expect_equal(b$attributed_key, 1L)
   expect_false(b$attributed_is_death_procedure)
   expect_true(b$eligible)
+  # Of two completed death forms, the earliest records the death: the
+  # procedure of that day takes the pair even when the later form was
+  # built first, so it is the earliest date the pair falls on.
+  c_row <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = c(40L, 20L)))
+  expect_equal(c_row$attributed_key, 1L)
+  expect_true(c_row$attributed_is_death_procedure)
+  expect_false(c_row$eligible)
 })
 
 test_that("only a procedure the classifier places can take the death pair", {
@@ -440,6 +458,21 @@ test_that("a procedure event without its form row is no form to the core", {
   c_row <- neoipcr:::.ssi_attribution(ds3)
   expect_equal(c_row$attributed_key, NA_integer_)
   expect_false(c_row$attributed_is_death_procedure)
+})
+
+test_that("a dataset without the code column leaves every form inert", {
+  # Where the option tier leaves the main code column out, nothing can be
+  # placed: no window opens, and the death-date pair has no centre — the
+  # SSI present at that surgery is held by the form yet takes nothing.
+  ds <- attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L)
+  ds$surgeryData$main_procedure_code <- NULL
+  a <- neoipcr:::.ssi_attribution(ds)
+  expect_true(a$held_by_form)
+  expect_equal(a$attributed_key, NA_integer_)
+  expect_false(a$attributed_is_death_procedure)
+  expect_false(a$eligible)
 })
 
 test_that("endings read every revision form without pairing masks", {

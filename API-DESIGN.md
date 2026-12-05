@@ -2271,8 +2271,8 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   surgical procedure that left an implant. A procedure recorded as a revision (`NEOIPC_SURGERY_REVISION_PROCEDURE`)
   ends, on its date, the window of every earlier surgical procedure of the patient record and opens its own: the form
   names neither the procedure revised nor its area, which the protocol's "revision in the same area" would need. A
-  revision whose codes no group takes, held pending or placed nowhere (§13.9.2), on any date but that of death, ends the
-  earlier windows as well and opens none. A record whose codes are no surgical procedure (§13.9.1), such as a catheter's insertion or a needle
+  revision whose codes no group takes, held pending or placed nowhere, or which carries no code at all (§13.9.2), on any
+  date but that of death, ends the earlier windows as well and opens none. A record whose codes are no surgical procedure (§13.9.1), such as a catheter's insertion or a needle
   puncture, neither ends nor opens a window. A procedure on the date of a surveillance-end form that records the
   patient's death, whatever its codes and a revision included, is absent for attribution: it ends no window, voids no
   attribution, and takes no SSI but one recorded as present at its own surgery, which leaves with it (Counted); any
@@ -2287,7 +2287,8 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   stratum's row only where they share the stratum, otherwise in their group's total alone; the validation reports this
   too. An SSI's eligible procedure is the surgical procedure, or the candidates of 1 date, to which these rules
   attribute it and which the next sentence does not void. An SSI within the window that a procedure whose codes no group
-  takes, on any date but that of death, would open has no eligible procedure where that procedure falls on the date of
+  takes, or one that carries no code, would open on any date but that of death, has no eligible procedure where that
+  procedure falls on the date of
   the most recent surgical procedure whose window holds the SSI, or later, even though that surgical procedure's window
   holds it too. Such an SSI, and any other that no eligible procedure's window holds, leaves the rate, as the protocol
   leaves out an SSI after surgery elsewhere, although here a surgical procedure may be recorded (§13.10). The validation
@@ -2295,8 +2296,8 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   implant flag would give it were it a surgical procedure, whatever its codes and whatever revision follows it, and the
   error leaves that SSI out of every table and count, its patient record staying (§13.1.5). It reports as a warning,
   which removes nothing and takes the SSI out of the SSI rate alone, any other SSI without an eligible procedure, such
-  as one held only in the windows of procedures that no group takes, that are no surgical procedure, or that fall on the
-  date of death, or in windows that a revision ended; such an SSI counts in the other tables that count SSIs (§13.5,
+  as one held only in the windows of procedures that no group takes or that carry no code, that are no surgical
+  procedure, or that fall on the date of death, or in windows that a revision ended; such an SSI counts in the other tables that count SSIs (§13.5,
   §13.8) and in `n_infections`, for its own stay (§13.1.5).
 - **Observation:** death ends the follow-up, while a readmission of the patient record continues it within the window,
   since an SSI belongs to its procedure's follow-up, which can run past a discharge into a readmission; the protocol
@@ -2308,7 +2309,8 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   read holds for all of them the completed forms of stays no cancellation ended, so a not-yet-completed form is no base
   and no window there and a cancelled stay judges nothing, and the period narrows the dataset only after them, a
   finding of any of these rules and warnings removing no stay of any period. The import keeps a wide finding only where
-  its event stands in the returned dataset, before its removals. The rest of the validation pass judges the period's
+  the event it flags stands in the returned dataset, before its removals; the context of warnings 70 and 72 can name a
+  procedure of a stay the dataset does not hold. The rest of the validation pass judges the period's
   stays after the narrowing, on a copy from which every stay a cancellation ended is removed with its records, so that
   an error on a form of another period removes none of them.
   `validate()` judges these rules and warnings over the completed forms of the stays its dataset holds that no

@@ -18,12 +18,14 @@ server.}
 \value{
 A NeoIPC dataset. Its \code{validationResults} slot holds the findings
 of the import's validation pass in the shape \code{\link[=validate]{validate()}} returns, the
-warnings' among them (see \code{\link[=validation_rule_severities]{validation_rule_severities()}}), and naming
-only records of the stays the returned dataset held before the pass
-removed what its errors flag: the pass judges rules 19 and 49 and the
-attribution warnings 70 to 72 by the patient's every stay the import's
+warnings' among them (see \code{\link[=validation_rule_severities]{validation_rule_severities()}}), and flagged
+only on events of the stays the returned dataset held before the pass
+removed what its errors flag: the pass judges rules 19 and 49, and the
+attribution warnings 70 to 72, by the patient's every stay the import's
 org units hold, another period's and still-open ones included, and
-reports neither those stays nor the infections on them. Without
+reports neither those stays nor the infections on them, though the
+context of warnings 70 and 72 can name a procedure of such a stay.
+Without
 the attributes that describe its run (\code{rules_run}, \code{rules_skipped} and
 \code{findings_exempted}) and with \code{NA} for a context value the pass read
 from a patient attribute the returned \code{patients} does not carry (rule 56's

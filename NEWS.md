@@ -14,7 +14,7 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
-* The import's validation pass now judges rules 19 and 49 and the attribution warnings 70 to 72 over the patient's
+* The import's validation pass now judges rules 19 and 49, and the attribution warnings 70 to 72, over the patient's
   every stay the import's org units hold:
   where the pass runs, the import fetches the enrolments and events that are not completed before the reporting period
   narrows the dataset, so a follow-up window and the 14 days no longer restart at the period's boundary, and a stay
@@ -36,8 +36,8 @@ section above it for the next changes.
   goes to, which the record cannot tell apart, rule 71 where two or more procedures of the most recent date hold it
   together (a rate counts it once, in their group's row where they share a group and otherwise in the overall row
   alone), and rule 72 where a procedure form's window holds the infection yet no eligible procedure receives it —
-  the attribution voided by a procedure whose codes no group takes, or only forms holding nothing but a needle
-  puncture, a code no group takes, or a procedure on the date of death holding it. An infection no procedure form's
+  the attribution voided by a procedure whose codes no group takes or which carries no code, or only forms holding
+  nothing but a needle puncture, a code no group takes, none at all, or a procedure on the date of death holding it. An infection no procedure form's
   window holds stays rule 19's error, which leaves it out of every table; a warning 72's leaves only the
   surgical-site-infection rate, counting wherever else surgical site infections count. An infection recorded as
   present at the surgery on the date of death leaves the rate with its procedure, silent.

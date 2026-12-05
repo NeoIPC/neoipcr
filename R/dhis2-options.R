@@ -28,8 +28,8 @@
 #'  stays for rule 1. The enrolments left out are outside the period, not
 #'  invalid: the validation pass counts neither them nor the infections on
 #'  them, though it reads them beside the period's stays before the
-#'  narrowing so that rules 19 and 49 and the attribution warnings 70 to 72
-#'  judge across the boundary (see
+#'  narrowing so that rules 19 and 49, and the attribution warnings 70 to
+#'  72, judge across the boundary (see
 #'  [import_dhis2()]); an overlap
 #'  between a stay in the period and one that ended outside it (rule 17) is
 #'  not visible to the pass either. The bounds select by the enrolments'
@@ -248,8 +248,9 @@
 #'  import's pass leaves out — and `"events"` the forms not yet completed;
 #'  both return with their `status`. Where the import's validation pass
 #'  runs it reads both kinds whatever this option names, because rules 19
-#'  and 49 judge every stay of the patient's that the import's org units
-#'  hold and no cancellation ended; a form not yet completed there neither
+#'  and 49, and the attribution warnings 70 to 72, judge every stay of the
+#'  patient's that the import's org units hold and no cancellation ended;
+#'  a form not yet completed there neither
 #'  counts nor is a base, and the pass judges no cancelled stay and builds
 #'  on none. The option then
 #'  decides whether the returned dataset holds them — `"enrollments"`

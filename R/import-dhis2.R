@@ -6,12 +6,14 @@
 #'
 #' @returns A NeoIPC dataset. Its `validationResults` slot holds the findings
 #'  of the import's validation pass in the shape [validate()] returns, the
-#'  warnings' among them (see [validation_rule_severities()]), and naming
-#'  only records of the stays the returned dataset held before the pass
-#'  removed what its errors flag: the pass judges rules 19 and 49 and the
-#'  attribution warnings 70 to 72 by the patient's every stay the import's
+#'  warnings' among them (see [validation_rule_severities()]), and flagged
+#'  only on events of the stays the returned dataset held before the pass
+#'  removed what its errors flag: the pass judges rules 19 and 49, and the
+#'  attribution warnings 70 to 72, by the patient's every stay the import's
 #'  org units hold, another period's and still-open ones included, and
-#'  reports neither those stays nor the infections on them. Without
+#'  reports neither those stays nor the infections on them, though the
+#'  context of warnings 70 and 72 can name a procedure of such a stay.
+#'  Without
 #'  the attributes that describe its run (`rules_run`, `rules_skipped` and
 #'  `findings_exempted`) and with `NA` for a context value the pass read
 #'  from a patient attribute the returned `patients` does not carry (rule 56's
@@ -286,8 +288,8 @@ import_dhis2 <- function(
     event_reqs <- list(te_enrl_req)
   }
 
-  # The validation pass judges rules 19 and 49 and the attribution warnings
-  # 70 to 72 by every stay of the patient record the import's org units
+  # The validation pass judges rules 19 and 49, and the attribution warnings
+  # 70 to 72, by every stay of the patient record the import's org units
   # hold — those of other reporting periods and
   # those still open — before the period narrows the dataset, so with the pass
   # to run the import also fetches the patients, enrolments and events that
@@ -452,8 +454,8 @@ import_dhis2 <- function(
   # they leave enrolled. Without the validation pass this runs before the
   # form data is read: the readers follow the event map, so narrowing it to
   # the kept events narrows them, and nothing outside the period reaches the
-  # caller. With the pass it runs after rules 19 and 49 and the attribution
-  # warnings 70 to 72 have judged every
+  # caller. With the pass it runs after rules 19 and 49, and the attribution
+  # warnings 70 to 72, have judged every
   # stay of the patient record and before the rest of the rules run, so the
   # rest judge the period's stays as this function always made them: neither
   # an out-of-period enrolment stripped of its end form nor a patient

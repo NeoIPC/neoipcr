@@ -416,8 +416,8 @@ validation_rule_71 <- function(x, exceptions)
 # Find surgical site infections no eligible procedure receives although a
 # procedure form holds them in its window: rule 19's error stands down
 # because some form does hold them, yet the attribution voided the one that
-# took them, or only a puncture, an unplaced code, or a procedure on the
-# date of death stood there. The SSI present at the surgery on the date of
+# took them, or only a puncture, an unplaced code, a form without any code,
+# or a procedure on the date of death stood there. The SSI present at the surgery on the date of
 # death leaves with its procedure, decision 5's state the Protocol expects,
 # and stays silent. The warning leaves the infection out of the rate alone;
 # wherever else SSIs count, and in `n_infections`, it counts.

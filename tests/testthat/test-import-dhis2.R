@@ -2925,8 +2925,9 @@ test_that("import_dhis2 writes a summary at zero where nothing needs reconciling
 # period infection against every stay of its patient record, the ones of
 # other periods and the ones not yet completed included, while the dataset
 # returned still holds only what `surveillance_end_*` and `include_incomplete`
-# select; the infections these rules flag leave with their infectious agents
-# and secondary BSI organisms, the patient record staying.
+# select; the infections rules 19 and 49 flag leave with their infectious
+# agents and secondary BSI organisms, the patient record staying, while the
+# warnings 70 to 72 remove nothing.
 # ---------------------------------------------------------------------------
 
 # Stage and data-element ids of the forms the metadata builder merges in with
@@ -3359,26 +3360,31 @@ test_that("import_dhis2's pass judges warnings 70 and 72 over every stay", {
       pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-01", 1),
       pass_procedure("EVT_P0", "ENR_0", "TE_1", "2023-12-22",
                      code = "PAM.MK.AA"),
-      pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-30", 10),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-30", 30),
       pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
       pass_procedure("EVT_P1", "ENR_1", "TE_1", "2024-01-15",
                      code = "KMA.JB.AE"),
       pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-01-20"),
-      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-25"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-25", 25),
       pass_admission("EVT_A2", "ENR_2", "TE_2", "2023-12-01", 1),
       pass_procedure("EVT_P2", "ENR_2", "TE_2", "2023-12-27",
                      code = "PAM.MK.AA"),
-      pass_end("EVT_E2", "ENR_2", "TE_2", "2023-12-31", 11),
+      pass_end("EVT_E2", "ENR_2", "TE_2", "2023-12-31", 31),
       pass_admission("EVT_A3", "ENR_3", "TE_2", "2024-01-01", 1),
       pass_procedure("EVT_P3", "ENR_3", "TE_2", "2024-01-15",
                      code = "PAM.MK.AA"),
       pass_ssi("EVT_S3", "ENR_3", "TE_2", "2024-01-20"),
-      pass_end("EVT_E3", "ENR_3", "TE_2", "2024-01-25")))
+      pass_end("EVT_E3", "ENR_3", "TE_2", "2024-01-25", 25)))
   m <- new_dhis2_mock(fx)
   httr2::local_mocked_responses(m$mock)
 
   ds <- import_dhis2(test_conn(), pass_opts())
 
+  # The warnings remove nothing: both SSIs stand in the returned dataset
+  # and the findings are no errors — the puncture's warning 69 and the one
+  # warning 70 beside it.
+  expect_equal(sum(ds$events$event_type_key == "ssi"), 2L)
+  expect_setequal(ds$validationResults$rule_id, c(69L, 70L))
   expect_false(72L %in% ds$validationResults$rule_id)
   expect_equal(sum(ds$validationResults$rule_id == 70L), 1L)
   expect_false(71L %in% ds$validationResults$rule_id)

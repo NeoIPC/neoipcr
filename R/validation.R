@@ -38,7 +38,8 @@
 # of one period. Each finding names its infection by event key: a warning
 # the SSI it flags, rules 19 and 49 the infection they remove, which need
 # not stand in one period's dataset; the import's pass keeps those findings
-# whose event the returned dataset held before its removals.
+# whose event the returned dataset held before its removals, while the
+# warnings' context rows can name procedures of the stays it does not hold.
 .wide_pass_rules <- c(19L, 49L, 70L, 71L, 72L)
 
 # The error rules whose finding removes the infection it names, together
@@ -853,8 +854,10 @@ validation_summary <- function(findings)
 #' and a surgical site infection's window and attribution are settled even
 #' by an infection or a procedure of another period's or a
 #' not-yet-completed stay; the returned dataset holds neither that stay nor
-#' any finding naming an event of it, the import keeping a wide finding only
-#' where its event stands in the dataset. Rules 47 and 48
+#' a finding flagged on an event of it, the import keeping a wide finding
+#' where the event it flags stands in the dataset — while the context of
+#' warnings 70 and 72 can name a procedure of a stay it does not hold.
+#' Rules 47 and 48
 #' judge the dataset after the narrowing, and a later `validate()` sees
 #' only the stays the dataset holds: under a surveillance-end period, a
 #' finding that needs an earlier stay, a death recorded on it or an
@@ -1043,8 +1046,9 @@ validation_summary <- function(findings)
 #' SSI form names neither a procedure nor a site, so an SSI is attributed by
 #' date to the most recent surgical procedure of the patient's record, in
 #' any of its stays, whose follow-up window of 30 or 90 days holds it (its
-#' windows, endings by a revision and voidings by codes no group takes in
-#' `.ssi_attribution()`). Rule 70 flags an SSI an earlier procedure's window
+#' windows, endings by a revision and voidings by codes no group takes or by
+#' codeless forms in `.ssi_attribution()`). Rule 70 flags an SSI an earlier
+#' procedure's window
 #' holds beside the one it is attributed to: the record cannot tell which
 #' procedure opened the infected site, which an organ/space infection's
 #' definition asks of it (`procedure_description`, `procedure_code`, one
@@ -1055,9 +1059,10 @@ validation_summary <- function(findings)
 #' context row per procedure of that date). Rule 72 flags an SSI no
 #' eligible procedure receives although a procedure form holds it in its
 #' window: rule 19's error condemns an infection no form holds at all, while
-#' an attribution voided by a procedure whose codes no group takes, a form
-#' holding nothing but needle punctures, an unplaced code, or a procedure on
-#' the date of death leaves this infection held yet unattributable; it
+#' an attribution voided by a procedure whose codes no group takes or which
+#' carries no code, a form holding nothing but needle punctures, an unplaced
+#' code, or a procedure on the date of death leaves this infection held yet
+#' unattributable; it
 #' leaves the surgical-site-infection rate alone and counts wherever else
 #' SSIs count (`procedure_description`, `procedure_code`, one context row
 #' per holding procedure). The SSI recorded as present at the surgery on the

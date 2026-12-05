@@ -16,10 +16,10 @@ attrib_enrollment_status <- function(x)
 # list per surgery form (its day, main and side codes, revision and implant
 # flags, description, and the enrolment it stands on), `ssis` one list per
 # SSI form (its day, infection type, infection-present flag, and
-# enrolment), and `death` is the day of a completed surveillance-end form
-# recording death, or NULL. Event keys run over the surgery forms first
-# (1..k), then the SSI forms, then the end form. The date origin is
-# 2024-01-01, so a day is its offset from it.
+# enrolment), and `death` is a vector of days of completed surveillance-end
+# forms recording death — one form per day — or NULL. Event keys run over
+# the surgery forms first (1..k), then the SSI forms, then the end forms.
+# The date origin is 2024-01-01, so a day is its offset from it.
 attrib_procedure <- function(day = 0L, main = "PAM.MK.AA",
                              side1 = NA_character_, side2 = NA_character_,
                              revision = FALSE, implant = FALSE,
@@ -45,7 +45,7 @@ attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
                     enrollment = 1L), s))
   n_pro <- length(pro)
   n_ssi <- length(ssi)
-  n_end <- if (is.null(death)) 0L else 1L
+  n_end <- length(death)
   n <- n_pro + n_ssi + n_end
   if (is.null(event_st)) event_st <- rep("COMPLETED", n)
   if (is.null(enrollment_st)) enrollment_st <- rep("COMPLETED", n_enrollments)
@@ -57,10 +57,10 @@ attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
     events = make_test_events(n,
       enrollment_keys = c(vapply(pro, `[[`, integer(1), "enrollment"),
                           vapply(ssi, `[[`, integer(1), "enrollment"),
-                          if (n_end) end_enrollment),
+                          if (n_end) rep(end_enrollment, n_end)),
       patient_keys = rep(1L, n),
       event_type_keys = c(rep("pro", n_pro), rep("ssi", n_ssi),
-                          if (n_end) "end"),
+                          if (n_end) rep("end", n_end)),
       occurredAt = as.Date("2024-01-01") +
         c(vapply(pro, `[[`, integer(1), "day"),
           vapply(ssi, `[[`, integer(1), "day"),
@@ -84,7 +84,8 @@ attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
         make_test_ssi_data(integer(0)),
     surveillanceEndData = if (n_end)
       make_test_surveillance_end_data(
-        n, reason = factor("2", levels = c("1", "2")))
+        n_pro + n_ssi + seq_len(n_end),
+        reason = factor(rep("2", n_end), levels = c("1", "2")))
       else
         make_test_surveillance_end_data(integer(0)))
 }
