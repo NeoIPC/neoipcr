@@ -25,7 +25,7 @@ test_that("birth-weight binning tolerates missing and all-missing values", {
 
 test_that("ga7 places a gestational age at the middle of its completed week", {
   # 7 * completed_weeks + 3.5: a record at 25 + 4 days sits at the middle of the
-  # 25th completed week, 178.5, where nearest-7 had put it at 175.
+  # 25th completed week, 178.5.
   expect_equal(neoipcr:::ga7(c(175, 176, 178, 181, 182)),
                c(178.5, 178.5, 178.5, 178.5, 185.5))
   expect_equal(neoipcr:::ga7(252), 255.5)

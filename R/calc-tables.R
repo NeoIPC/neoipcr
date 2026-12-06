@@ -142,14 +142,15 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
 
   # A department's axis runs from its exact extremes. A reference axis runs from
   # the outermost week edges, not its exact extremes, the first day of the lowest
-  # week to the day past the highest.
+  # week to the day past the highest, as the birth-weight axis takes its edges from
+  # bw50(); ga7 gives the week's middle, so the edges lie 3.5 days either side.
   if (reference) {
     if (length(total_gestation_days) == 0L) {
       ga_scale_min <- NULL
       ga_scale_max <- NULL
     } else {
-      ga_scale_min <- 7L * (min(total_gestation_days, na.rm = TRUE) %/% 7L)
-      ga_scale_max <- 7L * (max(total_gestation_days, na.rm = TRUE) %/% 7L) + 7L
+      ga_scale_min <- ga7(min(total_gestation_days, na.rm = TRUE)) - 3.5
+      ga_scale_max <- ga7(max(total_gestation_days, na.rm = TRUE)) + 3.5
     }
   } else {
     ga_scale_min = as.integer(ga_quartiles[1] / 7L) * 7L - 7L
@@ -270,24 +271,22 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
   enrollments <- .enrollment_hierarchy_cols(x$enrollments)
   records |>
     dplyr::inner_join(
-      enrollments |> dplyr::transmute(.data$patient_key, .data$enrollment_department_key),
+      enrollments |> dplyr::select("patient_key", "enrollment_department_key"),
       dplyr::join_by("patient_key"))
 }
 
 # The number of departments contributing patient records to each bin of a
 # reference figure: a record counts for each of its stay departments, so a record
 # whose stays lie in two departments counts for both. One row per bin; the count
-# is the distinct patient records among the bin's record-and-stay pairs.
+# is the distinct departments that have a record in the bin.
 .department_counts_per_bin <- function(records, bin_fn) {
   if (nrow(records) == 0L) {
     return(tibble::tibble(bin = double(), n_departments = integer()))
   }
   records |>
     dplyr::mutate(bin = bin_fn(.data$value)) |>
-    dplyr::group_by(.data$bin, .data$enrollment_department_key) |>
-    dplyr::summarise(n_patients = dplyr::n_distinct(.data$patient_key), .groups = "drop") |>
-    dplyr::group_by(.data$bin) |>
-    dplyr::summarise(n_departments = dplyr::n(), .groups = "drop")
+    dplyr::distinct(.data$bin, .data$enrollment_department_key) |>
+    dplyr::count(.data$bin, name = "n_departments")
 }
 
 # The department test of the minimum cell (API-DESIGN.md §13.10.4): whether a
@@ -339,9 +338,10 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
   .passes_department_test(counts$n)
 }
 
-# The reference curve's stored span: the two points nearest its ends beyond which
-# each tail's records pass the §13.10.4 department test, so the trimmed tails are
-# the widest tails that still fail. The points lie on bin edges, and each bin
+# The reference curve's stored span: the two points nearest its ends at which each
+# tail's records pass the §13.10.4 department test, so each trimmed tail is the
+# narrowest tail that passes (an edge nearer the centre drops a department and
+# fails). The points lie on bin edges, and each bin
 # holds its first value, so a record on an edge counts in the upper tail, not the
 # lower. The lower point is the lowest edge below which the records pass, the upper
 # the highest edge at or above which they pass. Where no such edge exists on either

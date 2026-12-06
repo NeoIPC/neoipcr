@@ -21,7 +21,7 @@ make_fig_trim_ds <- function(bw, dept = seq_along(bw)) {
   md$eventTypes       <- make_test_metadata_event_types()
   make_test_ds(
     metadata = md,
-    patients = make_test_patients(n, department_key = seq_len(n), birth_weight = bw),
+    patients = make_test_patients(n, department_key = dept, birth_weight = bw),
     enrollments = make_test_enrollments(n,
       patient_keys = seq_len(n), department_key = dept,
       enrolledAt = rep(as.Date("2024-01-01"), n)))
@@ -134,36 +134,19 @@ test_that("the reference curve is computed from binned values; the department st
 })
 
 test_that("a reference mark rounds to its bin when that bin holds under 3 departments", {
-  # make_fig_ds: patient i in department i, with the given birth weights.
-  make_fig_ds <- function(bw) {
-    n <- length(bw)
-    md <- read_test_metadata(
-      dataset_options = dhis2_dataset_options(
-        include_department = "full", include_country = "full",
-        include_patient = "full", include_enrollment = "full", include_event = "full"))
-    md$departments      <- make_test_metadata_departments(n)
-    md$hospitals        <- make_test_metadata_hospitals(n)
-    md$countries        <- make_test_metadata_countries(n)
-    md$worldBankClasses <- make_test_metadata_wb_classes(n)
-    md$eventTypes       <- make_test_metadata_event_types()
-    make_test_ds(
-      metadata = md,
-      patients = make_test_patients(n, department_key = seq_len(n), birth_weight = bw),
-      enrollments = make_test_enrollments(n, patient_keys = seq_len(n),
-        department_key = seq_len(n), enrolledAt = rep(as.Date("2024-01-01"), n)))
-  }
+  # make_fig_trim_ds(bw): patient i in department i, with the given birth weights.
 
   # Median (the 5th of 9) is 801, in the 800 bin with only two departments
   # (patients 5 and 6), so it rounds to the bin centre 800. Q₁ (670, the 650 bin,
   # three departments) and Q₃ (848, the 850 bin, three departments) keep the value.
-  ds7 <- make_fig_ds(c(650L, 660L, 670L, 751L, 801L, 802L, 848L, 849L, 850L))
+  ds7 <- make_fig_trim_ds(c(650L, 660L, 670L, 751L, 801L, 802L, 848L, 849L, 850L))
   lp <- neoipcr:::get_birthweight_figure_data(ds7, reference = TRUE)$location_parameters
   expect_equal(lp$q2, 800)
   expect_equal(lp$q1, 670)
   expect_equal(lp$q3, 848)
 
   # The same median value in a bin holding ≥3 departments stays exact.
-  ds_exact <- make_fig_ds(c(650L, 660L, 670L, 751L, 801L, 802L, 803L, 849L, 850L))
+  ds_exact <- make_fig_trim_ds(c(650L, 660L, 670L, 751L, 801L, 802L, 803L, 849L, 850L))
   expect_equal(
     neoipcr:::get_birthweight_figure_data(ds_exact, reference = TRUE)$location_parameters$q2, 801)
 })
@@ -218,6 +201,15 @@ test_that("a reference curve whose trim points cross stores no curve", {
   expect_gte(tp$lower, tp$upper)
   trimmed <- neoipcr:::.density_in_trim(100, 1, tp$lower, tp$upper)
   expect_equal(length(trimmed$x), 0L)
+
+  # The `lower >= upper` clause is only observable where the points are equal and a
+  # grid point lies on that value: with a crossed (or strictly ordered) pair no grid
+  # point sits between them, so the guard and the range filter agree and the call
+  # returns nothing either way. Here `lower == upper == 1025` with grid point 1025:
+  # the clause must drop it, and without the clause `1025 >= 1025 & 1025 <= 1025`
+  # would keep it.
+  equal <- neoipcr:::.density_in_trim(c(1000, 1025, 1050), 1:3, 1025, 1025)
+  expect_equal(length(equal$x), 0L)
 })
 
 test_that("a record sitting on a bin's edge counts in the upper tail, not the lower", {

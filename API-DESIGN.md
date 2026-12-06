@@ -197,7 +197,7 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 - `validationSummary` — the imported dataset's summary (§4.1), carried verbatim; the calculation refuses a dataset without it.
 - `reconciliationSummary` — the imported dataset's reconciliation summary (§4.1), carried verbatim; `NULL` for a raw dataset written before the slot existed, which the calculation accepts because a raw dataset kept as a backup outlives the code that wrote it (`NEOIPC-PERMANENT(dataset-format)` in `assert_reconciliation_summary()`). A slot that is neither the schema's columns nor 0×0 is refused with class `neoipcr_malformed_reconciliation_summary`.
 - `withheld` — a tibble recording the coordinate of every suppressed cell and never its value: one row per key column of a keyed cell, sharing a `cell` identifier, with `table`, `part`, `key_column`, `key_value` (columns 1 to 5). A non-empty index that is not a data frame, whose columns are not these five, or that holds a row without its `cell`, `table`, or `part` is refused wherever the index is read, with class `neoipcr_malformed_withheld_index`, since such a row would otherwise leave its cell unchecked. A cell with no row key is one row with `NA` key columns; a key value left unrecorded is `NA`. `withhold_cells()` records a coordinate and blanks the cell's measures; a freshly calculated dataset carries it empty (0 rows). A dataset serialized before the slot existed carries `NULL`, which the calculation and the benchmark accept because a file on disk outlives the code that wrote it (`NEOIPC-PERMANENT(dataset-format)`).
-- `birth_weight_figure`, `gestational_age_figure` — histogram tibbles for figures.
+- `birth_weight_figure`, `gestational_age_figure` — a case-mix figure, a list of four pieces: `density` (`x` and `density`), the curve's coordinates; `frequency`, the count per bin; `location_parameters`, the figure's `q1`, `q2`, `q3`, and `mean` with `n` (the records the figure reads) and `n_unrecorded` (the records left without the variable); and `scale` (`min`, `max`), the axis range. A department's dataset stores all four; a reference dataset stores no `frequency` piece (§4.3, §13.11.1).
 - `n_departments`, `n_patients`, `n_enrollments`, `n_patient_days` — summary counts.
 - `n_surgical_departments`, `n_surgical_patients`, `n_surgical_procedures` — surgery-specific counts.
 - `n_infections` — tibble (`inf_type`, `total`).
@@ -231,6 +231,7 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 - Tables for which bootstrap CIs are computed gain `q1_ci_lower` / `q1_ci_upper` / `q2_ci_lower` / `q2_ci_upper` / `q3_ci_lower` / `q3_ci_upper`; the `mean_days` rows of `patients_exposed_table` keep those `NA`, as their pooled figure does.
 - `secondary_bsi_rate_table` gains `followup_q1` / `followup_q2` / `followup_q3`, the quartiles of the departments' shares of infections followed up, over the departments with at least 5 infections of the type, `NA` with fewer than 5 such departments.
 - `infectious_agent_detection_rate_per_inf_type_table` also gains the departments' quartiles of the share tested, `tested_q1` / `tested_q2` / `tested_q3`, with their bootstrap intervals (`tested_q1_ci_lower` and so on) and `tested_quartile_departments`, all `NA` for `bsi`. Each share's quartiles follow the rule of §13.1.1 over the share's own denominator, a department entering with at least 5 infections in it, at 0 without the share's events.
+- The two case-mix figures differ from a department's (§4.2): a reference stores no `frequency` piece; its `density` is computed from the binned values and stored and drawn only between its 2 trim points, so it may hold no rows where no such span remains; its `location_parameters` marks round to their bin except where that bin holds records of at least 3 departments (§13.11.1); and its `scale` runs from the edges of its outermost bins, not from its exact extremes.
 - `metadata$dataset_options$department_filter` is the marker `"applied"` (or `NULL` for an empty filter), never the department codes; the emitted copy is asserted to name no department. `validationSummary` and `reconciliationSummary` are carried as in §4.2.
 
 **Invariants** (in addition to §4.2):
@@ -2423,8 +2424,9 @@ is withheld. Each department sees its own counts, unsuppressed, in its Partner R
 #### §13.11.1. Distributions of Birth Weight and Gestational Age
 
 The internal `get_birthweight_figure_data()` and `get_gestational_age_figure_data()` fill the slots
-`birth_weight_figure` and `gestational_age_figure` of both datasets: a density curve, the quartiles and mean, the axis
-range, and in a department's dataset the frequency per bin, which a reference dataset does not store. Each figure shows
+`birth_weight_figure` and `gestational_age_figure` of both datasets: a `density` curve, the `location_parameters` (the
+quartiles and mean, with `n` and `n_unrecorded`), and the `scale` axis range, and in a department's dataset the
+`frequency` per bin, which a reference dataset does not store. Each figure shows
 a distribution, not a rate.
 
 | Measure | Counted | Over | Scale | Interval | Flag | Quartiles |
