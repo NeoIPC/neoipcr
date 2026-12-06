@@ -340,14 +340,11 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
 
 # The reference curve's stored span: the two points nearest its ends at which each
 # tail's records pass the §13.10.4 department test, so each trimmed tail is the
-# narrowest tail that passes. The passing tail is the one nearer the centre, which
-# spans the most departments; an edge nearer the curve's end concentrates the tail
-# into fewer, where it falls below the three departments the test requires. The
-# points lie on bin edges, and each bin holds its first value, so a record on an
-# edge counts in the upper tail, not the lower. The lower point is the lowest edge
-# below which the records pass, the upper the highest edge at or above which they
-# pass. Where no such edge exists on either side, or the lower does not lie below
-# the upper, the caller stores no curve.
+# narrowest tail that passes. The points lie on bin edges, and each bin holds its
+# first value, so a record on an edge counts in the upper tail, not the lower. The
+# lower point is the lowest edge below which the records pass, the upper the highest
+# edge at or above which they pass. Where no such edge exists on either side, or the
+# lower does not lie below the upper, the caller stores no curve.
 .density_trim_points <- function(records, edges) {
   if (nrow(records) == 0L || length(edges) == 0L) {
     return(list(lower = NA_real_, upper = NA_real_))

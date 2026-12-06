@@ -169,7 +169,7 @@ test_that("a reference curve is stored only between its trim points, where each 
   # edge, 825 g, drops the 850 g record, so only departments 1 and 2 remain and the
   # tail fails. The upper point is 1225 g: the records at or above it lie in
   # departments 10, 11 and 12, while at 1275 g only departments 10 and 12 remain. So
-  # the curve spans 875 to 1225 g. The grid cannot land exactly on a bin edge, so the
+  # the curve spans 875 to 1225 g. The grid need not land exactly on a bin edge, so the
   # bounds are pinned to the bin, not a gram: a curve trimmed one bin too far either
   # side would breach these.
   expect_gt(nrow(curve), 0L)
