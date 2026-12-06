@@ -18,7 +18,7 @@ Depends:
     R (>= 4.5)
 Imports:
     askpass (>= 1.2.1),
-    dplyr (>= 1.1.4),
+    dplyr (>= 1.2.0),
     httr2 (>= 1.1.1),
     ids (>= 1.0.1),
     jsonlite (>= 1.9.1),
@@ -35,7 +35,7 @@ Imports:
 Suggests:
     covr (>= 3.6.0),
     roxygen2 (>= 8.0.0),
-    testthat (>= 3.0.0),
+    testthat (>= 3.2.0),
     withr (>= 2.5.0)
 Config/Needs/data-raw:
     yaml12 (>= 0.2.0)

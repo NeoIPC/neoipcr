@@ -364,8 +364,6 @@ table_fns <- list(
        has_q = TRUE),
   list(name = "get_antibiotic_utilization_table",
        fn = get_antibiotic_utilization_table, has_q = TRUE),
-  list(name = "get_surgery_rate_table",
-       fn = get_surgery_rate_table, has_q = FALSE),
   list(name = "get_incidence_density_rate_table",
        fn = get_incidence_density_rate_table, has_q = TRUE),
   list(name = "get_dev_ass_incidence_density_rate_table",
@@ -696,26 +694,39 @@ test_that("the department edition's group of substances takes the gamma interval
 
 test_that("surgery_rate_table counts match fixture", {
   result <- get_surgery_rate_table(calc_ds, use_cache = FALSE)
-  # 2 rows: overall + inguinal_umbilical_hernia_repair (fixture default code)
-  expect_equal(nrow(result), 2L)
+  # Nine rows: the overall row plus the eight groups, each standing even
+  # where the fixture holds no procedure of it.
+  expect_equal(nrow(result), 9L)
   overall <- result[result$pro_cat == "overall", ]
-  expect_equal(overall$n, 1L)
-  # rate = 1 / 3 patients * 100
-  expect_equal(overall$pooled, 1 / 3 * 100, tolerance = 0.01)
+  expect_equal(overall$n_operations, 1L)
+  expect_equal(overall$n_patients_operated, 1L)
+  # 1 patient operated on among 3 patients of the risk population
+  expect_equal(overall$n_patients, 3L)
+  expect_equal(overall$pooled_share, 1 / 3 * 100)
+  expect_equal(overall$pooled_operations, 1)
 })
 
-test_that("the surgery table holds no rate where the dataset has no patients", {
-  # The rate counts procedures per 100 patients of the risk population;
-  # a dataset that holds no patient divides every row's count over none
-  # of them. The counts stand as recorded, the interval of an absent
-  # denominator is already empty, and each rate stands empty too.
+test_that("the surgery table holds no share where the dataset has no patients", {
+  # The share counts patients operated on per patient of the risk
+  # population; a dataset that holds no patient divides the count over
+  # none of them. The counts stand as recorded, the interval of an
+  # absent denominator is already empty, and the share stands empty too.
+  # The operations per patient operated on stands: its own denominator
+  # is the patients operated on, which the procedure's own record
+  # supplies no matter whether the patient table holds them.
   ds <- make_calc_test_ds()
   ds$patients <- ds$patients[0L, ]
   result <- get_surgery_rate_table(ds, use_cache = FALSE)
+  # Every row stands on the fixed vocabulary; the share is empty for all of
+  # them, and only the overall and the hernia repair rows hold an operation.
   expect_equal(as.character(result$pro_cat),
-               c("overall", "inguinal_umbilical_hernia_repair"))
-  expect_equal(result$n, c(1L, 1L))
-  expect_identical(result$pooled, rep(NA_real_, 2L))
+               c("overall", as.character(neoipcr:::.procedure_group_levels)))
+  operated <- result$n_operations > 0L
+  expect_identical(as.character(result$pro_cat[operated]),
+                   c("overall", "inguinal_umbilical_hernia_repair"))
+  expect_identical(result$pooled_share, rep(NA_real_, nrow(result)))
+  expect_equal(result$pooled_operations[operated], c(1, 1))
+  expect_true(all(is.na(result$pooled_operations[!operated])))
 })
 
 test_that("a procedure held by a pending code stays out of the surgical counts", {
@@ -725,11 +736,11 @@ test_that("a procedure held by a pending code stays out of the surgical counts",
   held <- calc_ds
   held$surgeryData$side_procedure_code_1 <- "NMR.MK.AB"
   expect_equal(get_procedures(held, use_cache = FALSE)$n, 0L)
-  expect_equal(get_surgery_risk(held, use_cache = FALSE)$n_procedures, 0L)
+  expect_equal(get_surgery_counts(held, use_cache = FALSE)$n_operations, 0L)
   # With its codes alone the procedure counts, so it is the held code that
   # leaves it out.
   expect_equal(get_procedures(calc_ds, use_cache = FALSE)$n, 1L)
-  expect_equal(get_surgery_risk(calc_ds, use_cache = FALSE)$n_procedures, 1L)
+  expect_equal(get_surgery_counts(calc_ds, use_cache = FALSE)$n_operations, 1L)
 })
 
 test_that("a procedure no group places stays out of the surgical counts", {
@@ -739,12 +750,12 @@ test_that("a procedure no group places stays out of the surgical counts", {
   ungrouped <- calc_ds
   ungrouped$surgeryData$main_procedure_code <- "PZX.AA.JA"
   expect_equal(get_procedures(ungrouped, use_cache = FALSE)$n, 0L)
-  expect_equal(get_surgery_risk(ungrouped, use_cache = FALSE)$n_procedures,
-               0L)
+  expect_equal(
+    get_surgery_counts(ungrouped, use_cache = FALSE)$n_operations, 0L)
   # The fixture's own code places, so it is the ungrouped code that leaves
   # the procedure out.
   expect_equal(get_procedures(calc_ds, use_cache = FALSE)$n, 1L)
-  expect_equal(get_surgery_risk(calc_ds, use_cache = FALSE)$n_procedures, 1L)
+  expect_equal(get_surgery_counts(calc_ds, use_cache = FALSE)$n_operations, 1L)
 })
 
 test_that("a procedure its side code places counts in both paths", {
@@ -755,7 +766,7 @@ test_that("a procedure its side code places counts in both paths", {
   sided$surgeryData$main_procedure_code <- "ZZZ.ZZ.ZZ"
   sided$surgeryData$side_procedure_code_1 <- "PAM.MK.AA"
   expect_equal(get_procedures(sided, use_cache = FALSE)$n, 1L)
-  expect_equal(get_surgery_risk(sided, use_cache = FALSE)$n_procedures, 1L)
+  expect_equal(get_surgery_counts(sided, use_cache = FALSE)$n_operations, 1L)
   # And the group it counts in is the classifier's over all its codes, not
   # the main code's own: the procedure joins the hernia repair's row.
   by_cat <- get_procedures(sided, group_cols = "pro_cat", use_cache = FALSE)
@@ -777,25 +788,27 @@ test_that("procedures count for the stay's department, not the recording desk's"
   # which holds no stay.
   ds <- make_split_department_calc_ds()
   dept_table <- get_surgery_rate_table(ds, use_cache = FALSE)
-  expect_equal(dept_table$n[dept_table$pro_cat == "overall"], 1L)
+  expect_equal(
+    dept_table$n_operations[dept_table$pro_cat == "overall"], 1L)
   ref_table <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
-  expect_equal(ref_table$n[ref_table$pro_cat == "overall"], 1L)
+  expect_equal(
+    ref_table$n_operations[ref_table$pro_cat == "overall"], 1L)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
   expect_equal(as.integer(ref$n_surgical_departments), 1L)
   expect_equal(ref$n_surgical_procedures$total, 1L)
   # The one stay's department is the single unit the quartiles stand over.
   expect_equal(ref$n_surgical_procedures$q1, 1L)
   expect_equal(ref$n_surgical_procedures$q3, 1L)
-  risk <- get_surgery_risk(
+  counts <- get_surgery_counts(
     ds, group_cols = "enrollment_department_key", use_cache = FALSE)
-  expect_equal(as.integer(risk$enrollment_department_key), 2L)
-  expect_equal(risk$n_procedures, 1L)
+  expect_equal(as.integer(counts$enrollment_department_key), 2L)
+  expect_equal(counts$n_operations, 1L)
 })
 
 test_that("surgical cache entries carry the definitions version", {
   ds <- make_calc_test_ds()
   invisible(get_procedures(ds, use_cache = TRUE))
-  invisible(get_surgery_risk(ds, use_cache = TRUE))
+  invisible(get_surgery_counts(ds, use_cache = TRUE))
   invisible(get_surgery_rate_table(ds, use_cache = TRUE))
   v <- paste0("[.]v",
               as.character(neoipcr:::.surgical_definitions_version()), "$")
@@ -807,7 +820,7 @@ test_that("surgical cache entries carry the definitions version", {
     4L)
   keys <- ls(ds$.cache)
   surgical <- keys[grepl(
-    "^(procedures|surgery_risk|surgery_rate_table)", keys)]
+    "^(procedures|surgery_counts|surgery_rate_table)", keys)]
   expect_true(length(surgical) >= 3L)
   expect_true(all(grepl(v, surgical)))
   # An entry restored with its dataset under the old untagged key answers
@@ -824,7 +837,7 @@ test_that("the surgical counts take a surgery form without the side codes", {
   ds$surgeryData$side_procedure_code_1 <- NULL
   ds$surgeryData$side_procedure_code_2 <- NULL
   expect_equal(get_procedures(ds, use_cache = FALSE)$n, 1L)
-  expect_equal(get_surgery_risk(ds, use_cache = FALSE)$n_procedures, 1L)
+  expect_equal(get_surgery_counts(ds, use_cache = FALSE)$n_operations, 1L)
 })
 
 test_that("incidence_density_rate_table BSI count matches fixture", {
@@ -1259,74 +1272,20 @@ test_that("secondary_bsi_rate_table has 3 types, all zero", {
 test_that("get_ref_surgery_rate_table returns tibble with quartile columns", {
   result <- get_ref_surgery_rate_table(calc_ds, use_cache = FALSE)
   expect_s3_class(result, "tbl_df")
-  expect_true(all(c("pro_cat", "n", "pooled", "q1", "q2", "q3") %in%
+  expect_true(all(c("pro_cat", "n_patients", "n_patients_operated",
+    "n_operations", "pooled_share", "pooled_operations",
+    "q1_share", "q2_share", "q3_share",
+    "q1_operations", "q2_operations", "q3_operations") %in%
     names(result)))
-  # Same base data as surgery_rate_table
-  expect_equal(nrow(result), 2L)
+  # Same base data as surgery_rate_table: the nine standing rows.
+  expect_equal(nrow(result), 9L)
   overall <- result[result$pro_cat == "overall", ]
-  expect_equal(overall$n, 1L)
-  # Only 2 departments (< 5) → quartiles dropped to NA
-  expect_true(is.na(overall$q1))
-  expect_true(is.na(overall$q2))
-  expect_true(is.na(overall$q3))
-})
-
-test_that("the reference surgery quartiles stand on the table's own per-100 scale", {
-  # The scale pin: the departments' rates are per 100 patients, and so
-  # are their quartiles and the bootstrap intervals, which resample with
-  # a multiplier of 100. Six departments of one patient each hold 18
-  # hernia repairs as 1, 2, 2, 4, 4 and 5: the departments' rates are
-  # 100, 200, 200, 400, 400 and 500, so the median stands at 300 beside
-  # the pooled rate, 18 over 6 patients, itself 300. That pooled 300
-  # passes the one-procedure gate over the departments' median of one
-  # patient, so the row shows its quartiles, and the median of a row
-  # must stand inside its own interval.
-  pro_per_dept <- c(1L, 2L, 2L, 4L, 4L, 5L)
-  dept_keys <- rep(seq_len(6L), times = 2L + pro_per_dept)
-  event_type_keys <- as.character(unlist(
-    lapply(pro_per_dept, function(k) c("adm", "end", rep("pro", k)))))
-  n_events <- length(event_type_keys)
-  starts <- cumsum(c(0L, (2L + pro_per_dept)[-6L])) + 1L
-  form_events <- unlist(lapply(seq_len(6L), function(i)
-    starts[i] + 1L + seq_len(pro_per_dept[i])))
-  md <- read_test_metadata(
-    dataset_options = dhis2_dataset_options(
-      include_department = "full", include_country = "full"))
-  md$departments      <- make_test_metadata_departments(6L)
-  md$hospitals        <- make_test_metadata_hospitals(6L)
-  md$countries        <- make_test_metadata_countries(6L)
-  md$worldBankClasses <- make_test_metadata_wb_classes(6L)
-  md$eventTypes       <- make_test_metadata_event_types()
-  md$dataset_options  <- dhis2_dataset_options(
-    include_department = "full",
-    include_country    = "full",
-    include_patient    = "full",
-    include_enrollment = "full",
-    include_event      = "full")
-  ds <- make_test_ds(
-    metadata = md,
-    patients = make_test_patients(
-      6L, department_key = seq_len(6L), birth_weight = rep(1200L, 6L),
-      gest_age = rep("30+0", 6L), total_gestation_days = rep(210L, 6L)),
-    enrollments = make_test_enrollments(
-      6L, patient_keys = seq_len(6L), department_key = seq_len(6L),
-      enrolledAt = rep(as.Date("2024-01-01"), 6L)),
-    events = make_test_events(
-      n = n_events, enrollment_keys = dept_keys, patient_keys = dept_keys,
-      event_type_keys = event_type_keys,
-      occurredAt = rep(as.Date("2024-01-10"), n_events),
-      department_key = dept_keys),
-    admissionData = make_test_admission_data(starts),
-    surveillanceEndData = make_test_surveillance_end_data(
-      starts + 1L, patient_days = rep(100L, 6L)),
-    surgeryData = make_test_surgery_data(form_events))
-  tab <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
-  overall <- tab[tab$pro_cat == "overall", ]
-  expect_equal(overall$n, 18L)
-  expect_equal(overall$pooled, 300)
-  expect_equal(as.numeric(overall$q2), 300)
-  expect_gte(overall$q2, overall$q2_ci_lower)
-  expect_lte(overall$q2, overall$q2_ci_upper)
+  expect_equal(overall$n_operations, 1L)
+  # No department reaches the five-patient entry → both quartile families
+  # stand dropped
+  expect_true(is.na(overall$q1_share))
+  expect_true(is.na(overall$q3_share))
+  expect_true(is.na(overall$q1_operations))
 })
 
 # --- Figure data numerical checks ---
@@ -1424,7 +1383,7 @@ for (entry in table_fns) {
 test_that("get_ref_surgery_rate_table survives empty data", {
   result <- get_ref_surgery_rate_table(empty_ds, use_cache = FALSE)
   expect_s3_class(result, "tbl_df")
-  expect_true("q1" %in% names(result))
+  expect_true("q1_share" %in% names(result))
 })
 
 # Figure data
