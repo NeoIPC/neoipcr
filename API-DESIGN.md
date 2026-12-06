@@ -2239,13 +2239,13 @@ since its codes cannot say whether it was a surgical procedure or in which group
 it takes out of the rate an SSI that its window would hold where it falls on or after the date of the most recent
 surgical procedure whose window holds that SSI, where the protocol counts the SSI with a recorded procedure whose
 follow-up holds it; and an SSI's onset is judged by its window alone, where the protocol states the cut-offs of day of
-life 4 and day 3 of the stay for every
-infection it records, SSIs included. The rate is not comparable with NHSN's crude SSI rate: NHSN counts only the
-operative procedures of its code mapping done in an operating room (Patient Safety Component Manual, ch. 9, January
-2026, p. 9-4), its crude rate only those closed primarily (p. 9-28), and it counts SSIs found after discharge, where
-this rate counts every surgical procedure of §13.9.1, cot-side ones and those not closed primarily included, and only
-the SSIs seen in hospital (§13.10.1), which the methods texts say. No report gives it today; both reports print it, on
-by default, its overall row and depths alone unless a parameter adds the groups and strata (§13.10.2).
+life 4 and day 3 of the stay for every infection it records, SSIs included. The rate is not comparable with NHSN's
+crude SSI rate: NHSN counts only the operative procedures of its code mapping done in an operating room (Patient
+Safety Component Manual, ch. 9, January 2026, p. 9-4), its crude rate only those closed primarily (p. 9-28), and it
+counts SSIs found after discharge, where this rate counts every surgical procedure of §13.9.1, cot-side ones and those
+not closed primarily included, and only the SSIs seen in hospital (§13.10.1), which the methods texts say. No report
+gives it today; both reports print it, on by default, its overall row and depths alone unless a parameter adds the
+groups and strata (§13.10.2).
 `get_ssi_rate_table()` builds it for a dataset, and `get_ref_ssi_rate_table()` adds the reference's quartiles and
 suppression; `calculate_reference_data()` carries it as `ssi_rate_table`, its cells suppressed within the dataset as the
 minimum cell (§13.10.4) requires, and `calculate_department_data()` carries the department's own counts and rates,
@@ -2299,8 +2299,8 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   error leaves that SSI out of every table and count, its patient record staying (§13.1.5). It reports as a warning,
   which removes nothing and takes the SSI out of the SSI rate alone, any other SSI without an eligible procedure, such
   as one held only in the windows of procedures that no group takes or that carry no code, that are no surgical
-   procedure, or that fall on the date of death, or in windows that a revision ended; such an SSI counts in the other
-   tables that count SSIs (§13.5, §13.8) and in `n_infections`, for its own stay (§13.1.5).
+  procedure, or that fall on the date of death, or in windows that a revision ended; such an SSI counts in the other
+  tables that count SSIs (§13.5, §13.8) and in `n_infections`, for its own stay (§13.1.5).
 - **Observation:** death ends the follow-up, while a readmission of the patient record continues it within the window,
   since an SSI belongs to its procedure's follow-up, which can run past a discharge into a readmission; the protocol
   ends the follow-up at transfer and discharge as well, which the reports' methods texts say. An SSI that a later stay

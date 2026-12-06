@@ -1061,15 +1061,15 @@ validation_summary <- function(findings)
 #' window: rule 19's error condemns an infection no form holds at all, while
 #' an attribution voided by a procedure whose codes no group takes or which
 #' carries no code, a form holding nothing but needle punctures, an unplaced
-#' code, or a procedure on the date of death leaves this infection held yet
-#' unattributable; it
-#' leaves the surgical-site-infection rate alone and counts wherever else
-#' SSIs count (`procedure_description`, `procedure_code`, one context row
-#' per holding procedure). The SSI recorded as present at the surgery on the
-#' date of death leaves with the procedure placed there, and none of the
-#' three asks; where only a puncture stands on that date, no pair forms:
-#' the infection is attributed to the most recent earlier window that holds
-#' it, and only where no window does it is warning 72's case.
+#' code, no code at all, or a procedure on the date of death leaves this
+#' infection held yet unattributable; it leaves the surgical-site-infection
+#' rate alone and counts wherever else SSIs count (`procedure_description`,
+#' `procedure_code`, one context row per holding procedure). The SSI
+#' recorded as present at the surgery on the date of death leaves with the
+#' procedure placed there, and none of the three asks; where only a puncture
+#' stands on that date, no pair forms: the infection is attributed to the
+#' most recent earlier window that holds it, and only where no window does it
+#' is warning 72's case.
 #'
 #' | Rules | Level | Context fields |
 #' |---|---|---|

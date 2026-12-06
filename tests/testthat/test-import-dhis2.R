@@ -3389,6 +3389,43 @@ test_that("import_dhis2's pass judges warnings 70 and 72 over every stay", {
   expect_false(71L %in% ds$validationResults$rule_id)
 })
 
+test_that("import_dhis2's pass makes warning 71 name two procedures of an earlier stay the period dropped", {
+  # The two procedures of 12-27 hold the SSI of the period's stay together,
+  # 24 days on, so the most recent holder date is theirs and warning 71
+  # names both: the narrow pass never sees them and would answer rule 19's
+  # error, which removes the SSI, instead.
+  fx <- pass_fixtures(
+    list(
+      pass_enrolment("ENR_0", "TE_1", "2023-12-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-01")),
+    list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-01", 1),
+      pass_procedure("EVT_P1", "ENR_0", "TE_1", "2023-12-27",
+                     code = "PAM.MK.AA"),
+      pass_procedure("EVT_P2", "ENR_0", "TE_1", "2023-12-27",
+                     code = "KBF.LI.AA"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-31", 31),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+      pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-01-20"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-25", 25)))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # The warning removes nothing: the SSI stands with its stay, no procedure
+  # of 12-27 returns, and the finding's context names both of them — a pair
+  # only the wide read could see.
+  expect_only_period_stay(ds)
+  expect_equal(sum(ds$events$event_type_key == "ssi"), 1L)
+  expect_equal(sum(ds$events$event_type_key == "pro"), 0L)
+  expect_equal(ds$validationResults$rule_id, 71L)
+  context <- ds$validationResults$context[[1L]]
+  expect_equal(nrow(context), 2L)
+  expect_setequal(as.character(context$procedure_code),
+                  c("PAM.MK.AA", "KBF.LI.AA"))
+})
+
 test_that("import_dhis2 breaks a same-date pair of infections alike in its pass and in a later validate()", {
   record <- two_stay_record()
   record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
