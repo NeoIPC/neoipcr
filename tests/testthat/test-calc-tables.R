@@ -152,20 +152,26 @@ test_that("a reference mark rounds to its bin when that bin holds under 3 depart
 })
 
 test_that("a reference curve is stored only between its trim points, where each tail passes", {
-  # A wide core from 800 to 1300 g, one record per department, with a low tail of
-  # two 500 g records in department 1 and a high tail of two 1500 g records in
-  # department 10. Each tail is concentrated in one department, so it fails the
-  # department test and is trimmed off; the spread core passes and is kept.
+  # A wide core from 800 to 1300 g, one record in each of departments 2 to 12,
+  # with a low pair of 500 g records in department 1 and a high pair of 1500 g
+  # records in department 10. A tail of the concentrated pair on its own lies in a
+  # single department and fails, but the trimmed tails are not the bare pairs: each
+  # takes in the records on its side of the core, and the narrowest tail that
+  # spreads over three departments passes, so the spread core is kept.
   trim_ds <- make_fig_trim_ds(
     c(500L, 500L, 800L, 850L, 900L, 950L, 1000L, 1050L,
       1100L, 1150L, 1200L, 1250L, 1300L, 1500L, 1500L),
     dept = c(1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 10L, 10L))
   curve <- neoipcr:::get_birthweight_figure_data(trim_ds, reference = TRUE)$density
-  # The tail below 875 g (departments 1–3, one in each of the two lowest bins)
-  # fails — three records in department 1 over half — and the tail at or above
-  # 1225 g fails likewise, so the curve spans the core from 875 to 1225 g. The grid
-  # cannot land exactly on a bin edge, so the bounds are pinned to the bin, not a
-  # gram: a curve trimmed one bin too far either side would breach these.
+  # The lower point is 875 g, the lowest edge below which the records pass: the tail
+  # below it holds the two 500 g records in department 1 beside the 800 and 850 g in
+  # departments 2 and 3, three departments with department 1 at half; the next lower
+  # edge, 825 g, drops the 850 g record, so only departments 1 and 2 remain and the
+  # tail fails. The upper point is 1225 g: the records at or above it lie in
+  # departments 10, 11 and 12, while at 1275 g only departments 10 and 12 remain. So
+  # the curve spans 875 to 1225 g. The grid cannot land exactly on a bin edge, so the
+  # bounds are pinned to the bin, not a gram: a curve trimmed one bin too far either
+  # side would breach these.
   expect_gt(nrow(curve), 0L)
   expect_gte(min(curve$birth_weight), 875)
   expect_lt(min(curve$birth_weight), 925)
@@ -180,10 +186,13 @@ test_that("a reference curve is stored only between its trim points, where each 
 })
 
 test_that("a reference curve whose trim points cross stores no curve", {
-  # Five 500 g records all in department 1 sit below a well-spread core. The lower
-  # tail cannot pass until it has swallowed most of the core (its passing edges
-  # start high), while the upper tail stops passing once it holds the concentrated
-  # 500 g run — so the lower point lies above the upper and no span remains.
+  # Five 500 g records all in department 1 sit below a well-spread core, the core
+  # one record each in departments 2 to 7. The lower point rises to 1125 g, where a
+  # tail swallows enough of the core that the 500 g run no longer exceeds half; the
+  # upper point reaches its highest at 1025 g, where the records at or above it still
+  # spread over three departments, and at 1075 g only departments 6 and 7 are left,
+  # below the three the test requires. The lower point lies above the upper and no
+  # span remains.
   crossed <- make_fig_trim_ds(
     c(500L, 500L, 500L, 500L, 500L, 900L, 950L, 1000L, 1050L, 1100L, 1150L),
     dept = c(1L, 1L, 1L, 1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L))
@@ -232,7 +241,7 @@ test_that("a record whose stays lie in two departments counts in the tail test f
   # in departments 1 and 2, patient 2 in department 1, patient 3 in department 3.
   # Its second stay in department 2 is what opens the third department, so the
   # tail passes with three. Without it the records spread over only departments 1
-  # and 2, below the three the test requires.
+  # and 3, below the three the test requires.
   records <- tibble::tibble(
     patient_key = c(1L, 1L, 2L, 3L),
     value = c(700, 800, 800, 800),
@@ -1430,6 +1439,18 @@ test_that("get_gestational_age_figure_data survives empty data", {
   result <- neoipcr:::get_gestational_age_figure_data(empty_ds)
   expect_type(result, "list")
   expect_named(result, c("density", "frequency", "location_parameters", "scale"))
+})
+
+test_that("an empty reference figure stores its scale as one row of NA", {
+  # With no records a reference stores no curve; its scale keeps a one-row NA scale
+  # rather than the 0×0 a NULL min/max would give, so it serialises to nulls in the
+  # JSON rather than an empty list.
+  bw <- neoipcr:::get_birthweight_figure_data(empty_ds, reference = TRUE)
+  ga <- neoipcr:::get_gestational_age_figure_data(empty_ds, reference = TRUE)
+  expect_named(bw, c("density", "location_parameters", "scale"))
+  expect_named(ga, c("density", "location_parameters", "scale"))
+  expect_identical(bw$scale, tibble::tibble(min = NA_real_, max = NA_real_))
+  expect_identical(ga$scale, tibble::tibble(min = NA_real_, max = NA_real_))
 })
 
 # Orchestrators

@@ -20,8 +20,8 @@ get_birthweight_figure_data <- function(x, reference = FALSE) {
   # the highest bin.
   if (reference) {
     if (length(birth_weight) == 0L) {
-      bw_scale_min <- NULL
-      bw_scale_max <- NULL
+      bw_scale_min <- NA_real_
+      bw_scale_max <- NA_real_
     } else {
       bw_bin_centre <- birth_weight |> bw50(as_factor = FALSE)
       bw_scale_min <- min(bw_bin_centre, na.rm = TRUE) - 25L
@@ -146,8 +146,8 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
   # bw50(); ga7 gives the week's middle, so the edges lie 3.5 days either side.
   if (reference) {
     if (length(total_gestation_days) == 0L) {
-      ga_scale_min <- NULL
-      ga_scale_max <- NULL
+      ga_scale_min <- NA_real_
+      ga_scale_max <- NA_real_
     } else {
       ga_scale_min <- ga7(min(total_gestation_days, na.rm = TRUE)) - 3.5
       ga_scale_max <- ga7(max(total_gestation_days, na.rm = TRUE)) + 3.5
@@ -241,8 +241,8 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
 # the mean keep their exact value where the bin they fall in holds records of at
 # least 3 departments, and otherwise take the bin's value. A department's own
 # marks are the exact quartiles, unchanged. `bin_of` maps a value to the centre of
-# its bin; `n_departments` is the per-bin distinct-patient-department count keyed
-# by the bin value, from `.department_counts_per_bin`.
+# its bin; `n_departments` is the number of departments with a record in each bin,
+# keyed by the bin value, from `.department_counts_per_bin`.
 .reference_mark_or_bin <- function(marks, bin_of, n_departments) {
   bins <- bin_of(marks)
   n_dep <- n_departments[as.character(bins)]
@@ -340,12 +340,14 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
 
 # The reference curve's stored span: the two points nearest its ends at which each
 # tail's records pass the §13.10.4 department test, so each trimmed tail is the
-# narrowest tail that passes (an edge nearer the centre drops a department and
-# fails). The points lie on bin edges, and each bin
-# holds its first value, so a record on an edge counts in the upper tail, not the
-# lower. The lower point is the lowest edge below which the records pass, the upper
-# the highest edge at or above which they pass. Where no such edge exists on either
-# side, or the lower does not lie below the upper, the caller stores no curve.
+# narrowest tail that passes. The passing tail is the one nearer the centre, which
+# spans the most departments; an edge nearer the curve's end concentrates the tail
+# into fewer, where it falls below the three departments the test requires. The
+# points lie on bin edges, and each bin holds its first value, so a record on an
+# edge counts in the upper tail, not the lower. The lower point is the lowest edge
+# below which the records pass, the upper the highest edge at or above which they
+# pass. Where no such edge exists on either side, or the lower does not lie below
+# the upper, the caller stores no curve.
 .density_trim_points <- function(records, edges) {
   if (nrow(records) == 0L || length(edges) == 0L) {
     return(list(lower = NA_real_, upper = NA_real_))
