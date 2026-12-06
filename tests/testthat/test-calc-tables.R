@@ -84,6 +84,7 @@ test_that("the infectious-agent table builders refuse pseudonymized events, and 
   ds <- calc_ds
   ds$metadata$dataset_options$include_event <- "pseudo"
   needs_full_events <- c(
+    "get_incidence_density_rate_table",
     "get_infectious_agent_detection_rate_per_inf_type_table",
     "get_infectious_agent_detection_rate_per_agent_table",
     "get_infectious_agent_detection_rate_per_agent_table over the full ontology",
@@ -509,8 +510,8 @@ test_that("the surgical counts take a surgery form without the side codes", {
 test_that("incidence_density_rate_table BSI count matches fixture", {
   result <- get_incidence_density_rate_table(calc_ds, use_cache = FALSE,
     include_quartiles = FALSE)
-  # 4 rows: si, bsi, hap, nec
-  expect_equal(nrow(result), 4L)
+  # 9 rows: si, bsi and its kinds, hap, nec and its kinds
+  expect_equal(nrow(result), 9L)
   bsi_row <- result[result$inf == "bsi", ]
   expect_equal(bsi_row$n, 2L)
   # rate = 2 / 47 * 1000
@@ -518,6 +519,72 @@ test_that("incidence_density_rate_table BSI count matches fixture", {
   # si = bsi + hap = 2 + 0 = 2
   si_row <- result[result$inf == "si", ]
   expect_equal(si_row$n, 2L)
+})
+
+test_that("the incidence-density table carries the sepsis and NEC kinds and the unclassified on the bsi row", {
+  result <- get_incidence_density_rate_table(make_infection_kinds_test_ds(),
+    include_quartiles = FALSE, use_cache = FALSE)
+  # The kinds ride beneath their parents in the table's own row order.
+  expect_equal(as.character(result$inf),
+               c("si", "bsi", "bsi_recognized", "bsi_commensal",
+                 "bsi_clinical", "hap", "nec", "nec_surgical",
+                 "nec_medical"))
+  n_of <- function(inf) result$n[result$inf == inf]
+  expect_equal(n_of("bsi"), 9L)
+  expect_equal(n_of("bsi_recognized"), 7L)
+  expect_equal(n_of("bsi_commensal"), 1L)
+  expect_equal(n_of("bsi_clinical"), 1L)
+  expect_equal(n_of("nec"), 5L)
+  expect_equal(n_of("nec_surgical"), 3L)
+  expect_equal(n_of("nec_medical"), 2L)
+  # The kinds divide their parents over the same pooled denominator: the
+  # commensal's one infection over the fixture's 400 patient-days.
+  expect_equal(result$pooled[result$inf == "bsi_commensal"],
+               1 / 400 * 1000, tolerance = 0.01)
+  # The unclassified count rides only on the bsi row: one row of the nine
+  # carries it, the other eight hold NA.
+  expect_equal(result$n_agent_unclassified[result$inf == "bsi"], 4L)
+  expect_equal(sum(is.na(result$n_agent_unclassified)), 8L)
+  # The kinds enter the quartiles on the same footing as their parents: the
+  # table counts each row's quartiles over the departments holding enough
+  # patient-days, and every row — the kinds among them — holds the fixture's
+  # four.
+  q <- get_incidence_density_rate_table(make_infection_kinds_test_ds(),
+    include_quartiles = TRUE, use_cache = FALSE)
+  expect_equal(q$quartile_departments, rep(4L, 9L))
+})
+
+test_that("the kinds' quartiles show where their counts carry them past the gate", {
+  # Five departments of 100 patient-days each, eight sepsis among them and a
+  # pneumonia in the first: every department enters every row's quartiles.
+  q <- get_incidence_density_rate_table(
+    make_infection_kinds_quartiles_test_ds(), use_cache = FALSE)
+  row <- function(inf) q[q$inf == inf, ]
+  expect_equal(q$quartile_departments, rep(5L, 9L))
+  # The sepsis (three, two, one, one, one infections per department), the
+  # recognized-pathogen sepses (two, two, none, one, one), and the composite
+  # (four, two, one, one, one) pass the gate; over 100 patient-days each,
+  # their rates per 1000 patient-days quartile at 10, 10, 20.
+  interval_cols <- c("q1_ci_lower", "q1_ci_upper", "q2_ci_lower",
+                    "q2_ci_upper", "q3_ci_lower", "q3_ci_upper")
+  for (inf in c("bsi", "bsi_recognized", "si")) {
+    expect_equal(row(inf)$q1, 10, tolerance = 1e-8)
+    expect_equal(row(inf)$q2, 10, tolerance = 1e-8)
+    expect_equal(row(inf)$q3, 20, tolerance = 1e-8)
+    for (col in interval_cols)
+      expect_false(is.na(row(inf)[[col]]), info = paste(inf, col))
+  }
+  # The lone commensal, the lone recorded culture-negative, the pneumonia,
+  # and the NEC rows without infections fall below the gate, quartiles and
+  # intervals `NA` though their departments enter.
+  for (inf in c("bsi_commensal", "bsi_clinical", "hap", "nec",
+                "nec_surgical", "nec_medical")) {
+    expect_true(is.na(row(inf)$q1))
+    expect_true(is.na(row(inf)$q2))
+    expect_true(is.na(row(inf)$q3))
+    for (col in interval_cols)
+      expect_true(is.na(row(inf)[[col]]), info = paste(inf, col))
+  }
 })
 
 # --- Patients exposed and their days of exposure ---
@@ -2964,13 +3031,18 @@ test_that("the incidence densities hold a row of every type for every department
   r <- neoipcr:::get_incidence_density_rates(
     ds, group_cols = "enrollment_department_key", use_cache = FALSE)
   expect_false(any(is.na(r$inf)))
-  expect_equal(nrow(r), 6L * 4L)
+  expect_equal(nrow(r), 6L * 9L)
   row5 <- r[r$enrollment_department_key == 5L, ]
-  expect_equal(as.character(row5$inf), c("bsi", "hap", "nec", "si"))
-  expect_equal(row5$n, c(0L, 0L, 0L, 0L))
+  expect_equal(as.character(row5$inf),
+               c("bsi", "bsi_recognized", "bsi_commensal", "bsi_clinical",
+                 "hap", "nec", "nec_surgical", "nec_medical", "si"))
+  expect_equal(row5$n, rep(0L, 9L))
 
   t <- get_incidence_density_rate_table(ds, use_cache = FALSE)
-  expect_equal(as.character(t$inf), c("si", "bsi", "hap", "nec"))
+  expect_equal(as.character(t$inf),
+               c("si", "bsi", "bsi_recognized", "bsi_commensal",
+                 "bsi_clinical", "hap", "nec", "nec_surgical",
+                 "nec_medical"))
   # Every department with 50 patient-days enters every type's quartiles, the
   # departments without infections at 0. Their counts here leave the gate
   # unmet - the median denominator, 100 patient-days, does not exceed the
@@ -3220,13 +3292,17 @@ test_that("on a stay split across departments, the departments' infection counts
     ds, group_cols = "enrollment_department_key", use_cache = FALSE)
   # The drift lands on the stay side exactly once: department 2 holds the
   # only departmental row, neither the patient record's department 1 nor
-  # the recording desk's department 3, and the four type rows of that one
-  # department are all the grid holds.
+  # the recording desk's department 3, and the nine type and kind rows of
+  # that one department are all the grid holds. The sepsis names code 1,
+  # Azorhizobium caulinodans, which the list carries unflagged, so the
+  # recognized-pathogen row carries the one infection.
   expect_equal(unique(grouped$enrollment_department_key), 2L)
-  expect_equal(nrow(grouped), 4L)
-  expect_equal(as.character(grouped$inf), c("bsi", "hap", "nec", "si"))
-  expect_equal(grouped$n, c(1L, 0L, 0L, 1L))
-  expect_equal(grouped$patient_days, rep(100L, 4L))
+  expect_equal(nrow(grouped), 9L)
+  expect_equal(as.character(grouped$inf),
+               c("bsi", "bsi_recognized", "bsi_commensal", "bsi_clinical",
+                 "hap", "nec", "nec_surgical", "nec_medical", "si"))
+  expect_equal(grouped$n, c(1L, 1L, 0L, 0L, 0L, 0L, 0L, 0L, 1L))
+  expect_equal(grouped$patient_days, rep(100L, 9L))
 
   t <- get_incidence_density_rate_table(ds, use_cache = FALSE)
   # The table's pooled figures are the departments' sums: one sepsis and
@@ -3240,13 +3316,16 @@ test_that("on a stay split across departments, the departments' infection counts
       .by = "inf")
   row <- match(as.character(t$inf), summed$inf)
   expect_equal(summed$n[row], t$n)
-  expect_equal(summed$total[row], rep(100L, 4L))
-  expect_equal(as.character(t$inf), c("si", "bsi", "hap", "nec"))
-  expect_equal(t$n, c(1L, 1L, 0L, 0L))
-  expect_equal(t$pooled, c(10, 10, 0, 0))
+  expect_equal(summed$total[row], rep(100L, 9L))
+  expect_equal(as.character(t$inf),
+               c("si", "bsi", "bsi_recognized", "bsi_commensal",
+                 "bsi_clinical", "hap", "nec", "nec_surgical",
+                 "nec_medical"))
+  expect_equal(t$n, c(1L, 1L, 1L, 0L, 0L, 0L, 0L, 0L, 0L))
+  expect_equal(t$pooled, c(10, 10, 10, 0, 0, 0, 0, 0, 0))
   # The one department enters every type's quartiles with its 100
   # patient-days; below five departments the quartiles stay hidden.
-  expect_equal(t$quartile_departments, rep(1L, 4L))
+  expect_equal(t$quartile_departments, rep(1L, 9L))
   expect_true(all(is.na(t$q1)))
 
   # The same figures as the ungrouped chain gives them: grouping leaves
@@ -3254,7 +3333,7 @@ test_that("on a stay split across departments, the departments' infection counts
   ungrouped <- neoipcr:::get_incidence_density_rates(ds, use_cache = FALSE)
   expect_equal(
     summed$n[match(as.character(ungrouped$inf), summed$inf)], ungrouped$n)
-  expect_equal(ungrouped$patient_days, rep(100L, 4L))
+  expect_equal(ungrouped$patient_days, rep(100L, 9L))
 
   # The device-associated table reads the same drift: the sepsis form
   # stands on the recording desk's department, its stay on department 2.
@@ -3302,18 +3381,21 @@ test_that("a department holding infections but no risk time feeds the incidence 
   ds$surveillanceEndData <- ds$surveillanceEndData[
     !ds$surveillanceEndData$event_key %in% end2, ]
 
-  # The grid holds department 2 beside department 1, its type rows over 0
-  # patient-days.
+  # The grid holds department 2 beside department 1, its type and kind rows
+  # over 0 patient-days; both sepses name unflagged codes, so the
+  # recognized-pathogen row carries department 2's infection.
   grouped <- neoipcr:::get_incidence_density_rates(
     ds, group_cols = "enrollment_department_key", use_cache = FALSE)
   expect_equal(sort(unique(grouped$enrollment_department_key)), c(1L, 2L))
   dept2 <- grouped[grouped$enrollment_department_key == 2L, ]
-  expect_equal(as.character(dept2$inf), c("bsi", "hap", "nec", "si"))
-  expect_equal(as.numeric(dept2$patient_days), rep(0, 4))
-  expect_equal(dept2$n, c(1L, 0L, 0L, 1L))
+  expect_equal(as.character(dept2$inf),
+               c("bsi", "bsi_recognized", "bsi_commensal", "bsi_clinical",
+                 "hap", "nec", "nec_surgical", "nec_medical", "si"))
+  expect_equal(as.numeric(dept2$patient_days), rep(0, 9))
+  expect_equal(dept2$n, c(1L, 1L, 0L, 0L, 0L, 0L, 0L, 0L, 1L))
   # Over 0 patient-days the grouped rate is NA, not a division to read; the
   # pooled row stands over the departments' risk time together.
-  expect_identical(dept2$rate, rep(NA_real_, 4))
+  expect_identical(dept2$rate, rep(NA_real_, 9))
 
   t <- get_incidence_density_rate_table(ds, use_cache = FALSE)
   bsi <- t[t$inf == "bsi", ]
@@ -3331,10 +3413,10 @@ test_that("a department holding infections but no risk time feeds the incidence 
       .by = "inf")
   row <- match(as.character(t$inf), summed$inf)
   expect_equal(summed$n[row], t$n)
-  expect_equal(summed$total[row], rep(100L, 4L))
+  expect_equal(summed$total[row], rep(100L, 9L))
   # Only department 1's 100 patient-days reach the minimum; department 2
   # stays out with its 0.
-  expect_equal(t$quartile_departments, rep(1L, 4L))
+  expect_equal(t$quartile_departments, rep(1L, 9L))
   expect_true(all(is.na(t$q1)))
 })
 

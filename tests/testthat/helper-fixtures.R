@@ -1469,6 +1469,69 @@ make_infection_calc_test_ds <- function(forms, findings = NULL,
     infectiousAgentFindings = iaf)
 }
 
+# Golden fixture of the kinds of the infections with time-dependent risks:
+# nine sepsis, one pneumonia, and five NEC in department 1 of 100
+# patient-days, a second patient's pneumonia in department 2, and departments
+# 3 and 4 without infections. The culture item "No positive blood culture" is
+# a `TRUE_ONLY` data element the import stores as `TRUE` or `NA`: a checked
+# item marks the recorded culture-negative, a blank one a positive culture.
+# The sepsis kinds, by form: E. coli (1807), recognized; Staphylococcus
+# capitis subsp. capitis (6), a member of the coagulase-negative
+# staphylococci group the released list flags as a common commensal; S. aureus
+# (934) beside that commensal, which counts with the recognized pathogen; two
+# positive cultures naming no agent at all and one naming 999999, a code the
+# list lacks — all recognized and beyond the list's classification; "Not
+# listed" (0) and "Unidentifiable" (3561), which the list carries as
+# recognized pathogens; the checked form, clinical; and a commensal (6) beside
+# a code the list lacks, recognized beyond the classification as the unknown
+# code decides it. The NEC: bowel necrosis, intestinal pneumatosis at surgery,
+# and a pneumoperitoneum, surgical; pneumatosis on imaging alone and a form
+# without findings, medical.
+make_infection_kinds_test_ds <- function() {
+  make_infection_calc_test_ds(
+    forms = tibble::tibble(
+      event_type_key = c("bsi", "bsi", "bsi", "bsi", "bsi", "bsi", "bsi",
+                         "bsi", "bsi", "hap", "nec", "nec", "nec", "nec",
+                         "nec", "hap"),
+      department_key = c(rep(1L, 9L), 1L, rep(1L, 5L), 2L),
+      no_pos_culture = c(NA, NA, NA, NA, NA, TRUE, NA, NA, NA,
+                         NA, NA, NA, NA, NA, NA, NA),
+      bowel_necrosis = c(rep(FALSE, 10L), TRUE, rep(FALSE, 5L)),
+      pneumatosis_intestinalis_surg = c(rep(FALSE, 11L), TRUE,
+                                        rep(FALSE, 4L)),
+      pneumoperitoneum = c(rep(FALSE, 12L), TRUE, rep(FALSE, 3L)),
+      pneumatosis_intestinalis_img = c(rep(FALSE, 13L), TRUE,
+                                        rep(FALSE, 2L)),
+      abdominal_distension = c(rep(FALSE, 13L), TRUE,
+                               rep(FALSE, 2L))),
+    findings = tibble::tibble(
+      form = c(1L, 2L, 3L, 3L, 5L, 8L, 8L, 9L, 9L),
+      pathogen_key = c(1807L, 6L, 6L, 934L, 999999L, 0L, 3561L, 6L, 999999L)),
+    patient_days = rep(100L, 4L),
+    n_departments = 4L)
+}
+
+# Golden fixture of the kinds' quartiles: eight sepsis over five departments
+# of 100 patient-days each — two recognized and one recorded culture-negative
+# in department 1, two beyond the list's classification in department 2, a
+# commensal in department 3, S. aureus (934) in department 4, and a commensal
+# beside a recognized pathogen in department 5 — and a pneumonia in
+# department 1. The sepsis, the recognized-pathogen sepses, and the composite
+# carry counts past the quartile gate; the commensal, the clinical sepsis, the
+# pneumonia and the NEC rows stay below it.
+make_infection_kinds_quartiles_test_ds <- function() {
+  make_infection_calc_test_ds(
+    forms = tibble::tibble(
+      event_type_key = c(rep("bsi", 8L), "hap"),
+      department_key = c(1L, 1L, 1L, 2L, 2L, 3L, 4L, 5L, 1L),
+      no_pos_culture = c(NA, NA, TRUE, NA, NA, NA, NA, NA, NA)),
+    findings = tibble::tibble(
+      form = c(1L, 2L, 2L, 4L, 6L, 7L, 8L, 8L),
+      pathogen_key = c(1807L, 0L, 3561L, 999999L, 6L, 934L, 6L, 934L)),
+    patient_days = rep(100L, 5L),
+    n_departments = 5L)
+}
+
 # Golden fixture of the infectious-agent tables: 17 infections of department 1,
 # their infectious agents spread over the reporting groups, two eukaryotic
 # kingdoms (Fungi and Protozoa), and three virus families (Orthoherpesviridae,

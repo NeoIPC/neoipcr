@@ -14,6 +14,23 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* The incidence-density table now carries the sepsis/BSI and the NEC by kind.
+  The rows `bsi_recognized`, `bsi_commensal`, and `bsi_clinical` divide the
+  sepsis by its blood culture and by the infectious agent its own slots name:
+  a common commensal is one the released NeoIPC infectious-agent list flags
+  as such, "Not listed" and "Unidentifiable" count as recognized pathogens as
+  the list has them, and a positive culture whose infectious agent the list
+  cannot classify counts as a recognized pathogen — how many such cultures
+  the sepsis row holds the new `n_agent_unclassified` column says, `NA` on
+  every other row. The rows `nec_surgical` and `nec_medical` divide the NEC by the
+  bowel necrosis, intestinal pneumatosis at surgery, or pneumoperitoneum its
+  form notes. The kinds of each type add up to that type's row and take their
+  rates and quartiles over the same patient-days as their parent. Both
+  calculated datasets carry
+  `n_patients_with_severe_infection`, the patients with at least one episode
+  of sepsis/BSI or pneumonia counted once each whatever their episodes and
+  stays, which `get_benchmark_data()` joins suffixed like the department
+  count.
 * The import's validation pass now judges rules 19 and 49, and the attribution warnings 70 to 72, over the patient's
   every stay the import's org units hold:
   where the pass runs, the import fetches the enrolments and events that are not completed before the reporting period
