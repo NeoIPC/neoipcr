@@ -81,9 +81,8 @@ ssi_cell_class <- function(procedures, before = NULL) {
     # whose SSIs present at surgery are withheld with it.
     return("below")
   }
-  # The cell's own minimum on its total, beside the department test it shares with
-  # every other rate table; the department test itself lives in
-  # .passes_department_test(), which reads the positive counts below.
+  # The cell's own minimum on its total, beside the department test's conditions
+  # on the positive counts.
   total <- sum(as.numeric(procedures))
   if (total < ssi_min_procedures) {
     return("below")
@@ -109,6 +108,25 @@ ssi_union_of_counts <- function(counts) {
   by_department <- split(as.integer(values), departments)
   out <- vapply(by_department, sum, integer(1L), USE.NAMES = FALSE)
   stats::setNames(as.integer(out), names(by_department))
+}
+
+#' The counts of a cell that a subset of its printed cells does not already show:
+#' `total` less `shown`, department by department, dropping departments left at
+#' zero. A withheld cell that prints descendants hides only this residue, because
+#' a reader subtracts the shown counts from a printed total. In a partitioned
+#' table, `shown` never holds a department absent from `total`; when `shown` is
+#' empty, all of `total` remains.
+#' @noRd
+.ssi_counts_minus <- function(total, shown) {
+  if (length(shown) == 0L) {
+    return(total)
+  }
+  departments <- names(total)
+  shown_aligned <- shown[departments]
+  shown_aligned[is.na(shown_aligned)] <- 0L
+  remaining <- as.integer(total) - as.integer(shown_aligned)
+  keep <- remaining > 0L
+  stats::setNames(remaining[keep], departments[keep])
 }
 
 #' Whether two per-department count vectors agree over the union of their
@@ -148,43 +166,10 @@ ssi_union_of_counts <- function(counts) {
        children = mismatch$right)
 }
 
-#' The cells of a withheld set whose procedures are summed once for "meet the
-#' minimum together": those with no withheld cell above them. A cell and its own
-#' withheld children would otherwise count the shared procedures twice, and a
-#' doubled sum can declare the set open when its procedures are really below.
-#' `parent` is the cell's parent id, named by cell id, `NA_character_` for the
-#' overall row.
-#' @noRd
-ssi_withheld_roots <- function(withheld, parent) {
-  is_withheld <- stats::setNames(rep(FALSE, length(parent)), names(parent))
-  is_withheld[withheld] <- TRUE
-  keeps <- vapply(
-    withheld,
-    function(cell) {
-      ancestor <- parent[[cell]]
-      # The walk stops at the table's own depth. decide refuses a missing or
-      # dangling parent but not a cycle among ids that all exist as cells, so
-      # this bound — not the validation — is what keeps a self-ancestral parent
-      # map from spinning here; a cell in such a cycle then returns as its own
-      # root rather than hang.
-      steps <- 0L
-      while (!is.na(ancestor) && nzchar(ancestor) &&
-             steps < length(parent) && ancestor %in% names(parent)) {
-        if (is_withheld[[ancestor]]) {
-          return(FALSE)
-        }
-        ancestor <- parent[[ancestor]]
-        steps <- steps + 1L
-      }
-      TRUE
-    },
-    logical(1L))
-  withheld[keeps]
-}
-
-#' The cell a growing set takes next: the one with the fewest procedures among
-#' those with which the set would meet the minimum, or, where none would, the one
-#' with the fewest; ties by the row order.
+#' The candidate a growing set takes next: the one whose counts have the fewest
+#' total among those with which the set would meet the minimum, or, where none
+#' would, the one with the fewest total; ties take the lower candidate order, then
+#' the order in `candidate_rows`.
 #' @noRd
 ssi_pick_to_meet <- function(aggregate, candidate_rows, candidate_orders,
                              candidate_counts) {
@@ -204,12 +189,13 @@ ssi_pick_to_meet <- function(aggregate, candidate_rows, candidate_orders,
 #' The decision over one SSI rate table. `rows` describes the table's cells:
 #' columns `row` (a stable id), `kind` ("overall", "depth", "group", "stratum",
 #' "remainder"), `parent` (NA for the overall row, the overall row for its groups
-#' and depths, the group for its strata and remainder), `order` (the fixed group
-#' order, the stratum number, the remainder last within its group), `department`,
-#' `procedures` (per department after the exclusions), and optionally
-#' `procedures_before_exclusions` (per department before them, defaulting to
-#' `procedures`). One row per cell and contributing department, departments at
-#' zero omitted, exactly one row per cell and department, and no NA department.
+#' and depths, the group for its strata and one remainder), `order` (a finite number
+#' for the fixed group order, the stratum number, and the remainder's last position
+#' within its group), `department`, `procedures` (per department after the
+#' exclusions), and optionally `procedures_before_exclusions` (per department before
+#' them, defaulting to `procedures`). One row per cell and contributing department,
+#' departments at zero omitted, exactly one row per cell and department, and no NA
+#' department.
 #' Returns one row per cell: `status` ("printed", "withheld", "pooled", "empty"),
 #' `is_pool` (the cell sits in the pooled row), and `shows_footnote` (the
 #' remainder's number of procedures may print).
@@ -225,13 +211,22 @@ decide_ssi_disclosure <- function(rows) {
   if (!("procedures_before_exclusions" %in% names(rows))) {
     rows$procedures_before_exclusions <- rows$procedures
   }
+  # Read the string and order columns by their labels once, here at the entry. A
+  # factor stores labels separately from its integer codes, so `identical()` and
+  # positional matching can read a code, `order(factor)` can sort by insertion
+  # order, and `nzchar()` can fail on a column that looks like a character vector.
+  rows$row <- as.character(rows$row)
+  rows$parent <- as.character(rows$parent)
+  rows$kind <- as.character(rows$kind)
+  rows$department <- as.character(rows$department)
+  order_values <- suppressWarnings(as.numeric(as.character(rows$order)))
   # A cell needs a usable identifier before anything keyed on it is checked. The
   # row frame's contract already requires one; refusing it here, named by position
   # since a missing identifier has no name to show, keeps an NA id from being read
   # as the literal name "NA" in the duplicate check below and from a misleading
   # count refusal deeper in the per-cell classification, and an empty id from
-  # standing silently for a cell. as.character keeps a factor id from erroring.
-  bad_id <- which(is.na(rows$row) | !nzchar(as.character(rows$row)))
+  # standing silently for a cell.
+  bad_id <- which(is.na(rows$row) | !nzchar(rows$row))
   if (length(bad_id) > 0L) {
     rlang::abort(
       paste0(
@@ -240,6 +235,16 @@ decide_ssi_disclosure <- function(rows) {
       class = "neoipcr_ssi_min_rows",
       .internal = TRUE)
   }
+  bad_order <- which(!is.finite(order_values))
+  if (length(bad_order) > 0L) {
+    rlang::abort(
+      paste0(
+        "The cell `", rows$row[bad_order[[1L]]],
+        "` has an order that is not a finite number."),
+      class = "neoipcr_ssi_min_rows",
+      .internal = TRUE)
+  }
+  rows$order <- order_values
   if (!.ssi_is_count(rows$procedures) ||
       !.ssi_is_count(rows$procedures_before_exclusions)) {
     bad_count <- which(!vapply(
@@ -297,6 +302,20 @@ decide_ssi_disclosure <- function(rows) {
       class = "neoipcr_ssi_min_rows",
       .internal = TRUE)
   }
+  # A cell may appear in several department rows, but not under a second kind,
+  # parent, or order. Distinct such signatures under one identifier would collapse
+  # under `unique(rows$row)` and let one cell's kind, counts, or parent stand for
+  # another's.
+  cell_signatures <- unique(rows[c("row", "kind", "parent", "order")])
+  duplicated_signature <- which(duplicated(cell_signatures$row))
+  if (length(duplicated_signature) > 0L) {
+    rlang::abort(
+      paste0(
+        "The identifier `", cell_signatures$row[[duplicated_signature[[1L]]]],
+        "` is used by more than one cell; every cell needs its own identifier."),
+      class = "neoipcr_ssi_min_rows",
+      .internal = TRUE)
+  }
   overall_rows <- unique(rows$row[rows$kind == "overall"])
   if (length(overall_rows) != 1L) {
     rlang::abort(
@@ -305,6 +324,18 @@ decide_ssi_disclosure <- function(rows) {
       .internal = TRUE)
   }
   overall <- overall_rows[[1]]
+  # The overall row is the table's root, so its parent must be missing. Allowing it
+  # to name a cell would leave a cycle that the walks below the root cannot see,
+  # because they stop when they reach the overall row.
+  overall_with_parent <- rows$parent[rows$kind == "overall"]
+  if (any(!is.na(overall_with_parent) & nzchar(overall_with_parent))) {
+    rlang::abort(
+      paste0(
+        "The cell `", overall,
+        "` has a parent; the overall row must stand alone."),
+      class = "neoipcr_ssi_min_rows",
+      .internal = TRUE)
+  }
 
   # The exclusions only ever remove procedures, so a row cannot hold more after
   # them than before, and every non-overall cell must name a parent that is a
@@ -348,6 +379,58 @@ decide_ssi_disclosure <- function(rows) {
   cell_parent <- rows$parent[cell_at]
   cell_order <- rows$order[cell_at]
   names(cell_kind) <- names(cell_parent) <- names(cell_order) <- cell_rows
+  # A parent cycle passes the orphan and dangling checks because every name in
+  # the chain exists. Each non-overall cell's ancestors are walked once, and a
+  # repeated cell is refused before the cascade's descent can repeat it forever.
+  for (cell in cell_rows[cell_kind != "overall"]) {
+    seen <- cell
+    current <- cell_parent[[cell]]
+    while (!identical(current, overall)) {
+      if (current %in% seen) {
+        rlang::abort(
+          paste0(
+            "The cell `", cell,
+            "` has a parent cycle; every cell must lead to the overall row."),
+          class = "neoipcr_ssi_min_rows",
+          .internal = TRUE)
+      }
+      seen <- c(seen, current)
+      current <- cell_parent[[current]]
+    }
+  }
+  # The disclosure rules place each kind at one level: the overall row holds groups
+  # and depths, a group holds strata and its one remainder, and strata, remainders,
+  # and depths hold nothing. Every parent-child pair is checked against those legal
+  # parent-kind and child-kind combinations.
+  for (cell in cell_rows[cell_kind != "overall"]) {
+    parent <- cell_parent[[cell]]
+    allowed <- (identical(cell_kind[[parent]], "overall") &&
+                  cell_kind[[cell]] %in% c("group", "depth")) ||
+                (identical(cell_kind[[parent]], "group") &&
+                  cell_kind[[cell]] %in% c("stratum", "remainder"))
+    if (!allowed) {
+      rlang::abort(
+        paste0(
+          "The cell `", cell, "` cannot stand beneath the ",
+          cell_kind[[parent]], " row."),
+        class = "neoipcr_ssi_min_rows",
+        .internal = TRUE)
+    }
+  }
+  # A group has one remainder: the procedures that fall outside all of its strata.
+  # Several remainder cells under one group would leave the remainder rule without
+  # one cell whose footnote and withholding state it governs.
+  for (group in cell_rows[cell_kind == "group"]) {
+    remainders <- cell_rows[cell_parent == group & cell_kind == "remainder"]
+    if (length(remainders) > 1L) {
+      rlang::abort(
+        paste0(
+          "The cell `", group, "` has ", length(remainders),
+          " remainder cells; a group has at most one."),
+        class = "neoipcr_ssi_min_rows",
+        .internal = TRUE)
+    }
+  }
   cell_counts <- lapply(
     cell_rows,
     function(r) {
@@ -588,16 +671,19 @@ decide_ssi_disclosure <- function(rows) {
   # its parent only while the printed children of that parent still add up to the
   # parent's own counts, so the descent withholds the fewest while they still do
   # and leaves the rest printed once they no longer do. Each total is then tested
-  # on its own: the withheld cells under one total meet the minimum among their own
-  # topmost roots, and a sibling is withheld — smallest-first among those with which
-  # that family's withheld cells meet the minimum together, else the fewest — so one
-  # total's open union cannot shield another total's exposed cell. The withheld
-  # procedures of a family are summed over its topmost roots only (those with no
-  # withheld ancestor within reach), so a cell and its withheld children are not
-  # counted twice. When a family's withheld cells already meet the minimum together,
-  # it is protected and asks for nothing further; when the last cell that could
-  # state them is gone, the family stops. The depths never join: they ride the
-  # overall block. An overall row that meets the minimum always prints.
+  # on its own: the cells a printed total gives back are its own withheld cells,
+  # each counted by what it hides — a withheld cell that still shows one of its
+  # own cells hides only its counts less those printed descendants, since the
+  # reader recovers the shown part from the total and the withheld remainder is
+  # what is left — never over the withheld cells of an unrelated total, so a
+  # group's withheld strata neither judge another group's exposure nor shield it.
+  # A printed cell that leaks a total is withheld, smallest-first among those with
+  # which that family's hidden set meets the minimum together, else the fewest, so
+  # one total's open hidden set cannot shield another total's exposed cell. When a
+  # family's hidden set already meets the minimum together it is protected and asks
+  # for nothing further; when the last cell that could state it is gone the family
+  # stops. The depths never join: they ride the overall block. An overall row that
+  # meets the minimum always prints.
   family_of <- function(cell) {
     kind <- cell_kind[[cell]]
     if (identical(kind, "stratum") || identical(kind, "remainder")) {
@@ -607,6 +693,54 @@ decide_ssi_disclosure <- function(rows) {
       return(overall)
     }
     NA_character_
+  }
+  # The printed cells a withheld cell still shows, at any depth beneath it. A cell
+  # that shows one of its own cells hides only its counts less those cells, for the
+  # reader subtracts the shown part from a printed total and reads the withheld
+  # remainder off what stays. The kind checks refuse children beneath a stratum or
+  # remainder and depths beneath a group, so printed descendants are strata or
+  # remainders. The visited set keeps a malformed cycle from repeating forever; the
+  # ancestor walk already refuses one.
+  printed_descendant_rows <- function(root) {
+    shown <- character(0)
+    seen <- root
+    queue <- children[[root]]
+    while (length(queue) > 0L) {
+      kid <- queue[[1L]]
+      queue <- queue[-1L]
+      if (kid %in% seen) {
+        next
+      }
+      seen <- c(seen, kid)
+      grandkids <- children[[kid]]
+      if (!is.null(grandkids)) {
+        queue <- c(queue, grandkids)
+      }
+      if (identical(status[[kid]], "printed") &&
+          !identical(cell_class[[kid]], "empty")) {
+        shown <- c(shown, kid)
+      }
+    }
+    shown
+  }
+  # A family's printed children, the siblings from whose total a withheld leaf
+  # beneath it is recovered by subtraction; withheld and empty cells are not
+  # candidates, and `children` holds none of the overall row's depths.
+  children_leaked <- function(family) {
+    kids <- children[[family]]
+    if (is.null(kids)) {
+      return(character(0))
+    }
+    kids[status[kids] == "printed" & cell_class[kids] != "empty"]
+  }
+  # How much a cell adds to a hidden set when it is withheld: its own counts less
+  # those of its printed descendants, which the reader subtracts from the printed
+  # total.
+  hidden_contribution <- function(cell) {
+    .ssi_counts_minus(
+      cell_counts[[cell]],
+      ssi_union_of_counts(lapply(printed_descendant_rows(cell),
+                                 function(k) cell_counts[[k]])))
   }
   repeat {
     withheld_rows <- cell_rows[status == "withheld"]
@@ -651,50 +785,50 @@ decide_ssi_disclosure <- function(rows) {
       next
     }
     # No printed child states a withheld cell. Each total is then tested on its
-    # own: the withheld cells under one total meet the minimum among their own
-    # topmost roots, not over the withheld cells of an unrelated total, so a
-    # group's withheld strata neither judge another group's exposure nor shield it.
-    # For every total not yet protected, take the sibling that lets that family's
-    # withheld cells meet the minimum together — the smallest such, or the fewest
-    # where none would — and withhold the smallest of those chosen cells over all
-    # the unprotected totals. A depth is never a sibling: it rides the overall
-    # block, never a family's total, and the depths must always add up to it.
+    # own against its own withheld cells, and the leaked printed cell whose
+    # withheld contribution is fewest among those that meet the minimum, or the
+    # fewest contribution where none does, is withheld, one per pass.
     fam_of <- vapply(withheld_rows, family_of, character(1L))
     families <- unique(fam_of[!is.na(fam_of)])
     take <- NA_character_
     take_size <- Inf
     for (family in families) {
-      # Only a printed total can be stated by one of its printed children, so
-      # only a printed family asks for a sibling. A withheld cell under an
-      # already-withheld group folds into that group's own root — the descent
-      # above, not a sibling withhold, handles what its printed children still
-      # state — and withholding a sibling of a total nobody prints recovers
-      # nothing and can strip an open cell the parent's suppression already hid.
+      # Only a printed total can be stated by a printed cell beneath it, so only a
+      # printed family asks for more withholding. A withheld cell under an
+      # already-withheld group is hidden by that group's own withholding, not here,
+      # and withholding for a total nobody prints recovers nothing and can strip an
+      # open cell the group's suppression already hid.
       if (!identical(status[[family]], "printed")) {
         next
       }
       fam_cells <- withheld_rows[which(fam_of == family)]
-      fam_roots <- ssi_withheld_roots(fam_cells, cell_parent)
-      fam_union <- ssi_union_of_counts(
-        lapply(fam_roots, function(r) cell_counts[[r]]))
-      fam_before <- sum(cell_before[fam_roots])
+      # What the printed total gives back is each withheld cell of the family less
+      # the cells it still shows: a group that prints one stratum is counted by its
+      # withheld remainder, not whole, so a below-minimum remainder is not declared
+      # open by the stratum the group is showing.
+      hidden_counts <- lapply(fam_cells, hidden_contribution)
+      fam_union <- ssi_union_of_counts(hidden_counts)
+      fam_before <- sum(vapply(fam_cells, function(cell) {
+        cell_before[[cell]] - sum(cell_before[printed_descendant_rows(cell)])
+      }, numeric(1L)))
       if (identical(ssi_cell_class(fam_union, before = fam_before), "open")) {
         next
       }
-      kids <- children[[family]]
-      if (is.null(kids)) {
-        next
-      }
-      candidates <- kids[status[kids] == "printed" &
-                           cell_class[kids] != "empty" &
-                           cell_kind[kids] != "depth"]
-      if (length(candidates) == 0L) {
+      # The printed cells that leak this family's hidden set: the descendants that
+      # the family's withheld cells still show, and the family's printed children,
+      # from which a withheld leaf is recovered by subtraction. A depth is never
+      # among them: `children` holds none, the depths ride the overall block, and
+      # each depth always equals the overall block.
+      leaked <- unique(c(
+        unlist(lapply(fam_cells, printed_descendant_rows), use.names = FALSE),
+        children_leaked(family)))
+      if (length(leaked) == 0L) {
         next
       }
       pick <- ssi_pick_to_meet(
-        fam_union, candidates, cell_order[candidates],
-        lapply(candidates, function(r) cell_counts[[r]]))
-      pick_size <- sum(cell_counts[[pick]])
+        fam_union, leaked, cell_order[leaked],
+        lapply(leaked, hidden_contribution))
+      pick_size <- sum(hidden_contribution(pick))
       if (pick_size < take_size) {
         take <- pick
         take_size <- pick_size
