@@ -168,10 +168,15 @@ ssi_union_of_counts <- function(counts) {
 
 #' The candidate a growing set takes next: the one whose counts have the fewest
 #' total among those with which the set would meet the minimum, or, where none
-#' would, the one with the fewest total; ties take the lower candidate order, then
-#' the order in `candidate_rows`.
+#' would, the one with the fewest total. Ties break on `candidate_tie`, which a
+#' caller gives either as one numeric vector (the cell order, as in the pool and the
+#' strata step) or as a data frame of integer columns to break on in turn (as in the
+#' cascade, where the leaked cells span two groups and no single number is enough);
+#' `order()` then falls to the candidate's position only where every column ties,
+#' which a total tie key prevents. The data frame's columns are passed unnamed, so a
+#' column name can never be matched to one of `order()`'s own arguments.
 #' @noRd
-ssi_pick_to_meet <- function(aggregate, candidate_rows, candidate_orders,
+ssi_pick_to_meet <- function(aggregate, candidate_rows, candidate_tie,
                              candidate_counts) {
   meets <- vapply(
     seq_along(candidate_counts),
@@ -182,8 +187,41 @@ ssi_pick_to_meet <- function(aggregate, candidate_rows, candidate_orders,
     logical(1L))
   taken <- if (any(meets)) which(meets) else seq_along(candidate_counts)
   totals <- vapply(candidate_counts[taken], sum, numeric(1L))
-  ord <- order(totals, candidate_orders[taken])
+  tie <- if (is.data.frame(candidate_tie)) {
+    unname(as.list(candidate_tie[taken, , drop = FALSE]))
+  } else {
+    list(candidate_tie[taken])
+  }
+  ord <- do.call(order, c(list(totals), tie))
   candidate_rows[[taken[[ord[[1L]]]]]]
+}
+
+#' A position-independent total tie key over a set of cells: the owning group's order
+#' rank, then the kind (a group before its strata, the remainder last), then the cell's
+#' own order, then the identifier's rank. Every column is a number, so none ties on a
+#' string prefix (an order of 2 against 10, an id `x` against `x.1`), and the identifier
+#' rank is unique per cell, so no two cells tie on all four and the cascade's choice
+#' never falls to the frame's row order. `cell_*` are the per-cell vectors the decision
+#' keyed by cell identifier.
+#' @noRd
+ssi_tie_key <- function(cells, cell_kind, cell_parent, cell_order) {
+  # Rank, not the raw value, so the columns compare numerically and never tie on a
+  # string prefix (an order of 2 against 10, an id `x` against `x.1`). The identifier
+  # rank is unique, so no two cells tie on all four columns and the choice never depends
+  # on the frame's row order; its collation follows sort()'s, which reaches a machine
+  # that differs from another only for two cells identical in the three leading columns
+  # — the same stratum order number twice under one group, which the frame's checks do
+  # not otherwise refuse.
+  group_order <- cell_order[ifelse(cell_kind[cells] == "group",
+                                   cells, cell_parent[cells])]
+  data.frame(
+    group_rank = match(group_order, sort(unique(group_order))),
+    kind = as.integer(ifelse(
+      cell_kind[cells] == "group", 1L,
+      ifelse(cell_kind[cells] == "stratum", 2L, 3L))),
+    order = as.numeric(cell_order[cells]),
+    id_rank = match(cells, sort(unique(cells))),
+    stringsAsFactors = FALSE)
 }
 
 #' The decision over one SSI rate table. `rows` describes the table's cells:
@@ -199,6 +237,19 @@ ssi_pick_to_meet <- function(aggregate, candidate_rows, candidate_orders,
 #' Returns one row per cell: `status` ("printed", "withheld", "pooled", "empty"),
 #' `is_pool` (the cell sits in the pooled row), and `shows_footnote` (the
 #' remainder's number of procedures may print).
+#' @section Refusals: A malformed frame is refused by name rather than run, so a
+#' disclosure check never fails open on it. The frame must hold exactly one overall
+#' row (`neoipcr_ssi_min_overall`); any other count of them is refused, naming those
+#' marked overall. Every row's `order` must be a finite number, the overall row and
+#' the depths included, and no cell's procedures may exceed its procedures before the
+#' exclusions (`neoipcr_ssi_min_rows`). A partitioning cell's children must sum to it
+#' department by department, in the after-exclusions and the before-exclusions column
+#' alike, and each depth must hold the overall row's procedures in both columns
+#' (`neoipcr_ssi_min_partition`). The frame is also refused (`neoipcr_ssi_min_rows`
+#' and `neoipcr_ssi_min_cell_count`) for a missing or empty identifier, a non-finite
+#' order, a count that is not a count, a missing department or two rows for one cell
+#' and department, a kind the decision does not handle, an identifier used by two
+#' cells, a missing, dangling or cyclic parent, and an illegal parent-child kind.
 #' @noRd
 decide_ssi_disclosure <- function(rows) {
   required <- c("row", "kind", "parent", "order", "department", "procedures")
@@ -318,8 +369,15 @@ decide_ssi_disclosure <- function(rows) {
   }
   overall_rows <- unique(rows$row[rows$kind == "overall"])
   if (length(overall_rows) != 1L) {
+    found <- if (length(overall_rows) == 0L) {
+      "none"
+    } else {
+      paste0("`", overall_rows, "`", collapse = ", ")
+    }
     rlang::abort(
-      "`rows` must hold exactly one overall row.",
+      paste0(
+        "`rows` must hold exactly one overall row, but found ",
+        length(overall_rows), " (", found, ")."),
       class = "neoipcr_ssi_min_overall",
       .internal = TRUE)
   }
@@ -628,7 +686,10 @@ decide_ssi_disclosure <- function(rows) {
   # as any stratum of its group is withheld, and a remainder below the minimum
   # starts that withholding on its own; further strata join, the smallest first
   # (ties by stratum number), until the withheld cells meet the minimum together
-  # or every stratum with procedures is withheld.
+  # or every stratum with procedures is withheld. The open strata each printed group's
+  # step joined to close its total are kept by group, for the cascade to release if it
+  # later withholds that group; the below strata are not kept, being withheld anyway.
+  step_withheld <- stats::setNames(list(), character(0))
   for (group in groups[status[groups] == "printed"]) {
     kid_rows <- unique(rows$row[rows$parent == group &
                                   rows$kind %in% c("stratum", "remainder")])
@@ -644,6 +705,12 @@ decide_ssi_disclosure <- function(rows) {
     if (length(withheld) == 0L) {
       next
     }
+    # The below strata and remainder are withheld by the minimum rule whatever the
+    # group's total. Only the open strata joined below to close that total are owed to
+    # the group printing, so only they are kept, by group, for the cascade to release
+    # when it later withholds the group: those below cells stay withheld under a
+    # withheld group exactly as under one withheld from the start.
+    joined <- character(0)
     repeat {
       union_counts <- ssi_union_of_counts(
         lapply(withheld, function(r) cell_counts[[r]]))
@@ -659,9 +726,13 @@ decide_ssi_disclosure <- function(rows) {
       take <- ssi_pick_to_meet(
         union_counts, printed, cell_order[printed],
         lapply(printed, function(r) cell_counts[[r]]))
+      joined <- c(joined, take)
       withheld <- c(withheld, take)
     }
     status[withheld] <- "withheld"
+    if (length(joined) > 0L) {
+      step_withheld[[group]] <- joined
+    }
   }
 
   # The cascade: further cells are withheld wherever a printed total would give a
@@ -826,7 +897,7 @@ decide_ssi_disclosure <- function(rows) {
         next
       }
       pick <- ssi_pick_to_meet(
-        fam_union, leaked, cell_order[leaked],
+        fam_union, leaked, ssi_tie_key(leaked, cell_kind, cell_parent, cell_order),
         lapply(leaked, hidden_contribution))
       pick_size <- sum(hidden_contribution(pick))
       if (pick_size < take_size) {
@@ -838,6 +909,17 @@ decide_ssi_disclosure <- function(rows) {
       break
     }
     status[[take]] <- "withheld"
+    # A group the cascade withholds no longer prints, so the open strata its strata
+    # step joined to close that group's total are no longer stated by any printed
+    # figure: release them and let the cascade decide each through the hidden set,
+    # which leaves those no printed total needs to print in their own right (§13.10.4).
+    # The group's below-minimum strata are not in the map and stay withheld, as under a
+    # group withheld from the start. A group withheld from the start never ran the strata
+    # step, holds no entry, and is left untouched. Each group is released once.
+    if (identical(cell_kind[[take]], "group") && take %in% names(step_withheld)) {
+      status[step_withheld[[take]]] <- "printed"
+      step_withheld[[take]] <- NULL
+    }
   }
 
   ssi_result(cell_rows, cell_kind, cell_parent, cell_order, status, is_pool,
