@@ -12,24 +12,30 @@ A character vector named by rule id, in the order of
 }
 \description{
 Whether each rule is an error or a warning. \code{\link[=validate]{validate()}} reports both
-alike, and the import's validation pass (\code{\link[=import_dhis2]{import_dhis2()}}) runs both: it
-removes each patient an error flags a record of, unless an exception names
-that record, and keeps a patient whose records only warnings flag,
-counting the records a warning flags in \code{validationSummary} beside the
-others. A warning flags a record the analyses can use as it
-stands although it may hide a mistake the record cannot prove: an
-enrolment open for more than 120 days, which may be a stay still going on
-(rules 43 and 44), a substance recorded in two slots of a form, most
-often one per treatment course, whose days the analyses add up (rule 54),
-a record standing under a department other than its stay's, which the
-counts answer to the stay's department anyway (rules 64 and 65), a
-procedure the group rules cannot settle from its codes alone or whose
-codes say something the form's other answers contradict (rules 66 to 69),
-and a patient with no recorded birth weight beside a recorded gestational
-age, which leaves that patient out of the reports of a birth-weight class
-while the overall and gestational-age reports keep it (rule 73). The slots
-of one substance adding up to more days than the form's antibiotic or
-patient days prove a mistake, and are an error (rules 62 and 63).
+alike, and the import's validation pass (\code{\link[=import_dhis2]{import_dhis2()}}) runs both: an
+error removes what it flags — rules 19, 29, 30, 33, 34, 37, 38, and 49 the
+infection they name, every other error the patient record — unless an
+exception names the flagged record, and the pass keeps a patient whose
+records only warnings flag, counting the records a warning flags in
+\code{validationSummary} beside the others. A warning flags a record the
+analyses can use as it stands although it may hide a mistake the record
+cannot prove: an enrolment open for more than 120 days, which may be a stay
+still going on (rules 43 and 44), a substance recorded in two slots of a
+form, most often one per treatment course, whose days the analyses add up
+(rule 54), a record standing under a department other than its stay's,
+which the counts answer to the stay's department anyway (rules 64 and 65),
+a procedure the group rules cannot settle from its codes alone or whose
+codes say something the form's other answers contradict (rules 66 to 69), a
+surgical site infection the attribution cannot settle on one eligible
+procedure, which leaves it out of the surgical-site-infection rate while
+every other count of infections keeps it (rule 72) — warnings 70 and 71
+report an infection an eligible procedure received and leave the rate
+untouched — and a patient with no recorded birth weight beside a recorded
+gestational age, which leaves that patient out of the reports of a
+birth-weight class while the overall and gestational-age reports keep it
+(rule 73). The slots of one substance adding up to more days than the
+form's antibiotic or patient days prove a mistake, and are an error (rules
+62 and 63).
 }
 \seealso{
 Other validation:

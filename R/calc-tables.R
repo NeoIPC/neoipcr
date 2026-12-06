@@ -1309,12 +1309,17 @@ get_antibiotic_utilization_table <- function(
   aware_option_levels <- c("WHO_AWARE_ACCESS", "WHO_AWARE_WATCH",
                            "WHO_AWARE_RESERVE", "nc")
 
-  # ATC5-level totals
+  # ATC5-level totals. The group of no code, which collects the substances
+  # the metadata places in no group, is shown "No ATC group"; its `atc5_group`
+  # stays missing, so the table still joins it across datasets by that
+  # absence.
   atc5_totals <- summarise_substance_days(x, level = "atc5", use_cache = use_cache) |>
     dplyr::rename(n = "days") |>
     dplyr::mutate(
       row_id = .data$code,
       atc5_group = .data$code,
+      display_name = dplyr::if_else(
+        is.na(.data$code), gettext("No ATC group"), .data$display_name),
       row_type = factor("atc5", levels = c("atc5", "substance")),
       aware = factor(NA_character_, levels = aware_option_levels))
 

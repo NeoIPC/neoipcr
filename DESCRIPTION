@@ -15,7 +15,7 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Depends:
-    R (>= 4.4)
+    R (>= 4.5)
 Imports:
     askpass (>= 1.2.1),
     dplyr (>= 1.1.4),
@@ -85,6 +85,7 @@ Collate:
     'schema-notes.R'
     'schema-reconciliation.R'
     'schema-validation.R'
+    'ssi-attribution.R'
     'types-check.R'
     'validation-rules-admission.R'
     'validation-rules-completeness.R'

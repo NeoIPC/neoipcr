@@ -28,6 +28,11 @@ read_fixture_text <- function(name) {
   paste(readLines(path, warn = FALSE), collapse = "\n")
 }
 
+# The mock id of the main ICHI-code data element the `procedure_codes` flag
+# of build_metadata_response() merges in; the test suite's pass fixtures
+# carry it as `pass_des$pro_main_code`.
+pro_main_code_de_id <- "surgMainCd1"
+
 # Assemble a synthetic /api/metadata response body from the shared metadata
 # fixtures (the same merge read_test_metadata() feeds to read_metadata()), so
 # the version matrix reuses one metadata graph and varies only the reported
@@ -39,12 +44,18 @@ read_fixture_text <- function(name) {
 # total-gestation-days attributes, which the baseline program lacks too, so
 # its patients arrive with neither value. `reconciliation` adds the sepsis and
 # surgical site infection stages with the items the reconciliations read, and
-# the option sets of those items and of the admission type.
+# the option sets of those items and of the admission type. `nec_hap` adds the
+# necrotizing enterocolitis and pneumonia stages, which the baseline program
+# lacks, so an import can hold NEC and HAP events at all. `procedure_codes`
+# adds the main ICHI-code data element to the surgical stage, which the
+# baseline program likewise lacks, so a form can carry its code.
 build_metadata_response <- function(version = "2.40.3.2",
                                     org_unit_attributes = FALSE,
                                     surveillance_end = FALSE,
                                     patient_eligibility = FALSE,
-                                    reconciliation = FALSE) {
+                                    reconciliation = FALSE,
+                                    nec_hap = FALSE,
+                                    procedure_codes = FALSE) {
   read_fx <- function(name)
     jsonlite::fromJSON(
       testthat::test_path("fixtures", name), simplifyVector = FALSE)
@@ -67,9 +78,46 @@ build_metadata_response <- function(version = "2.40.3.2",
       md$programs[[1]]$programStages, stages$programStages)
     md$options <- c(md$options, stages$options)
   }
+  if (nec_hap) {
+    stages <- read_fx("program-stages-nec-hap.json")
+    md$programs[[1]]$programStages <- c(
+      md$programs[[1]]$programStages, stages$programStages)
+    md$options <- c(md$options, stages$options)
+  }
+  # The baseline program's surgical stage carries no ICHI-code element: a
+  # test that wants its procedures placed by the classifier turns this flag
+  # on and records the data value whose id is `pro_main_code_de_id`;
+  # `pass_fixtures` turns it on for every event set that records such a
+  # value, so a coded form is never served by metadata that would drop it.
+  if (procedure_codes) {
+    stages <- md$programs[[1]]$programStages
+    at <- which(vapply(stages, function(s) any(vapply(
+      s$programStageDataElements, function(pde)
+        identical(pde$dataElement$code, "NEOIPC_SURGERY_EMERGENCY_PROCEDURE"),
+      logical(1))), logical(1)))
+    if (length(at) != 1L)
+      rlang::abort("procedure_codes: the surgical stage is not in the program")
+    stages[[at]]$programStageDataElements <- c(
+      stages[[at]]$programStageDataElements,
+      list(list(dataElement = list(
+        id = pro_main_code_de_id,
+        code = "NEOIPC_SURGERY_MAIN_PROCEDURE_CODE",
+        valueType = "TEXT",
+        displayName = "NeoIPC Surgery Main procedure code",
+        displayShortName = "NeoIPC Surg. Main ICHI",
+        displayFormName = "Main procedure code"))))
+    md$programs[[1]]$programStages <- stages
+  }
   am <- read_fx("antimicrobials.json")
   md$options        <- c(md$options, am$options)
   md$optionGroupSets <- c(md$optionGroupSets, am$optionGroupSets)
+  # The reconciliation and NEC/HAP fixtures both carry the shared
+  # NEOIPC_YES_NO_NO_FOLLOWUP set, so its rows arrive twice when both
+  # flags are on; DHIS2 lists each option once, and a reader that feeds
+  # these rows' codes to `factor()` would stop on the duplicated levels.
+  option_keys <- vapply(md$options, function(o)
+    paste0(o$optionSet$code, ":", o$code), character(1))
+  md$options <- md$options[!duplicated(option_keys)]
   md$system$version <- version
 
   jsonlite::toJSON(md, auto_unbox = TRUE, null = "null")

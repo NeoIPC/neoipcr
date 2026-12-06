@@ -144,6 +144,7 @@ When adding or renaming an `R/*.R` file, update its line below and its [R code r
 - `validation-rules-patient.R`: patient record
 - `validation-rules-definitions.R`: case definitions
 - `validation-rules-departments.R`: the record's department against its stay's
+- `ssi-attribution.R`: SSI attribution windows, revisions, voiding, eligibility
 - `infectious-agents.R`: `get_infectious_agents()`
 - `infectious-agent-ontology.R`: bundled-table derivation
 - `ichi.R`: `is_valid_ichi_code()`

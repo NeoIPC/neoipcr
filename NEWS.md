@@ -15,7 +15,7 @@ section above it for the next changes.
 # neoipcr (development version)
 
 * The reference dataset's birth-weight and gestational-age figures now protect the
-  individual infant (§13.11.1, decisions 197 and 198). Their density curve is
+  individual infant (§13.11.1). Their density curve is
   computed from birth weights in their 50 g bin and gestational ages in their
   completed week, with a bandwidth of at least one bin, so it no longer peaks at a
   lone infant's exact value; it is stored and drawn only between the two points
@@ -32,6 +32,55 @@ section above it for the next changes.
   records it reads and those left without the variable, so a thin tail is never read
   as a gap in the data. A record whose only gestational age is a text in the required
   form now counts in the figure as the filter already reads it.
+* The import's validation pass now judges rules 19 and 49, and the attribution warnings 70 to 72, over the patient's
+  every stay the import's org units hold:
+  where the pass runs, the import fetches the enrolments and events that are not completed before the reporting period
+  narrows the dataset, so a follow-up window and the 14 days no longer restart at the period's boundary, and a stay
+   outside the period or still open can be the base a repeat is judged from — though rules 19 and 49 and warnings 70
+   to 72 judge completed
+   forms of stays no cancellation ended wherever they run, a form not yet completed neither counting nor being a base
+   and a cancelled stay neither judging nor being judged, in the pass and in a later `validate()` alike, and no other
+   rule of the pass judges a cancelled stay or builds on one. What the dataset
+  returns is unchanged — exactly what `include_incomplete` and the period select — and a finding is stored and counted
+  only where it names a record of the stays the dataset held before the pass removed what its errors flag. An error of
+  rules 19, 29, 30, 33, 34, 37, 38, and 49 now removes the infection it flags, with its forms and agents, and keeps the
+  patient record, which one early or repeat infection should not condemn; every other error still removes its patient,
+  and the summary's `patients` and `enrollments` totals count only findings of the rules that do.
+  The reconciliation summary counts what it has always counted — the repairs of records the returned dataset holds —
+  so repairs to records that stay when an infection-level removal keeps the patient now count too.
+* A surgical site infection is now attributed by date to the most recent surgical procedure whose 30- or 90-day
+  window holds it, over every stay of the patient's record. Three new warnings report what that attribution cannot
+  settle, and none removes a record: rule 70 where another procedure's window holds the infection beside the one it
+  goes to, which the record cannot tell apart, rule 71 where two or more procedures of the most recent date hold it
+  together (a rate counts it once, in their group's row where they share a group and otherwise in the overall row
+  alone), and rule 72 where a procedure form's window holds the infection yet no eligible procedure receives it —
+  the attribution voided by a procedure whose codes no group takes or which carries no code, or only forms holding
+  nothing but a needle puncture, a code no group takes, none at all, or a procedure on the date of death holding it. An infection no procedure form's
+  window holds stays rule 19's error, which leaves it out of every table; a warning 72's leaves only the
+  surgical-site-infection rate, counting wherever else surgical site infections count. An infection recorded as
+  present at the surgery on the date of death leaves the rate with its procedure, silent.
+* The repeat rule (49) counts its 14 days from the patient's previous infection of the same type that is itself no
+  repeat: a failing repeat resets nothing, while an infection another rule leaves out and a repeat an exception keeps
+  start the interval. Of two infections of one type on one date, the one without a microbiologically confirmed
+  infectious agent fails, and of two alike the one created later — by `infection_rank`, which full-tier datasets now
+  carry: the rank the import gives a patient record's infection forms by `createdAt` and by DHIS2 event id, kept
+  whatever `include_timestamps` and `include_dhis2_ids` say.
+* The exposure rates and the antibiotic use of two datasets now join only where the
+  datasets' metadata give every substance the same AWaRe category, and the antibiotic
+  use only where they also place every substance in the same ATC group: a calculated
+  dataset stamps these 2 tables with a digest of the category and of the group its
+  metadata give every substance of the antimicrobial substances option set, a substance
+  without a category or without a group included as such
+  (`aware_category_digest` and `atc5_group_digest` in `metadata$rate_definitions`), and
+  `get_benchmark_data()` lists a table whose digests differ in `not_comparable` like
+  every other mismatching stamp. The antibiotic use shows the substances its metadata
+  place in no group beneath a last group row, "No ATC group", with that row's
+  `atc5_group` missing. The import now refuses metadata that place one substance in 2
+  groups of the `WHO_AWARE` or of the `ATC5` option group set, which each classification
+  excludes (`neoipcr_metadata_double_group_placement`), so no dataset the import returns
+  carries such a placement. A dataset calculated
+  before these stamps lacked the columns, and that alone leaves its 2 tables unjoined
+  with a stamped dataset's. The package now needs R (>= 4.5).
 * A calculated dataset carries a `withheld` index recording the cells the report
   suppresses by their coordinate — their table, part, and row-key column and value,
   never the count behind them — so a consumer is told that a cell was withheld

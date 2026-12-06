@@ -13,22 +13,46 @@ sec_bsi <- function(x)
 
 # Events of `types` on `dates` (event key i), the i-th on enrolment
 # `enrollment_keys[i]` of patient `patient_keys[i]`; an enrolment belongs to
-# the patient of its first event.
+# the patient of its first event. `ranks` are the events' infection ranks and
+# `confirmed` marks the infections with an infectious agent in a slot that
+# counts, each through one finding. `statuses` and `enrollment_statuses`
+# override the event and enrolment statuses, all completed by default.
 infection_sequence_ds <- function(dates,
                                   types           = rep("bsi", length(dates)),
                                   patient_keys    = rep(1L, length(dates)),
-                                  enrollment_keys = rep(1L, length(dates))) {
+                                  enrollment_keys = rep(1L, length(dates)),
+                                  ranks           = NULL,
+                                  confirmed       = rep(FALSE, length(dates)),
+                                  statuses        = NULL,
+                                  enrollment_statuses = NULL) {
   n <- length(dates)
+  if (is.null(ranks)) {
+    # The key order among each patient's infections, as an import that
+    # created them in key order ranks them.
+    ranks <- rep(NA_integer_, n)
+    infected <- which(types %in% c("bsi", "nec", "hap", "ssi"))
+    ranks[infected] <- as.integer(
+      ave(seq_along(infected), patient_keys[infected], FUN = seq_along))
+  }
   enrolments <- seq_len(max(enrollment_keys))
   make_test_ds(
     patients    = make_test_patients(max(patient_keys)),
     enrollments = make_test_enrollments(length(enrolments),
-      patient_keys = patient_keys[match(enrolments, enrollment_keys)]),
+      patient_keys = patient_keys[match(enrolments, enrollment_keys)],
+      status = if (is.null(enrollment_statuses))
+        factor(rep("COMPLETED", length(enrolments)),
+               levels = c("ACTIVE", "COMPLETED", "CANCELLED"))
+      else factor(enrollment_statuses,
+                  levels = c("ACTIVE", "COMPLETED", "CANCELLED"))),
     events = make_test_events(n,
       enrollment_keys = enrollment_keys,
       patient_keys    = patient_keys,
       event_type_keys = types,
-      occurredAt = as.Date(dates)))
+      occurredAt = as.Date(dates),
+      infection_rank = ranks,
+      status = if (is.null(statuses))
+        event_status(rep("COMPLETED", n)) else event_status(statuses)),
+    infectiousAgentFindings = make_test_iaf(which(confirmed)))
 }
 
 test_that("rule 49 detects a sepsis recorded within 14 days of the previous one", {
@@ -53,22 +77,55 @@ test_that("rule 49 flags 13 days between two infections and accepts 14", {
     infection_sequence_ds(c("2024-01-01", "2024-01-15")), NULL)), 0L)
 })
 
-test_that("rule 49 compares each infection with the previous one of its type", {
-  # Three within a month, each within 14 days of its predecessor: the second
-  # and the third are found, each against the one before it.
+test_that("rule 49 counts the 14 days from the previous infection that is itself no repeat", {
+  # The third is 19 days from the first: the second failed against the first
+  # and a failing repeat resets nothing, so only the second is found and the
+  # third opens the next 14 days.
   result <- neoipcr:::validation_rule_49(
     infection_sequence_ds(c("2024-01-01", "2024-01-10", "2024-01-20")), NULL)
+  expect_equal(result$event_key, 2L)
+  expect_declared_context(result)
+  # Two repeats of one infection: each is judged against it, not against the
+  # repeat recorded before it.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(c("2024-01-01", "2024-01-10", "2024-01-13")), NULL)
   expect_equal(result$event_key, c(2L, 3L))
-  expect_equal(result$context[[2]]$occurredAt_previous, as.Date("2024-01-10"))
-  # Two infections on one day: the later key is the repeat, at zero days.
+  expect_declared_context(result)
+  expect_equal(result$context[[2]]$occurredAt_previous, as.Date("2024-01-01"))
+  expect_equal(result$context[[2]]$days_between, 12L)
+  # The accepted infection is the one the next is judged against.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(
+      c("2024-01-01", "2024-01-10", "2024-01-16", "2024-01-20")), NULL)
+  expect_equal(result$event_key, c(2L, 4L))
+  expect_declared_context(result)
+  expect_equal(result$context[[2]]$occurredAt_previous, as.Date("2024-01-16"))
+})
+
+test_that("rule 49 orders one date by microbiological confirmation, then by the import's rank", {
+  # Two infections on one day, both unconfirmed: the later-created is the
+  # repeat, at zero days. The sequence is by date, not by key.
   result <- neoipcr:::validation_rule_49(
     infection_sequence_ds(c("2024-01-05", "2024-01-05")), NULL)
   expect_equal(result$event_key, 2L)
   expect_equal(result$context[[1]]$days_between, 0L)
-  # The sequence is by date, not by key.
   result <- neoipcr:::validation_rule_49(
     infection_sequence_ds(c("2024-01-10", "2024-01-01")), NULL)
   expect_equal(result$event_key, 1L)
+  # Of 2 alike on one date, the later-created fails: the rank the import
+  # gives decides, not the arbitrary key.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(c("2024-01-05", "2024-01-05"),
+                          ranks = c(2L, 1L)), NULL)
+  expect_equal(result$event_key, 1L)
+  expect_declared_context(result)
+  # The one without an infectious agent in a slot that counts fails even
+  # where it was created first.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(c("2024-01-05", "2024-01-05"),
+                          ranks = c(1L, 2L), confirmed = c(FALSE, TRUE)), NULL)
+  expect_equal(result$event_key, 1L)
+  expect_declared_context(result)
 })
 
 test_that("rule 49 spans the patient's enrolments but not other patients or other types", {
@@ -103,6 +160,78 @@ test_that("rule 49 honours exceptions", {
   result <- neoipcr:::validation_rule_49(
     infection_sequence_ds(c("2024-01-01", "2024-01-10")),
     make_test_exceptions(49L, event_key = 2L))
+  expect_equal(nrow(result), 0L)
+  # The exception keeps the repeat on 2024-01-10 as an infection the protocol
+  # accepts, so it becomes the base the infection on 2024-01-20 is judged
+  # against: that one fails at 10 days, while the excepted repeat stays
+  # unreported.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(c("2024-01-01", "2024-01-10", "2024-01-20")),
+    make_test_exceptions(49L, event_key = 2L))
+  expect_equal(result$event_key, 3L)
+  expect_declared_context(result)
+  expect_equal(result$context[[1]]$occurredAt_previous, as.Date("2024-01-10"))
+  expect_equal(result$context[[1]]$days_between, 10L)
+  # Each kept repeat opens an interval of its own: the repeats on 2024-01-05
+  # and 2024-01-08 both stay unreported, and the infection on 2024-01-15 is
+  # judged against the later of the two.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(c("2024-01-01", "2024-01-05", "2024-01-08",
+                            "2024-01-15")),
+    make_test_exceptions(49L, event_key = c(2L, 3L)))
+  expect_equal(result$event_key, 4L)
+  expect_declared_context(result)
+  expect_equal(result$context[[1]]$occurredAt_previous, as.Date("2024-01-08"))
+  expect_equal(result$context[[1]]$days_between, 7L)
+})
+
+test_that("rule 49 skips without a warning when the infection rank or a counting item is absent", {
+  ds <- infection_sequence_ds(c("2024-01-01", "2024-01-10"))
+  ds$events$infection_rank <- NULL
+  expect_no_warning(result <- neoipcr:::validation_rule_49(ds, NULL))
+  expect_null(result)
+  for (drop in list(c("sepsisData", "no_pos_culture"), c("necData", "sec_bsi"),
+                   c("pneumoniaData", "sec_bsi"),
+                   c("pneumoniaData", "microbiological_test_result"),
+                   c("ssiData", "organisms_deep"),
+                   c("infectiousAgentFindings", "pathogen_key"))) {
+    ds <- infection_sequence_ds(c("2024-01-01", "2024-01-10"))
+    ds[[drop[1]]][[drop[2]]] <- NULL
+    expect_no_warning(result <- neoipcr:::validation_rule_49(ds, NULL))
+    expect_null(result)
+  }
+})
+
+test_that("rule 49 reads the infections through their completion, a not-yet-completed one neither judged nor a base", {
+  # The earlier infection is a draft: it bases nothing, so the later
+  # completed one stands alone and no repeat is flagged.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(c("2024-01-01", "2024-01-10"),
+                          statuses = c("ACTIVE", "COMPLETED")), NULL)
+  expect_equal(nrow(result), 0L)
+  # The later infection is a draft: it is not judged, so the completed
+  # earlier one is not a repeat of nothing.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(c("2024-01-01", "2024-01-10"),
+                          statuses = c("COMPLETED", "ACTIVE")), NULL)
+  expect_equal(nrow(result), 0L)
+})
+
+test_that("rule 49 reads the infections on enrolments that are not cancelled", {
+  # A cancelled stay's infection bases nothing: the second stay's completed
+  # infection, nine days later, is no repeat of it.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(c("2024-01-01", "2024-01-10"),
+                          enrollment_keys = c(1L, 2L),
+                          enrollment_statuses = c("CANCELLED", "COMPLETED")),
+    NULL)
+  expect_equal(nrow(result), 0L)
+  # Nor is a cancelled stay's own infection judged as a repeat.
+  result <- neoipcr:::validation_rule_49(
+    infection_sequence_ds(c("2024-01-01", "2024-01-10"),
+                          enrollment_keys = c(1L, 2L),
+                          enrollment_statuses = c("COMPLETED", "CANCELLED")),
+    NULL)
   expect_equal(nrow(result), 0L)
 })
 

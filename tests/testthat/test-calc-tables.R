@@ -546,6 +546,23 @@ test_that("antibiotic_utilization_table substance days match fixture", {
   expect_equal(j01_row$pooled, 9 / 47 * 1000, tolerance = 0.01)
 })
 
+test_that("the utilization table stands the substances without an ATC group beneath a last group row", {
+  # The fixture's metadata gives J01CR02 the group J01CR and J01CA04 none:
+  # the group of no code stands last, displayed "No ATC group" with its
+  # `atc5_group` missing, and every substance stands beneath its own group.
+  ds <- make_calc_test_ds()
+  ds$substanceDays <- make_test_substance_days(
+    c(2L, 5L, 8L), substance_code = c("J01CR02", "J01CA04", "J01CR02"))
+  result <- get_antibiotic_utilization_table(ds, use_cache = FALSE,
+    include_quartiles = FALSE)
+  expect_equal(as.character(result$row_type),
+               c("atc5", "substance", "atc5", "substance"))
+  expect_equal(as.character(result$atc5_group), c("J01CR", "J01CR", NA, NA))
+  expect_equal(as.character(result$row_id), c("J01CR", "J01CR02", NA, "J01CA04"))
+  expect_equal(result$display_name[3L], "No ATC group")
+  expect_equal(result$n[c(3L, 4L)], c(3L, 3L))
+})
+
 test_that("the utilization table gives the use rates per 1000 patient-days, the group row's interval by gamma on the effective count and the substance row's by Clopper-Pearson on the effective days", {
   # Six departments of 100 patient-days, entries of 2 to 6 days of J01CR02 -
   # the fixture's metadata gives it the ATC5 group J01CR - in departments 1

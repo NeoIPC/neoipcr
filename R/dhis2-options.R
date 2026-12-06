@@ -26,7 +26,11 @@
 #'  stay that has not ended has not ended in any window; and so is a patient
 #'  whose enrolments are all left out, while one that arrived without any
 #'  stays for rule 1. The enrolments left out are outside the period, not
-#'  invalid, so the validation pass neither sees nor counts them; an overlap
+#'  invalid: the validation pass counts neither them nor the infections on
+#'  them, though it reads them beside the period's stays before the
+#'  narrowing so that rules 19 and 49, and the attribution warnings 70 to
+#'  72, judge across the boundary (see
+#'  [import_dhis2()]); an overlap
 #'  between a stay in the period and one that ended outside it (rule 17) is
 #'  not visible to the pass either. The bounds select by the enrolments'
 #'  link to their events, so a tier without it — `include_enrollment` at
@@ -191,8 +195,11 @@
 #'  first where it runs.
 #' @param include_test_data Include data from test departments into the dataset.
 #' @param include_invalid_patients Include data from patient records that
-#'  could have validation errors: `FALSE` (the default) removes the ones an
-#'  error flags and keeps those only a warning flags (see
+#'  could have validation errors: `FALSE` (the default) makes the validation
+#'  pass remove each patient an error flags a record of — an error of rules
+#'  19, 29, 30, 33, 34, 37, 38, and 49 instead removes the infection it
+#'  names and keeps the patient — unless an exception names the record, and
+#'  keep those only a warning flags (see
 #'  [validation_rule_severities()]), `TRUE`
 #'  skips the validation pass altogether, though not the reconciliation
 #'  `reconcile` asks for, and a data frame of exception
@@ -235,7 +242,21 @@
 #'  a malformed exception list, aborts before its first request; `TRUE`
 #'  imposes no such requirement.
 #' @param include_incomplete Include incomplete records into the dataset.
-#'  Possible values are "enrollments" and "events"
+#'  Possible values are "enrollments" and "events": `"enrollments"` are the
+#'  enrolments not completed — `ACTIVE`, in practice a stay still under
+#'  surveillance, and `CANCELLED`, a stay the team cancelled, which the
+#'  import's pass leaves out — and `"events"` the forms not yet completed;
+#'  both return with their `status`. Where the import's validation pass runs
+#'  it reads both kinds whatever this option names, because rules 19 and 49,
+#'  and the attribution warnings 70 to 72, judge every stay of the patient's
+#'  that the import's org units hold and no cancellation ended; a form not yet
+#'  completed there neither counts nor is a base, and the pass judges no
+#'  cancelled stay and builds on none. The option then decides whether the
+#'  returned dataset holds them — `"enrollments"` without `"events"` excepted,
+#'  which the pass refuses, as the `include_invalid_patients` entry says,
+#'  since on that dataset rule 43 cannot tell a missing end form from one that
+#'  is open. An import with `include_invalid_patients = TRUE` reads them only
+#'  where named, since it runs no pass.
 #' @param include_notes Include notes into the dataset. Possible values are
 #'  "enrollments" and "events"
 #' @param include_deleted Include deleted records into the dataset.

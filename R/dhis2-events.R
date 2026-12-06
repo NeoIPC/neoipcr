@@ -3,7 +3,12 @@ get_events_request <- function(req_base, dataset_options, programId)
   # `orgUnit` is a base field: read_events() always needs it — to mark isTest
   # (include_test_data = TRUE) or to filter out test units (FALSE), which are
   # exhaustive, plus hierarchy keys — and drops it after the joins.
-  fields <- "event,programStage,enrollment,trackedEntity,occurredAt,followup,orgUnit"
+  # `createdAt` is fetched whatever `include_timestamps` says, because it
+  # decides the infection rank, which a dataset keeps always; the schema
+  # keeps the timestamp column itself only under that opt-in.
+  fields <- paste0(
+    "event,programStage,enrollment,trackedEntity,occurredAt,followup,",
+    "orgUnit,createdAt")
   dataValueFields <- "dataElement,value"
 
   if("events" %in% dataset_options$include_incomplete)
@@ -20,7 +25,7 @@ get_events_request <- function(req_base, dataset_options, programId)
   {
     fields <- paste0(
       fields,
-      ",scheduledAt,completedAt,createdAt,createdAtClient,updatedAt,updatedAtClient")
+      ",scheduledAt,completedAt,createdAtClient,updatedAt,updatedAtClient")
 
     dataValueFields <- paste0(dataValueFields,",createdAt,updatedAt")
   }
@@ -142,7 +147,11 @@ read_events <- function(events, enrollments, metadata, dataset_options)
       dplyr::left_join(enrollment_map, dplyr::join_by("enrollment_orgUnit"))
   }
 
-  if ("events" %in% opts$include_incomplete)
+  # A payload can lack the requested `status`; `finalize_to_schema` then
+  # materializes the column as missing, and the import's convention reads
+  # a missing status as completed. The conversion therefore runs only
+  # when the column is there, since on an absent one it could only error.
+  if ("events" %in% opts$include_incomplete && "status" %in% names(events))
     events <- events |>
       dplyr::mutate(
         status = factor(
@@ -189,6 +198,36 @@ read_events <- function(events, enrollments, metadata, dataset_options)
   # are dropped at the top of this reader, so they never reach here.
   events <- events |>
     add_key_column("event_key")
+
+  # The infection rank: per patient, the patient record's infection forms
+  # ranked by `createdAt` and then by the DHIS2 event id in code-point
+  # order, since 2 forms saved in 1 request can share a `createdAt` to the
+  # millisecond. The event key the import assigns is random; validation
+  # rule 49 breaks a tie of one date by this rank instead. Forms with no
+  # parseable `createdAt` are not ranked at all: the import cannot order
+  # what it does not date.
+  if ("createdAt" %in% names(events)) {
+    # Already a POSIXct under `include_timestamps`, where the parse above
+    # ran; still the fetched string otherwise.
+    created_at <- events$createdAt
+    if (is.character(created_at))
+      created_at <- readr::parse_datetime(created_at)
+    ranked <- (events$event_type_key %in% .infection_event_types) &
+      !is.na(created_at)
+    ranker <- tibble::tibble(
+      patient_key = events$patient_key[ranked],
+      event       = events$event[ranked],
+      event_key   = events$event_key[ranked],
+      created_at  = created_at[ranked]) |>
+      # `event` orders in code points, whatever locale R runs in.
+      dplyr::arrange(.data$patient_key, .data$created_at, .data$event,
+                     .locale = "C") |>
+      dplyr::mutate(infection_rank = dplyr::row_number(),
+                    .by = "patient_key") |>
+      dplyr::select("event_key", "infection_rank")
+    events <- events |>
+      dplyr::left_join(ranker, dplyr::join_by("event_key"))
+  }
 
   # The links, the date, and the hierarchy pairs ride along for the
   # reconciliations and the child readers, which read them whatever
@@ -487,7 +526,16 @@ read_infectious_agent_findings <- function(events_raw, processed_events, metadat
 
   pathogen_data <- pathogen_data |>
     tidyr::unnest_longer("dataValues") |>
-    tidyr::unnest_wider("dataValues") |>
+    tidyr::unnest_wider("dataValues")
+
+  # A form nobody has filled in yet — one the validation pass reads among
+  # the not-yet-completed records — returns an empty `dataValues` array,
+  # which the unnest above drops to no rows; the readers' tables are then
+  # empty, as without any finding.
+  if (nrow(pathogen_data) == 0L)
+    return(empty_findings_pair(opts))
+
+  pathogen_data <- pathogen_data |>
     dplyr::inner_join(
       metadata$dataElements |>
         dplyr::select("dataElement", "code"),
@@ -619,9 +667,19 @@ read_substance_days <- function(events_raw, processed_events, metadata, dataset_
     return(public)
   }
 
-  public <- pathogen_data |>
+  pathogen_data <- pathogen_data |>
     tidyr::unnest_longer("dataValues") |>
-    tidyr::unnest_wider("dataValues") |>
+    tidyr::unnest_wider("dataValues")
+
+  # An event whose form returns an empty `dataValues` array — the same case
+  # the findings reader guards — leaves no row for the slot pivot below.
+  if (nrow(pathogen_data) == 0L) {
+    public <- compile_schema(substanceDays_cols, opts)
+    assert_schema(public, substanceDays_cols, opts)
+    return(public)
+  }
+
+  public <- pathogen_data |>
     dplyr::inner_join(
       metadata$dataElements |>
         dplyr::select("dataElement", "code") |>

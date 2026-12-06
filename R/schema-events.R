@@ -8,7 +8,8 @@ NULL
 #   "no"     — 0×0 (via the entity gate).
 #   "pseudo" — strictly `event_key` only.
 #   "full"   — `event_key`, `event` (id-opt-in via `"events" %in%
-#              include_dhis2_ids`), `occurredAt`, `status` (gated on
+#              include_dhis2_ids`), `occurredAt`, `infection_rank`,
+#              `status` (gated on
 #              `"events" %in% include_incomplete`), `event_type_key`,
 #              `enrollment_key` (link FK to enrollments, gated on
 #              `include_enrollment != "no"`), `patient_key` (secondary
@@ -90,6 +91,20 @@ events_cols <- with_entity_gate(
     # `occurredAt` string to Date in the reader).
     schema_col(
       "occurredAt", as.Date(character()),
+      include_when = \(opts) opts$include_event == "full"
+    ),
+
+    # The rank the import gives a patient record's infection forms by
+    # `createdAt` and then by the DHIS2 event id in code-point order,
+    # because two forms saved in one request can share a `createdAt` to
+    # the millisecond; `NA` on every other event and on a form the import
+    # could not date. Validation rule 49 breaks a tie of one date by it,
+    # so the later-created form fails — not the one whose random key sorts
+    # later. The rank stands whatever `include_timestamps` and
+    # `include_dhis2_ids` say: those decide only whether `createdAt` and
+    # the id themselves are kept.
+    schema_col(
+      "infection_rank", integer(),
       include_when = \(opts) opts$include_event == "full"
     ),
 
