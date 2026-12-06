@@ -1270,25 +1270,32 @@ get_benchmark_data <- function(...) {
 
 # Mark the rows of the dataset's own table `tbl` (already suffixed by `suffix`)
 # that the dataset's withheld index marks, in the slot `table`, on the rate's
-# count or bounds or on the antibiotic table's receiving count, share, or share
-# bounds, so `fix_zero_event_ci()` and the zero-share fill leave those rows
-# alone. The index's keys match the unsuffixed key columns the own table keeps
-# through `rename_with()`; a whole-row or whole-table mark (an empty part)
-# covers the count too. A row the dataset reports with a zero count — a level
-# its builder backfilled, or a real zero — is not in the index, so it stays
-# unmarked and keeps its zero-event interval. The join zero-fills a blanked
-# `n` exactly as it fills a row the dataset lacks, and zeroes a blanked
-# `n_receiving` just as freely; reading the mark from the index, not the
-# blanked figure, is what tells a withheld count apart from that zero, so the
-# withheld count keeps its real upper bound. The global pass in
+# count or bounds, the antibiotic table's receiving count, or the share and
+# share bounds the antibiotic and surgery tables share, so
+# `fix_zero_event_ci()` and the antibiotic's and the surgery table's
+# zero-event share fills leave those rows alone. The index's keys match the
+# unsuffixed key columns the own table keeps through `rename_with()`; a
+# whole-row or whole-table mark (an empty part) covers the count too. A row
+# the dataset reports with a zero count — a level its builder backfilled, or
+# a real zero — is not in the index, so it stays unmarked and keeps its
+# zero-event interval. The join zero-fills a blanked `n` exactly as it fills
+# a row the dataset lacks, and zeroes a blanked `n_receiving` or
+# `n_patients_operated` just as freely; reading the mark from the index, not
+# the blanked figure, is what tells a withheld count apart from that zero, so
+# the withheld count keeps its real upper bound. The global pass in
 # `get_benchmark_data()` strips the marker once every join has run.
 .mark_withheld_measure_rows <- function(tbl, suffix, index, table) {
   # The parts whose marks mean a fill must leave the row alone: the rate's
-  # count and bounds, and the antibiotic table's receiving count, share, and
-  # share bounds. The join zeroes a blanked receiving count and a blanked
-  # share reads as a row the side lacks, and each fill overwrites the bounds
-  # beside the figure it recomputes. n_any_antibiotic is not here: the
-  # backfill above restores the side's own count into it before any fill.
+  # count and bounds, the antibiotic table's receiving count, and the share
+  # and share bounds the antibiotic and surgery tables share. The join
+  # zeroes a blanked count and a blanked share reads as a row the side
+  # lacks, and each fill overwrites the bounds beside the figure it
+  # recomputes: the antibiotic's and the surgery table's zero-event share
+  # fills.
+  # n_any_antibiotic is not here: the backfill above restores the side's
+  # own count into it before any fill. Neither is n_patients_operated: a
+  # withheld count beside a share the table printed never passes the
+  # surgery fill's zero test, which asks for an empty share.
   marked_parts <- c("n", "ci_lower", "ci_upper", "n_receiving",
                     "pooled_share", "ci_lower_share", "ci_upper_share")
   marker <- rep(FALSE, nrow(tbl))
@@ -2173,11 +2180,12 @@ neoipcr_row_present_column <- "neoipcr_withheld_row_present"
 # benchmark join, suffixed like their measures, marking the rows whose count,
 # bounds, receiving count, share, or share bounds that dataset's withheld index
 # marks. Unlike the presence marker above, it marks a WITHHELD row, not a
-# reported one: `fix_zero_event_ci()` and the antibiotic table's zero-share
-# fill skip their fills on the rows it marks alone, so a withheld count keeps
-# its real upper bound while a row the dataset reports with a zero count — a
-# level its builder backfilled — still gets its zero-event bounds. The global
-# pass in `get_benchmark_data()` strips it once every join has run.
+# reported one: `fix_zero_event_ci()` and the antibiotic's and the surgery
+# table's zero-event share fills skip their fills on the rows it marks alone,
+# so a withheld count keeps its real upper bound while a row the dataset
+# reports with a zero count — a level its builder backfilled — still gets its
+# zero-event bounds. The global pass in `get_benchmark_data()` strips it once
+# every join has run.
 neoipcr_withheld_measure_column <- "neoipcr_withheld_measure_row"
 
 .complete_infectious_agent_table <- function(tbl, slot, suffixes, reference,
