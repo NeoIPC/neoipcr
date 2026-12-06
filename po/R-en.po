@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-06 10:30+0100\n"
+"POT-Creation-Date: 2026-12-06 11:50+0100\n"
 "PO-Revision-Date: 2025-05-27 16:56+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -16,172 +16,196 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: R/calc-api.R:639
+#: R/calc-api.R:647
 msgid "No dataset to benchmark: pass at least one calculated dataset."
 msgstr ""
 
-#: R/calc-api.R:1376
+#: R/calc-api.R:1426
 msgid "The benchmark still holds a value for the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:1378
+#: R/calc-api.R:1428
 msgid "The join filled a blanked withheld cell; it must stay missing."
 msgstr ""
 
-#: R/calc-api.R:1402
+#: R/calc-api.R:1453
 msgid "Procedure category"
 msgstr ""
 
-#: R/calc-api.R:1402
-msgid "N"
+#: R/calc-api.R:1453
+msgid "Patients"
 msgstr ""
 
-#: R/calc-api.R:1402
-msgid "Pooled"
+#: R/calc-api.R:1453
+msgid "Patients operated on"
 msgstr ""
 
-#: R/calc-api.R:1402
-msgid "Q1"
-msgstr "Q₁"
+#: R/calc-api.R:1454
+msgid "Operations"
+msgstr ""
 
-#: R/calc-api.R:1402
-msgid "Q2"
-msgstr "Q₂"
+#: R/calc-api.R:1454
+msgid "Patients operated on (%)"
+msgstr ""
 
-#: R/calc-api.R:1402
-msgid "Q3"
-msgstr "Q₃"
+#: R/calc-api.R:1455
+msgid "Operations per patient operated on"
+msgstr ""
 
-#: R/calc-api.R:1474
+#: R/calc-api.R:1456
+msgid "Q1 patients operated on (%)"
+msgstr ""
+
+#: R/calc-api.R:1456
+msgid "Q2 patients operated on (%)"
+msgstr ""
+
+#: R/calc-api.R:1457
+msgid "Q3 patients operated on (%)"
+msgstr ""
+
+#: R/calc-api.R:1458
+msgid "Q1 operations per patient operated on"
+msgstr ""
+
+#: R/calc-api.R:1459
+msgid "Q2 operations per patient operated on"
+msgstr ""
+
+#: R/calc-api.R:1460
+msgid "Q3 operations per patient operated on"
+msgstr ""
+
+#: R/calc-api.R:1541
 msgid "%s is not a figure, table, or count and cannot be withheld."
 msgstr ""
 
-#: R/calc-api.R:1477
+#: R/calc-api.R:1544
 msgid "The calculated dataset has no slot %s."
 msgstr ""
 
-#: R/calc-api.R:1489
+#: R/calc-api.R:1556
 msgid "%s has no measure %s."
 msgstr ""
 
-#: R/calc-api.R:1495
+#: R/calc-api.R:1562
 msgid "A withheld coordinate of %s must name its row by key columns among %s."
 msgstr ""
 
-#: R/calc-api.R:1503
+#: R/calc-api.R:1570
 msgid "The withheld coordinate of %s names no row of that slot."
 msgstr ""
 
-#: R/calc-api.R:1509
+#: R/calc-api.R:1576
 msgid "%s has no part %s."
 msgstr ""
 
-#: R/calc-api.R:1515
+#: R/calc-api.R:1582
 msgid "A withheld coordinate of %s names its rows by key columns among %s."
 msgstr ""
 
-#: R/calc-api.R:1523
+#: R/calc-api.R:1590
 msgid "The withheld coordinate of %s names no row of that figure."
 msgstr ""
 
-#: R/calc-api.R:1529
+#: R/calc-api.R:1596
 msgid "%s has no rows to key a withheld cell by."
 msgstr ""
 
-#: R/calc-api.R:1534
+#: R/calc-api.R:1601
 msgid "%s holds a single count; it has no part %s."
 msgstr ""
 
-#: R/calc-api.R:1897 R/infectious-agents.R:43
+#: R/calc-api.R:1964 R/infectious-agents.R:43
 msgid "Not in the list: %s."
 msgstr ""
 
-#: R/calc-api.R:1898
+#: R/calc-api.R:1965
 msgid ""
 "The infectious-agent tables count such a code in their Totals only, and no "
 "resistance category applies to it."
 msgstr ""
 
-#: R/calc-api.R:2031
+#: R/calc-api.R:2098
 msgid "the unnamed dataset"
 msgstr ""
 
-#: R/calc-api.R:2034
+#: R/calc-api.R:2101
 msgid "Left empty for %s: %s."
 msgstr ""
 
-#: R/calc-api.R:2042
+#: R/calc-api.R:2109
 msgid ""
 "%s was calculated before calculated datasets carried the versions of their "
 "rate definitions; calculate it again from its raw dataset to compare it."
 msgstr ""
 
-#: R/calc-api.R:2053
+#: R/calc-api.R:2120
 msgid ""
 "Each such table keeps the rows of the datasets joined into it; a figure "
 "takes no rows from a dataset for which it is left empty, and any other such "
 "table leaves that dataset's columns empty."
 msgstr ""
 
-#: R/calc-api.R:2546
+#: R/calc-api.R:2613
 msgid "A withheld coordinate's `%s` must be one string, not nothing."
 msgstr ""
 
-#: R/calc-api.R:2548
+#: R/calc-api.R:2615
 msgid "A withheld coordinate's `%s` must be one string, not a vector."
 msgstr ""
 
-#: R/calc-api.R:2563
+#: R/calc-api.R:2630
 msgid "Every `keys` element must name its key column, or `keys` must be empty."
 msgstr ""
 
-#: R/calc-api.R:2567
+#: R/calc-api.R:2634
 msgid "Each key column may be named once in `keys`."
 msgstr ""
 
-#: R/calc-api.R:2592
+#: R/calc-api.R:2659
 msgid "A withheld key value must be character, not %s."
 msgstr ""
 
-#: R/calc-api.R:2800
+#: R/calc-api.R:2867
 msgid ""
 "The withheld index is malformed: it is not the index the package writes."
 msgstr ""
 
-#: R/calc-api.R:2802
+#: R/calc-api.R:2869
 msgid "It is not a data frame."
 msgstr ""
 
-#: R/calc-api.R:2804
+#: R/calc-api.R:2871
 msgid "It has the columns %s."
 msgstr ""
 
-#: R/calc-api.R:2806
+#: R/calc-api.R:2873
 msgid "A withheld index has %s."
 msgstr ""
 
-#: R/calc-api.R:2811
+#: R/calc-api.R:2878
 msgid ""
 "The withheld index is malformed: a marked cell has no coordinate, table, or "
 "part."
 msgstr ""
 
-#: R/calc-api.R:2812
+#: R/calc-api.R:2879
 msgid "A row is missing `cell`, `table`, or `part`."
 msgstr ""
 
-#: R/calc-api.R:2813
+#: R/calc-api.R:2880
 msgid ""
 "`withheld_mark()` records all three, so a stored index that lost one was "
 "edited or damaged after it was written."
 msgstr ""
 
-#: R/calc-api.R:2881
+#: R/calc-api.R:2948
 msgid ""
 "The calculated dataset still holds a value under the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:2883
+#: R/calc-api.R:2950
 msgid ""
 "Drop the stale coordinate from the dataset's `withheld` index, or "
 "recalculate the dataset and blank the cell with `withhold_cells()`."
@@ -278,27 +302,27 @@ msgstr ""
 msgid "No ATC group"
 msgstr ""
 
-#: R/calc-tables.R:1619
+#: R/calc-tables.R:1890
 msgid "%s must be a data frame."
 msgstr ""
 
-#: R/calc-tables.R:1624
+#: R/calc-tables.R:1895
 msgid "%s lacks a required column:"
 msgstr ""
 
-#: R/calc-tables.R:1626
+#: R/calc-tables.R:1897
 msgid "%s lacks required columns:"
 msgstr ""
 
-#: R/calc-tables.R:1630
+#: R/calc-tables.R:1901
 msgid "%s and %s must be %s columns."
 msgstr ""
 
-#: R/calc-tables.R:1633
+#: R/calc-tables.R:1904
 msgid "Every window needs %s, with neither date missing."
 msgstr ""
 
-#: R/calc-tables.R:1636
+#: R/calc-tables.R:1907
 msgid "Every window must have a non-missing %s."
 msgstr ""
 
@@ -1115,3 +1139,12 @@ msgid "`%s` holds %d value that cannot be read as a date: %s."
 msgid_plural "`%s` holds %d values that cannot be read as a date: %s."
 msgstr[0] ""
 msgstr[1] ""
+
+#~ msgid "Q1"
+#~ msgstr "Q₁"
+
+#~ msgid "Q2"
+#~ msgstr "Q₂"
+
+#~ msgid "Q3"
+#~ msgstr "Q₃"

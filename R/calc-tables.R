@@ -1463,13 +1463,14 @@ get_antibiotic_utilization_table <- function(
              "q3_ci_lower", "q3_ci_upper")]
       hidden
     })
-  # The family token stands right after the quartile point or the entering
-  # count, so `q1` becomes `q1_share` and its interval `q1_share_ci_lower`
-  # rather than `q1_ci_lower_share`.
+  # The family token stands last in the point, interval and entering-count
+  # names, ahead of a benchmark's `_own` or `_ref` suffix, so `q1` becomes
+  # `q1_share`, its interval `q1_ci_lower_share`, and the entering count
+  # `quartile_departments_share`.
   fam_name <- function(nm) {
     dplyr::case_when(
-      nm == "quartile_departments" ~ paste0(nm, "_", fam),
-      grepl("^q[123]", nm) ~ sub("^(q[123])", paste0("\\1_", fam), nm),
+      nm == "quartile_departments" | grepl("^q[123]", nm) ~
+        paste0(nm, "_", fam),
       .default = nm)
   }
   dplyr::bind_cols(quartiles, purrr::list_rbind(cis)) |>
@@ -1549,8 +1550,8 @@ get_surgery_rate_table <- function(x, use_cache = TRUE) {
 #' @returns A table containing the reference's surgery measures and, per
 #'  measure, the departments' quartiles `q1_share` to `q3_share` and
 #'  `q1_operations` to `q3_operations` with their intervals
-#'  `q1_share_ci_lower` to `q3_share_ci_upper` and
-#'  `q1_operations_ci_lower` to `q3_operations_ci_upper`, which stand
+#'  `q1_ci_lower_share` to `q3_ci_upper_share` and
+#'  `q1_ci_lower_operations` to `q3_ci_upper_operations`, which stand
 #'  empty where a row shows no quartiles, and the number of entering
 #'  departments `quartile_departments_share` and
 #'  `quartile_departments_operations`, which a row states whether its

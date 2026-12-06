@@ -262,10 +262,10 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 | `pooled_operations` | double | Operations per patient operated on. |
 | `ci_lower_operations`, `ci_upper_operations` | double | 95 % gamma interval of the ratio, on the effective counts of §13.1.4; the lower limit never prints below one operation, an open side staying `NA`. |
 | `q1_share`, `q2_share`, `q3_share` | double | The operating departments' quartiles of the share, in per cent (NA where the display test of §13.1.4 is not met). |
-| `q1_share_ci_lower`, `q1_share_ci_upper`, …, `q3_share_ci_upper` | double | Order-statistic 95 % interval of each quartile (§13.1.4 item 1). |
+| `q1_ci_lower_share`, `q1_ci_upper_share`, …, `q3_ci_upper_share` | double | Order-statistic 95 % interval of each quartile (§13.1.4 item 1). |
 | `quartile_departments_share` | integer | Departments entering the share's quartiles. |
 | `q1_operations`, `q2_operations`, `q3_operations` | double | The quartile departments' quartiles of the operations per patient operated on. |
-| `q1_operations_ci_lower`, `q1_operations_ci_upper`, …, `q3_operations_ci_upper` | double | Order-statistic 95 % interval of each quartile, the lower limits cut at one operation. |
+| `q1_ci_lower_operations`, `q1_ci_upper_operations`, …, `q3_ci_upper_operations` | double | Order-statistic 95 % interval of each quartile, the lower limits cut at one operation. |
 | `quartile_departments_operations` | integer | Departments entering the operations' quartiles. |
 
 **Invariants**:

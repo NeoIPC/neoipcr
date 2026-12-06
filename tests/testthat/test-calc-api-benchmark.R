@@ -2226,7 +2226,7 @@ test_that("the benchmark runs over a surgery table serialized before the share
     dplyr::filter(.data$pro_cat == "overall" | .data$n_operations > 0L)
   era <- old |>
     dplyr::reframe(
-      pro_cat = .data$pro_cat, n = .data$n_operations,
+      pro_cat = as.character(.data$pro_cat), n = .data$n_operations,
       pooled = .data$n_operations / .data$n_patients * 100) |>
     dplyr::bind_cols(neoipcr:::poisson_ci_cols(
       old$n_operations, old$n_patients, multiplier = 100)) |>

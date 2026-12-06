@@ -223,73 +223,84 @@ test_that("a department enters the share's quartiles at five infants and the
   # Too few enter either, so neither row shows its quartiles or intervals.
   expect_identical(overall$q1_share, NA_real_)
   expect_identical(overall$q1_operations, NA_real_)
-  expect_identical(overall$q2_share_ci_lower, NA_real_)
-  expect_identical(overall$q1_operations_ci_upper, NA_real_)
+  expect_identical(overall$q2_ci_lower_share, NA_real_)
+  expect_identical(overall$q1_ci_upper_operations, NA_real_)
 })
 
 test_that("the quartile points and their interval rank one set of
            departments: zeros of a group row enter, and a department left
            without patients in it leaves", {
-  # Seven departments, six infants each: three do inguinal hernia repairs
-  # with three of their infants each, four do one neurosurgery on one
-  # infant. The hernia row's quartiles take all seven: the four zeros of the
-  # neurosurgery-only departments are the lowest ranks, and the last of them
-  # is the seventh entering department, whose six infants still pass the
-  # gate. The neurosurgery row counts the same seven departments and shows
-  # nothing: its pooled share of four over forty-two stands below the
-  # gate's figure. When that last department's patients leave the dataset,
-  # the surgery counts keep its procedure but the risk population leaves it
-  # no denominator, it drops out of both rows, and the points and their
-  # order-statistic interval stand over the remaining six departments - the
-  # median of the zeros' ranks moves, so this is not the seven's reading.
+   # Seven departments, six infants each: two of them repair inguinal hernia
+   # in three of their infants each, one in a single infant, three operate
+   # one neurosurgery apiece, and one repairs hernia in two of its infants
+   # besides a neurosurgery in a third. All seven clear the entry minimum of
+   # five patients and enter the hernia row's quartiles: the three zeros of
+   # the neurosurgery-only departments are the lowest ranks, and the
+   # department at two of six stands at the upper rank of the Q1 interval.
+   # The neurosurgery row counts the same seven departments and shows
+   # nothing: its pooled share of four over forty-two gives one operation in
+   # more infants than the entering departments' median denominator. When
+   # the dataset loses the department that repairs hernia in two of its
+   # infants besides its neurosurgery, the surgery counts keep its
+   # procedures but the risk population leaves it no denominator, it drops
+   # out of both rows, and the points and their order-statistic interval
+   # stand over the remaining six departments.
   ds <- make_surgery_ds(
     dept_pats = rep(6L, 7L),
-    dept_operated = c(3L, 3L, 3L, 1L, 1L, 1L, 1L),
-    dept_ops = c(3L, 3L, 3L, 1L, 1L, 1L, 1L),
-    op_codes = c(rep("PAM.MK.AA", 9L), rep("MAA.FA.AA", 4L)))
+    dept_operated = c(3L, 3L, 1L, 1L, 1L, 1L, 3L),
+    dept_ops = c(3L, 3L, 1L, 1L, 1L, 1L, 3L),
+    op_codes = c(rep("PAM.MK.AA", 7L), rep("MAA.FA.AA", 3L),
+                 "PAM.MK.AA", "PAM.MK.AA", "MAA.FA.AA"))
   ref <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
   hernia <- ref[ref$pro_cat == "inguinal_umbilical_hernia_repair", ]
   neuro <- ref[ref$pro_cat == "neurosurgery", ]
   expect_equal(hernia$quartile_departments_share, 7L)
-  # The four zero shares are the lowest ranks: they stand in the points.
-  q7 <- stats::quantile(c(0, 0, 0, 0, 50, 50, 50),
+  # The three zero shares are the lowest ranks: they stand in the points.
+  q7 <- stats::quantile(c(0, 0, 0, 1, 2, 3, 3) / 6 * 100,
                         probs = neoipcr:::quartile_probs, names = FALSE)
   expect_equal(hernia$q1_share, q7[1])
   expect_equal(hernia$q2_share, q7[2])
   expect_equal(hernia$q3_share, q7[3])
   ci7 <- neoipcr:::.order_statistic_quartile_ci(
-    c(0L, 0L, 0L, 0L, 3L, 3L, 3L), rep(6L, 7L), multiplier = 100)
-  expect_equal(hernia$q1_share_ci_lower, ci7$q1_ci_lower)
-  expect_equal(hernia$q2_share_ci_lower, ci7$q2_ci_lower)
-  expect_equal(hernia$q2_share_ci_upper, ci7$q2_ci_upper)
-  expect_equal(hernia$q3_share_ci_upper, ci7$q3_ci_upper)
+    c(0L, 0L, 0L, 1L, 2L, 3L, 3L), rep(6L, 7L), multiplier = 100)
+  expect_equal(hernia$q1_ci_lower_share, ci7$q1_ci_lower)
+  expect_equal(hernia$q1_ci_upper_share, ci7$q1_ci_upper)
+  expect_equal(hernia$q2_ci_lower_share, ci7$q2_ci_lower)
+  expect_equal(hernia$q2_ci_upper_share, ci7$q2_ci_upper)
+  expect_equal(hernia$q3_ci_lower_share, ci7$q3_ci_lower)
+  expect_equal(hernia$q3_ci_upper_share, ci7$q3_ci_upper)
   # The neurosurgery row takes the three hernia-only departments at their 0
-  # too, seven in all; its pooled share stands below the gate's figure.
+  # too, seven in all; it stays hidden on the display test above.
   expect_equal(neuro$quartile_departments_share, 7L)
   expect_identical(neuro$q1_share, NA_real_)
 
-  # The department that operated on one of six infants now operates without
-  # patients: the surgery counts keep its procedure, the risk population
-  # no longer counts its infants, and its share is undefined.
+  # The department that operated on three of six infants now operates
+  # without patients: the surgery counts keep its procedures, the risk
+  # population no longer counts its infants, and its share is undefined.
   ds$patients <- ds$patients[ds$patients$patient_key <= 36L, ]
   ref2 <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
   hernia2 <- ref2[ref2$pro_cat == "inguinal_umbilical_hernia_repair", ]
   neuro2 <- ref2[ref2$pro_cat == "neurosurgery", ]
   expect_equal(hernia2$quartile_departments_share, 6L)
-  q6 <- stats::quantile(c(0, 0, 0, 50, 50, 50),
+  q6 <- stats::quantile(c(0, 0, 0, 1, 3, 3) / 6 * 100,
                         probs = neoipcr:::quartile_probs, names = FALSE)
   expect_equal(hernia2$q1_share, q6[1])
   expect_equal(hernia2$q2_share, q6[2])
   expect_equal(hernia2$q3_share, q6[3])
   ci6 <- neoipcr:::.order_statistic_quartile_ci(
-    c(0L, 0L, 0L, 3L, 3L, 3L), rep(6L, 6L), multiplier = 100)
-  expect_equal(hernia2$q1_share_ci_lower, ci6$q1_ci_lower)
-  expect_equal(hernia2$q2_share_ci_lower, ci6$q2_ci_lower)
-  expect_equal(hernia2$q2_share_ci_upper, ci6$q2_ci_upper)
-  expect_equal(hernia2$q3_share_ci_upper, ci6$q3_ci_upper)
-  # The seventh department's 0 moved the median rank: the six' reading is
-  # not the seven's, so the drop out above is not vacuous.
-  expect_gt(hernia2$q2_share, hernia$q2_share)
+    c(0L, 0L, 0L, 1L, 3L, 3L), rep(6L, 6L), multiplier = 100)
+  expect_equal(hernia2$q1_ci_lower_share, ci6$q1_ci_lower)
+  expect_equal(hernia2$q1_ci_upper_share, ci6$q1_ci_upper)
+  expect_equal(hernia2$q2_ci_lower_share, ci6$q2_ci_lower)
+  expect_equal(hernia2$q2_ci_upper_share, ci6$q2_ci_upper)
+  expect_equal(hernia2$q3_ci_lower_share, ci6$q3_ci_lower)
+  expect_equal(hernia2$q3_ci_upper_share, ci6$q3_ci_upper)
+  # The dropping department stood at the Q1 interval's upper rank and near
+  # the median's: its leaving widens that interval and moves the median, so
+  # the six's reading is not the seven's and the drop out above is not
+  # vacuous.
+  expect_gt(hernia2$q1_ci_upper_share, hernia$q1_ci_upper_share)
+  expect_lt(hernia2$q2_share, hernia$q2_share)
   expect_equal(neuro2$quartile_departments_share, 6L)
   expect_identical(neuro2$q1_share, NA_real_)
 })
@@ -330,13 +341,13 @@ test_that("the quartiles' intervals are the order-statistic ones", {
   expect_equal(overall$q1_share, q[1])
   ci <- neoipcr:::.order_statistic_quartile_ci(
     seq_len(20L), rep(100L, 20L), multiplier = 100)
-  expect_equal(overall$q1_share_ci_lower, ci$q1_ci_lower)
-  expect_equal(overall$q1_share_ci_upper, ci$q1_ci_upper)
+  expect_equal(overall$q1_ci_lower_share, ci$q1_ci_lower)
+  expect_equal(overall$q1_ci_upper_share, ci$q1_ci_upper)
   # A quartile's point stands between the two ranks bounding its interval.
-  expect_gte(overall$q2_share, overall$q2_share_ci_lower)
-  expect_lte(overall$q2_share, overall$q2_share_ci_upper)
-  expect_gte(overall$q2_operations, overall$q2_operations_ci_lower)
-  expect_lte(overall$q2_operations, overall$q2_operations_ci_upper)
+  expect_gte(overall$q2_share, overall$q2_ci_lower_share)
+  expect_lte(overall$q2_share, overall$q2_ci_upper_share)
+  expect_gte(overall$q2_operations, overall$q2_ci_lower_operations)
+  expect_lte(overall$q2_operations, overall$q2_ci_upper_operations)
   # The operations' quartiles: sixteen departments enter at their five
   # infants operated on; every department operates once per infant
   # operated on, so the point quartiles stand at 1 and Q1's lower limit
@@ -344,7 +355,7 @@ test_that("the quartiles' intervals are the order-statistic ones", {
   expect_equal(overall$quartile_departments_operations, 16L)
   expect_equal(overall$q1_operations, 1)
   expect_equal(overall$q2_operations, 1)
-  expect_identical(overall$q1_operations_ci_lower, NA_real_)
+  expect_identical(overall$q1_ci_lower_operations, NA_real_)
 })
 
 test_that("with at least eight degrees of freedom the operations measure keeps
@@ -580,8 +591,8 @@ test_that("pretty_names renames the reference surgery table's twelve measured co
   }
   expect_true(all(c("ci_lower_share", "ci_upper_share",
                     "ci_lower_operations", "ci_upper_operations",
-                    "q1_share_ci_lower", "q3_share_ci_upper",
-                    "q1_operations_ci_lower", "q3_operations_ci_upper",
+                    "q1_ci_lower_share", "q3_ci_upper_share",
+                    "q1_ci_lower_operations", "q3_ci_upper_operations",
                     "quartile_departments_share",
                     "quartile_departments_operations") %in% names(pretty)))
   expect_false("overall" %in% pretty[["Procedure category"]])

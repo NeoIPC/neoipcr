@@ -16,8 +16,8 @@ neoipcr_ds object}
 A table containing the reference's surgery measures and, per
 measure, the departments' quartiles \code{q1_share} to \code{q3_share} and
 \code{q1_operations} to \code{q3_operations} with their intervals
-\code{q1_share_ci_lower} to \code{q3_share_ci_upper} and
-\code{q1_operations_ci_lower} to \code{q3_operations_ci_upper}, which stand
+\code{q1_ci_lower_share} to \code{q3_ci_upper_share} and
+\code{q1_ci_lower_operations} to \code{q3_ci_upper_operations}, which stand
 empty where a row shows no quartiles, and the number of entering
 departments \code{quartile_departments_share} and
 \code{quartile_departments_operations}, which a row states whether its

@@ -995,8 +995,13 @@ get_benchmark_data <- function(...) {
           # surgery table serialized before the share columns asserts that
           # absence); a side carrying only some of them must likewise not be
           # handed the rest, since an assignment below would write a missing
-          # column into its table as 0s and `NA`s it never reported.
-          # A file on disk outlives the code that wrote it.
+          # column into its table as 0s and `NA`s it never reported. Without
+          # the guard, a side lacking all four would still skip the fill at
+          # the zero test below: indexing the absent columns collapses that
+          # test to `logical(0)`, whose `any()` is false. The name guard
+          # makes the skip independent of the zero test, so that a later
+          # change to that test cannot write share columns into a stored
+          # table. A file on disk outlives the code that wrote it.
           if (!all(c(n_col, share_col, lo_col, hi_col) %in% names(tbl)) ||
               !(d_col %in% names(denominators$n_patients)))
             next
