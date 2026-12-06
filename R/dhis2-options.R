@@ -246,19 +246,17 @@
 #'  enrolments not completed — `ACTIVE`, in practice a stay still under
 #'  surveillance, and `CANCELLED`, a stay the team cancelled, which the
 #'  import's pass leaves out — and `"events"` the forms not yet completed;
-#'  both return with their `status`. Where the import's validation pass
-#'  runs it reads both kinds whatever this option names, because rules 19
-#'  and 49, and the attribution warnings 70 to 72, judge every stay of the
-#'  patient's that the import's org units hold and no cancellation ended;
-#'  a form not yet completed there neither
-#'  counts nor is a base, and the pass judges no cancelled stay and builds
-#'  on none. The option then
-#'  decides whether the returned dataset holds them — `"enrollments"`
-#'  without `"events"` excepted, which the pass refuses, as the
-#'  `include_invalid_patients` entry says, since on that dataset rule 43
-#'  cannot tell a missing end form from one that is open. An import with
-#'  `include_invalid_patients = TRUE` reads them only where named, since it
-#'  runs no pass.
+#'  both return with their `status`. Where the import's validation pass runs
+#'  it reads both kinds whatever this option names, because rules 19 and 49,
+#'  and the attribution warnings 70 to 72, judge every stay of the patient's
+#'  that the import's org units hold and no cancellation ended; a form not yet
+#'  completed there neither counts nor is a base, and the pass judges no
+#'  cancelled stay and builds on none. The option then decides whether the
+#'  returned dataset holds them — `"enrollments"` without `"events"` excepted,
+#'  which the pass refuses, as the `include_invalid_patients` entry says,
+#'  since on that dataset rule 43 cannot tell a missing end form from one that
+#'  is open. An import with `include_invalid_patients = TRUE` reads them only
+#'  where named, since it runs no pass.
 #' @param include_notes Include notes into the dataset. Possible values are
 #'  "enrollments" and "events"
 #' @param include_deleted Include deleted records into the dataset.

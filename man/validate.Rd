@@ -93,24 +93,23 @@ record from a warning as from an error.
 
 \section{Context fields}{
 
-Each rule records the fields below in \code{context}, identifies its finding
-by the key named as its level, and is exempted by an exception record
-written at that level: the patient alone for rules 1, 56–58, 65, and 73, the
-patient and the enrolment date for an enrolment-level rule, and the
-event's type and date as well for an event-level rule, the type being one
-the rule concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60
-necrotizing enterocolitis, 9, 14 and 31–34 pneumonia, 10, 15, 22–24, 39
-and 40 surgical procedures, 11, 19, 41, 42, 61 and 70 to 72 surgical site
-infections, 20 and 49 any infection, 50 sepsis or pneumonia, 55
-necrotizing enterocolitis, pneumonia or a surgical site infection; rules
-70 to 72 name the SSI event itself, the procedures they ask about travel
-in the context). An
-enrolment-level rule that compares a form carries that form's event on
-its finding, so a document shows the finding on the form; a record for
-such a rule may name that form's type and date as well, or leave them
-empty, and is refused naming any other type (rules 3, 5, and 45–47 the
-admission form, 2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end
-form; 17, 25, 26, 43, and 48 carry no event).
+Each rule records the fields below in \code{context}, identifies its finding by
+the key named as its level, and is exempted by an exception record written
+at that level: the patient alone for rules 1, 56–58, 65, and 73, the
+patient and the enrolment date for an enrolment-level rule, and the event's
+type and date as well for an event-level rule, the type being one the rule
+concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60 necrotizing
+enterocolitis, 9, 14 and 31–34 pneumonia, 10, 15, 22–24, 39 and 40 surgical
+procedures, 11, 19, 41, 42, 61 and 70 to 72 surgical site infections, 20
+and 49 any infection, 50 sepsis or pneumonia, 55 necrotizing enterocolitis,
+pneumonia or a surgical site infection; rules 70 to 72 name the SSI event
+itself, the procedures they ask about travel in the context). An
+enrolment-level rule that compares a form carries that form's event on its
+finding, so a document shows the finding on the form; a record for such a
+rule may name that form's type and date as well, or leave them empty, and
+is refused naming any other type (rules 3, 5, and 45–47 the admission form,
+2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end form; 17, 25,
+26, 43, and 48 carry no event).
 Dates are \code{Date}, statuses factors, counts integers. A dataset imported
 without incomplete enrolments or events (\code{include_incomplete}) carries no
 \code{status} column for them; the rules then treat every such record as
@@ -360,35 +359,33 @@ the full patient tier
 the context holds the stays' departments with the record's own
 department masked, since the returned dataset does not carry it.
 
-Rules 70 to 72 report what the attribution of the surgical site
-infections could not settle, and are warnings that remove nothing: the
-SSI form names neither a procedure nor a site, so an SSI is attributed by
-date to the most recent surgical procedure of the patient's record, in
-any of its stays, whose follow-up window of 30 or 90 days holds it (its
-windows, endings by a revision and voidings by codes no group takes or by
-codeless forms in \code{.ssi_attribution()}). Rule 70 flags an SSI an earlier
-procedure's window
+Rules 70 to 72 report what the attribution of the surgical site infections
+could not settle, and are warnings that remove nothing: the SSI form names
+neither a procedure nor a site, so an SSI is attributed by date to the most
+recent surgical procedure of the patient's record, in any of its stays,
+whose follow-up window of 30 or 90 days holds it (its windows, endings by a
+revision and voidings by codes no group takes or by codeless forms in
+\code{.ssi_attribution()}). Rule 70 flags an SSI an earlier procedure's window
 holds beside the one it is attributed to: the record cannot tell which
 procedure opened the infected site, which an organ/space infection's
 definition asks of it (\code{procedure_description}, \code{procedure_code}, one
-context row per other holding procedure). Rule 71 flags an SSI two or
-more procedures of the most recent date hold together — the rate counts
-it once, in their group's row where they share a group and otherwise in
-the overall row alone (\code{procedure_description}, \code{procedure_code}, one
-context row per procedure of that date). Rule 72 flags an SSI no
-eligible procedure receives although a procedure form holds it in its
-window: rule 19's error condemns an infection no form holds at all, while
-an attribution voided by a procedure whose codes no group takes or which
-carries no code, a form holding nothing but needle punctures, an unplaced
-code, no code at all, or a procedure on the date of death leaves this
-infection held yet unattributable; it leaves the surgical-site-infection
-rate alone and counts wherever else SSIs count (\code{procedure_description},
-\code{procedure_code}, one context row per holding procedure). The SSI
-recorded as present at the surgery on the date of death leaves with the
-procedure placed there, and none of the three asks; where only a puncture
-stands on that date, no pair forms: the infection is attributed to the
-most recent earlier window that holds it, and only where no window does it
-is warning 72's case.\tabular{lll}{
+context row per other holding procedure). Rule 71 flags an SSI two or more
+procedures of the most recent date hold together — the rate counts it once,
+in their group's row where they share a group and otherwise in the overall
+row alone (\code{procedure_description}, \code{procedure_code}, one context row per
+procedure of that date). Rule 72 flags an SSI no eligible procedure
+receives although a procedure form holds it in its window: rule 19's error
+condemns an infection no form holds at all, while an attribution voided by
+a procedure whose codes no group takes or which carries no code, a form
+holding nothing but needle punctures, an unplaced code, no code at all, or
+a procedure on the date of death leaves this infection held yet
+unattributable; it leaves the surgical-site-infection rate alone and counts
+wherever else SSIs count (\code{procedure_description}, \code{procedure_code}, one
+context row per holding procedure). The SSI recorded as present at the
+surgery on the date of death leaves with the procedure placed there, and
+none of the three asks; where only a puncture stands on that date, no pair
+forms: the infection is attributed to the most recent earlier window that
+holds it, and only where no window does it is warning 72's case.\tabular{lll}{
    Rules \tab Level \tab Context fields \cr
    1 \tab \code{patient_key} \tab none \cr
    2 \tab \code{enrollment_key} \tab none \cr

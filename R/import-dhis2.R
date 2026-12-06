@@ -450,16 +450,15 @@ import_dhis2 <- function(
   metadata$.events_internal_map <- events_result$internal_map
 
   # The reporting period narrows the dataset to the enrolments whose
-  # surveillance ended in it, together with their events and the patients
-  # they leave enrolled. Without the validation pass this runs before the
-  # form data is read: the readers follow the event map, so narrowing it to
-  # the kept events narrows them, and nothing outside the period reaches the
-  # caller. With the pass it runs after rules 19 and 49, and the attribution
-  # warnings 70 to 72, have judged every
-  # stay of the patient record and before the rest of the rules run, so the
-  # rest judge the period's stays as this function always made them: neither
-  # an out-of-period enrolment stripped of its end form nor a patient
-  # stripped of every enrolment is reported as invalid.
+  # surveillance ended in it, together with their events and the patients they
+  # leave enrolled. Without the validation pass this runs before the form data
+  # is read: the readers follow the event map, so narrowing it to the kept
+  # events narrows them, and nothing outside the period reaches the caller.
+  # With the pass it runs after rules 19 and 49, and the attribution warnings
+  # 70 to 72, have judged every stay of the patient record and before the rest
+  # of the rules run, so the rest judge the period's stays as this function
+  # always made them: neither an out-of-period enrolment stripped of its end
+  # form nor a patient stripped of every enrolment is reported as invalid.
   if (!.validation_pass_runs(dataset_options)) {
     narrowed <- narrow_to_surveillance_period(
       patients, enrollments, events,

@@ -520,30 +520,29 @@ validation_rule_context_fields <- function()
 #'
 #' Whether each rule is an error or a warning. [validate()] reports both
 #' alike, and the import's validation pass ([import_dhis2()]) runs both: an
-#' error removes what it flags — rules 19, 29, 30, 33, 34, 37, 38, and 49
-#' the infection they name, every other error the patient record — unless an
+#' error removes what it flags — rules 19, 29, 30, 33, 34, 37, 38, and 49 the
+#' infection they name, every other error the patient record — unless an
 #' exception names the flagged record, and the pass keeps a patient whose
 #' records only warnings flag, counting the records a warning flags in
-#' `validationSummary` beside the
-#' others. A warning flags a record the analyses can use as it
-#' stands although it may hide a mistake the record cannot prove: an
-#' enrolment open for more than 120 days, which may be a stay still going on
-#' (rules 43 and 44), a substance recorded in two slots of a form, most
-#' often one per treatment course, whose days the analyses add up (rule 54),
-#' a record standing under a department other than its stay's, which the
-#' counts answer to the stay's department anyway (rules 64 and 65), a
-#' procedure the group rules cannot settle from its codes alone or whose
-#' codes say something the form's other answers contradict (rules 66 to 69),
-#' a surgical site infection the attribution cannot settle on one eligible
+#' `validationSummary` beside the others. A warning flags a record the
+#' analyses can use as it stands although it may hide a mistake the record
+#' cannot prove: an enrolment open for more than 120 days, which may be a stay
+#' still going on (rules 43 and 44), a substance recorded in two slots of a
+#' form, most often one per treatment course, whose days the analyses add up
+#' (rule 54), a record standing under a department other than its stay's,
+#' which the counts answer to the stay's department anyway (rules 64 and 65),
+#' a procedure the group rules cannot settle from its codes alone or whose
+#' codes say something the form's other answers contradict (rules 66 to 69), a
+#' surgical site infection the attribution cannot settle on one eligible
 #' procedure, which leaves it out of the surgical-site-infection rate while
 #' every other count of infections keeps it (rule 72) — warnings 70 and 71
 #' report an infection an eligible procedure received and leave the rate
-#' untouched — and a patient
-#' with no recorded birth weight beside a recorded gestational age, which
-#' leaves that patient out of the reports of a birth-weight class while the
-#' overall and gestational-age reports keep it (rule 73). The slots
-#' of one substance adding up to more days than the form's antibiotic or
-#' patient days prove a mistake, and are an error (rules 62 and 63).
+#' untouched — and a patient with no recorded birth weight beside a recorded
+#' gestational age, which leaves that patient out of the reports of a
+#' birth-weight class while the overall and gestational-age reports keep it
+#' (rule 73). The slots of one substance adding up to more days than the
+#' form's antibiotic or patient days prove a mistake, and are an error (rules
+#' 62 and 63).
 #'
 #' @returns A character vector named by rule id, in the order of
 #'  [validation_rule_ids()], each element `"error"` or `"warning"`.
@@ -774,24 +773,23 @@ validation_summary <- function(findings)
 #' record from a warning as from an error.
 #'
 #' @section Context fields:
-#' Each rule records the fields below in `context`, identifies its finding
-#' by the key named as its level, and is exempted by an exception record
-#' written at that level: the patient alone for rules 1, 56–58, 65, and 73, the
-#' patient and the enrolment date for an enrolment-level rule, and the
-#' event's type and date as well for an event-level rule, the type being one
-#' the rule concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60
-#' necrotizing enterocolitis, 9, 14 and 31–34 pneumonia, 10, 15, 22–24, 39
-#' and 40 surgical procedures, 11, 19, 41, 42, 61 and 70 to 72 surgical site
-#' infections, 20 and 49 any infection, 50 sepsis or pneumonia, 55
-#' necrotizing enterocolitis, pneumonia or a surgical site infection; rules
-#' 70 to 72 name the SSI event itself, the procedures they ask about travel
-#' in the context). An
-#' enrolment-level rule that compares a form carries that form's event on
-#' its finding, so a document shows the finding on the form; a record for
-#' such a rule may name that form's type and date as well, or leave them
-#' empty, and is refused naming any other type (rules 3, 5, and 45–47 the
-#' admission form, 2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end
-#' form; 17, 25, 26, 43, and 48 carry no event).
+#' Each rule records the fields below in `context`, identifies its finding by
+#' the key named as its level, and is exempted by an exception record written
+#' at that level: the patient alone for rules 1, 56–58, 65, and 73, the
+#' patient and the enrolment date for an enrolment-level rule, and the event's
+#' type and date as well for an event-level rule, the type being one the rule
+#' concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60 necrotizing
+#' enterocolitis, 9, 14 and 31–34 pneumonia, 10, 15, 22–24, 39 and 40 surgical
+#' procedures, 11, 19, 41, 42, 61 and 70 to 72 surgical site infections, 20
+#' and 49 any infection, 50 sepsis or pneumonia, 55 necrotizing enterocolitis,
+#' pneumonia or a surgical site infection; rules 70 to 72 name the SSI event
+#' itself, the procedures they ask about travel in the context). An
+#' enrolment-level rule that compares a form carries that form's event on its
+#' finding, so a document shows the finding on the form; a record for such a
+#' rule may name that form's type and date as well, or leave them empty, and
+#' is refused naming any other type (rules 3, 5, and 45–47 the admission form,
+#' 2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end form; 17, 25,
+#' 26, 43, and 48 carry no event).
 #' Dates are `Date`, statuses factors, counts integers. A dataset imported
 #' without incomplete enrolments or events (`include_incomplete`) carries no
 #' `status` column for them; the rules then treat every such record as
@@ -1041,35 +1039,33 @@ validation_summary <- function(findings)
 #' the context holds the stays' departments with the record's own
 #' department masked, since the returned dataset does not carry it.
 #'
-#' Rules 70 to 72 report what the attribution of the surgical site
-#' infections could not settle, and are warnings that remove nothing: the
-#' SSI form names neither a procedure nor a site, so an SSI is attributed by
-#' date to the most recent surgical procedure of the patient's record, in
-#' any of its stays, whose follow-up window of 30 or 90 days holds it (its
-#' windows, endings by a revision and voidings by codes no group takes or by
-#' codeless forms in `.ssi_attribution()`). Rule 70 flags an SSI an earlier
-#' procedure's window
+#' Rules 70 to 72 report what the attribution of the surgical site infections
+#' could not settle, and are warnings that remove nothing: the SSI form names
+#' neither a procedure nor a site, so an SSI is attributed by date to the most
+#' recent surgical procedure of the patient's record, in any of its stays,
+#' whose follow-up window of 30 or 90 days holds it (its windows, endings by a
+#' revision and voidings by codes no group takes or by codeless forms in
+#' `.ssi_attribution()`). Rule 70 flags an SSI an earlier procedure's window
 #' holds beside the one it is attributed to: the record cannot tell which
 #' procedure opened the infected site, which an organ/space infection's
 #' definition asks of it (`procedure_description`, `procedure_code`, one
-#' context row per other holding procedure). Rule 71 flags an SSI two or
-#' more procedures of the most recent date hold together — the rate counts
-#' it once, in their group's row where they share a group and otherwise in
-#' the overall row alone (`procedure_description`, `procedure_code`, one
-#' context row per procedure of that date). Rule 72 flags an SSI no
-#' eligible procedure receives although a procedure form holds it in its
-#' window: rule 19's error condemns an infection no form holds at all, while
-#' an attribution voided by a procedure whose codes no group takes or which
-#' carries no code, a form holding nothing but needle punctures, an unplaced
-#' code, no code at all, or a procedure on the date of death leaves this
-#' infection held yet unattributable; it leaves the surgical-site-infection
-#' rate alone and counts wherever else SSIs count (`procedure_description`,
-#' `procedure_code`, one context row per holding procedure). The SSI
-#' recorded as present at the surgery on the date of death leaves with the
-#' procedure placed there, and none of the three asks; where only a puncture
-#' stands on that date, no pair forms: the infection is attributed to the
-#' most recent earlier window that holds it, and only where no window does it
-#' is warning 72's case.
+#' context row per other holding procedure). Rule 71 flags an SSI two or more
+#' procedures of the most recent date hold together — the rate counts it once,
+#' in their group's row where they share a group and otherwise in the overall
+#' row alone (`procedure_description`, `procedure_code`, one context row per
+#' procedure of that date). Rule 72 flags an SSI no eligible procedure
+#' receives although a procedure form holds it in its window: rule 19's error
+#' condemns an infection no form holds at all, while an attribution voided by
+#' a procedure whose codes no group takes or which carries no code, a form
+#' holding nothing but needle punctures, an unplaced code, no code at all, or
+#' a procedure on the date of death leaves this infection held yet
+#' unattributable; it leaves the surgical-site-infection rate alone and counts
+#' wherever else SSIs count (`procedure_description`, `procedure_code`, one
+#' context row per holding procedure). The SSI recorded as present at the
+#' surgery on the date of death leaves with the procedure placed there, and
+#' none of the three asks; where only a puncture stands on that date, no pair
+#' forms: the infection is attributed to the most recent earlier window that
+#' holds it, and only where no window does it is warning 72's case.
 #'
 #' | Rules | Level | Context fields |
 #' |---|---|---|

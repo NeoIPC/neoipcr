@@ -2274,24 +2274,24 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   ends, on its date, the window of every earlier surgical procedure of the patient record and opens its own: the form
   names neither the procedure revised nor its area, which the protocol's "revision in the same area" would need. A
   revision whose codes no group takes, held pending or placed nowhere, or which carries no code at all (§13.9.2), on any
-  date but that of death, ends the earlier windows as well and opens none. A record whose codes are no surgical procedure (§13.9.1), such as a catheter's insertion or a needle
-  puncture, neither ends nor opens a window. A procedure on the date of a surveillance-end form that records the
-  patient's death, whatever its codes and a revision included, is absent for attribution: it ends no window, voids no
-  attribution, and takes no SSI but one recorded as present at its own surgery, which leaves with it (Counted); any
-  other SSI of that date goes to the most recent earlier surgical procedure whose window holds it, as NHSN, which
-  completes no denominator form for a patient who dies in the operating room, cannot attribute an SSI to such a
-  procedure (ch. 9, pp. 9-20 and 9-27). An SSI that another surgical procedure's window also holds goes to the most
-  recent all the same, and the validation reports it as a warning, since the form cannot say which procedure opened the
-  infected site, as the definition of an organ/space SSI requires; a group can thus take an SSI of another group's
-  earlier procedure, a frenotomy or a chest drain included, while the overall rate is unaffected, which the methods
-  texts say. Where 2 or more surgical procedures of the most recent date hold the SSI in their windows, these candidates
-  take it once: in their group's row where they share a group, and otherwise in the overall row alone, and in a
-  stratum's row only where they share the stratum, otherwise in their group's total alone; the validation reports this
-  too. An SSI's eligible procedure is the surgical procedure, or the candidates of 1 date, to which these rules
-  attribute it and which the next sentence does not void. An SSI within the window that a procedure whose codes no group
-  takes, or one that carries no code, would open on any date but that of death, has no eligible procedure where that
-  procedure falls on the date of
-  the most recent surgical procedure whose window holds the SSI, or later, even though that surgical procedure's window
+  date but that of death, ends the earlier windows as well and opens none. A record whose codes are no surgical
+  procedure (§13.9.1), such as a catheter's insertion or a needle puncture, neither ends nor opens a window. A procedure
+  on the date of a surveillance-end form that records the patient's death, whatever its codes and a revision included,
+  is absent for attribution: it ends no window, voids no attribution, and takes no SSI but one recorded as present at
+  its own surgery, which leaves with it (Counted); any other SSI of that date goes to the most recent earlier surgical
+  procedure whose window holds it, as NHSN, which completes no denominator form for a patient who dies in the operating
+  room, cannot attribute an SSI to such a procedure (ch. 9, pp. 9-20 and 9-27). An SSI that another surgical procedure's
+  window also holds goes to the most recent all the same, and the validation reports it as a warning, since the form
+  cannot say which procedure opened the infected site, as the definition of an organ/space SSI requires; a group can
+  thus take an SSI of another group's earlier procedure, a frenotomy or a chest drain included, while the overall rate
+  is unaffected, which the methods texts say. Where 2 or more surgical procedures of the most recent date hold the SSI
+  in their windows, these candidates take it once: in their group's row where they share a group, and otherwise in the
+  overall row alone, and in a stratum's row only where they share the stratum, otherwise in their group's total alone;
+  the validation reports this too. An SSI's eligible procedure is the surgical procedure, or the candidates of 1 date,
+  to which these rules attribute it and which the next sentence does not void. An SSI within the window that a procedure
+  whose codes no group takes, or one that carries no code, would open on any date but that of death, has no eligible
+  procedure where that procedure falls on the date of the most recent surgical procedure whose window holds the SSI, or
+  later, even though that surgical procedure's window
   holds it too. Such an SSI, and any other that no eligible procedure's window holds, leaves the rate, as the protocol
   leaves out an SSI after surgery elsewhere, although here a surgical procedure may be recorded (§13.10). The validation
   reports as an error an SSI that no procedure form of its patient record holds in the window that the form's date and

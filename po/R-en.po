@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-05 22:08+0100\n"
+"POT-Creation-Date: 2026-12-06 09:19+0100\n"
 "PO-Revision-Date: 2025-05-27 16:56+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -652,15 +652,15 @@ msgid ""
 "%s"
 msgstr ""
 
-#: R/import-dhis2.R:920
+#: R/import-dhis2.R:919
 msgid "DHIS2 version %s is outside neoipcr's supported range."
 msgstr ""
 
-#: R/import-dhis2.R:922
+#: R/import-dhis2.R:921
 msgid "Supported DHIS2 lines: %s."
 msgstr ""
 
-#: R/import-dhis2.R:925
+#: R/import-dhis2.R:924
 msgid ""
 "Reading an unsupported server is unverified: it may fail outright, or return "
 "incomplete data without reporting an error."
@@ -871,7 +871,7 @@ msgid ""
 "code, which this dataset does not carry."
 msgstr ""
 
-#: R/validation-exceptions.R:338 R/validation.R:620
+#: R/validation-exceptions.R:338 R/validation.R:619
 msgid "Got %s."
 msgstr ""
 
@@ -1022,31 +1022,31 @@ msgstr ""
 msgid "%s in key form must name existing rules through integer keys."
 msgstr ""
 
-#: R/validation.R:616
+#: R/validation.R:615
 msgid "%s must be a result of %s."
 msgstr ""
 
-#: R/validation.R:618
+#: R/validation.R:617
 msgid "It carries no %s attribute."
 msgstr ""
 
-#: R/validation.R:1143
+#: R/validation.R:1139
 msgid "%s must be a vector of whole numbers naming validation rules."
 msgstr ""
 
-#: R/validation.R:1149
+#: R/validation.R:1145
 msgid "%s names validation rules that do not exist."
 msgstr ""
 
-#: R/validation.R:1151
+#: R/validation.R:1147
 msgid "Unknown rule id: %s."
 msgstr ""
 
-#: R/validation.R:1153
+#: R/validation.R:1149
 msgid "Unknown rule ids: %s."
 msgstr ""
 
-#: R/validation.R:1154
+#: R/validation.R:1150
 msgid "The rules are numbered %d to %d; see %s."
 msgstr ""
 
