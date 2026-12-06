@@ -230,21 +230,21 @@ test_that("a department enters the share's quartiles at five infants and the
 test_that("the quartile points and their interval rank one set of
            departments: zeros of a group row enter, and a department left
            without patients in it leaves", {
-   # Seven departments, six infants each: two of them repair inguinal hernia
-   # in three of their infants each, one in a single infant, three operate
-   # one neurosurgery apiece, and one repairs hernia in two of its infants
-   # besides a neurosurgery in a third. All seven clear the entry minimum of
-   # five patients and enter the hernia row's quartiles: the three zeros of
-   # the neurosurgery-only departments are the lowest ranks, and the
-   # department at two of six stands at the upper rank of the Q1 interval.
-   # The neurosurgery row counts the same seven departments and shows
-   # nothing: its pooled share of four over forty-two gives one operation in
-   # more infants than the entering departments' median denominator. When
-   # the dataset loses the department that repairs hernia in two of its
-   # infants besides its neurosurgery, the surgery counts keep its
-   # procedures but the risk population leaves it no denominator, it drops
-   # out of both rows, and the points and their order-statistic interval
-   # stand over the remaining six departments.
+  # Seven departments, six infants each: two of them repair inguinal hernia
+  # in three of their infants each, one in a single infant, three operate
+  # one neurosurgery apiece, and one repairs hernia in two of its infants
+  # besides a neurosurgery in a third. All seven clear the entry minimum of
+  # five patients and enter the hernia row's quartiles: the three zeros of
+  # the neurosurgery-only departments are the lowest ranks, and the
+  # department at two of six stands at the upper rank of the Q1 interval.
+  # The neurosurgery row counts the same seven departments and shows
+  # nothing: its pooled share of four over forty-two gives one operation in
+  # more infants than the entering departments' median denominator. When
+  # the dataset loses the department that repairs hernia in two of its
+  # infants besides its neurosurgery, the surgery counts keep its
+  # procedures but the risk population leaves it no denominator, it drops
+  # out of both rows, and the points and their order-statistic interval
+  # stand over the remaining six departments.
   ds <- make_surgery_ds(
     dept_pats = rep(6L, 7L),
     dept_operated = c(3L, 3L, 1L, 1L, 1L, 1L, 3L),
@@ -274,9 +274,10 @@ test_that("the quartile points and their interval rank one set of
   expect_equal(neuro$quartile_departments_share, 7L)
   expect_identical(neuro$q1_share, NA_real_)
 
-  # The department that operated on three of six infants now operates
-  # without patients: the surgery counts keep its procedures, the risk
-  # population no longer counts its infants, and its share is undefined.
+  # The department that repairs hernia in two of its infants besides its
+  # neurosurgery now operates without patients: the surgery counts keep
+  # its procedures, the risk population no longer counts its infants, and
+  # its share is undefined.
   ds$patients <- ds$patients[ds$patients$patient_key <= 36L, ]
   ref2 <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
   hernia2 <- ref2[ref2$pro_cat == "inguinal_umbilical_hernia_repair", ]

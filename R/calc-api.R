@@ -1007,6 +1007,14 @@ get_benchmark_data <- function(...) {
             next
           zero <- !is.na(tbl[[n_col]]) & tbl[[n_col]] == 0L &
             is.na(tbl[[share_col]])
+          # A row whose count and share the side withholds reads like a row
+          # it lacks once the join has set the blanked count to 0: the
+          # marker keeps the fill off it, as in the antibiotic fill above,
+          # so the fill writes no zero-event bound over a real one the
+          # withholding left standing.
+          marker <- paste0(neoipcr_withheld_measure_column, sfx)
+          if (marker %in% names(tbl))
+            zero <- zero & !(!is.na(tbl[[marker]]) & tbl[[marker]])
           if (!any(zero) || !isTRUE(denominators$n_patients[[d_col]] > 0))
             next
           tbl[[share_col]][zero] <- 0

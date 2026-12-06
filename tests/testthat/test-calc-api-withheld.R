@@ -1137,7 +1137,9 @@ test_that("the surgery table's zero-event share fill respects the withheld marke
   # value would let a withheld row be recomputed as a zero-event one and lose
   # its real upper bound. The operations measure takes no fill, so its bounds
   # stay empty. A row the department lacks still gets its share bounds; the
-  # reference's row with a withheld count keeps its real upper bound.
+  # reference's row with a withheld count keeps its real upper bound, as the
+  # department's row with a withheld count and share keeps the upper bound
+  # its own table built.
   ds <- make_calc_test_ds()
   srt <- "surgery_rate_table"
   own <- calculate_department_data(ds, use_cache = FALSE)
@@ -1163,6 +1165,22 @@ test_that("the surgery table's zero-event share fill respects the withheld marke
   expect_true(is.na(merged[[srt]]$n_patients_operated_ref[mw]))
   expect_equal(merged[[srt]]$ci_upper_share_ref[mw],
                plain[[srt]]$ci_upper_share_ref[wo])
+  # The department's own overall row, withholding its count, share, and
+  # lower bound but not the upper bound its table built. The blanked count
+  # and missing share read to the fill like a row the department lacks; its
+  # marker keeps the fill's zero-event upper bound from standing in place of
+  # the real one.
+  withheld_own <- withhold_cells(
+    own, srt, part = "n_patients_operated", keys = c(pro_cat = "overall"))
+  withheld_own <- withhold_cells(
+    withheld_own, srt, part = "pooled_share", keys = c(pro_cat = "overall"))
+  withheld_own <- withhold_cells(
+    withheld_own, srt, part = "ci_lower_share", keys = c(pro_cat = "overall"))
+  merged_own <- get_benchmark_data(own = withheld_own, ref = ref)
+  mwo <- which(merged_own[[srt]]$pro_cat == "overall")
+  expect_true(is.na(merged_own[[srt]]$n_patients_operated_own[mwo]))
+  expect_equal(merged_own[[srt]]$ci_upper_share_own[mwo],
+               plain[[srt]]$ci_upper_share_own[wo])
 })
 
 test_that("a withheld share of a genuine zero row stays blank through the benchmark", {
