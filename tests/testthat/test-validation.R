@@ -1,7 +1,7 @@
 # Tests for R/validation.R — validate() orchestrator and validation_rules registry.
 
-test_that("validation_rules registry has 69 entries with an id, a level and a function each", {
-  expect_equal(length(neoipcr:::validation_rules), 69L)
+test_that("validation_rules registry gives every rule an id, a level and a function", {
+  expect_equal(length(neoipcr:::validation_rules), 72L)
   for (entry in neoipcr:::validation_rules) {
     expect_true(all(c("id", "level", "fun") %in% names(entry)))
     expect_true(is.integer(entry$id))
@@ -115,7 +115,7 @@ test_that("validation_rule_ids is exported and lists the registry in order", {
   namespace <- readLines(system.file("NAMESPACE", package = "neoipcr"))
   expect_true("export(validation_rule_ids)" %in% namespace)
   # Rule 16 is retired, and the ids skip those not in use.
-  expect_identical(neoipcr::validation_rule_ids(), c(1:15, 17:69, 73L))
+  expect_identical(neoipcr::validation_rule_ids(), c(1:15, 17:73L))
   expect_true("export(validation_rule_context_fields)" %in% namespace)
   fields <- neoipcr::validation_rule_context_fields()
   expect_identical(names(fields), as.character(neoipcr::validation_rule_ids()))
@@ -149,7 +149,8 @@ test_that("validation_rule_severities is exported and marks the warning rules", 
   # Rule 73 queries a missing birth weight without removing the record: the
   # infants it finds stay in every report but those of a birth-weight class.
   expect_identical(names(severities)[severities == "warning"],
-                   c("43", "44", "54", "64", "65", "66", "67", "68", "69", "73"))
+                    c("43", "44", "54", "64", "65", "66", "67", "68", "69",
+                      "70", "71", "72", "73"))
   expect_true(all(severities[severities != "warning"] == "error"))
   # Rule 54's pairs that prove a mistake are rule 62's, an error.
   expect_identical(severities[["62"]], "error")

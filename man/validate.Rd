@@ -66,8 +66,10 @@ from the result as \code{validate()} returned it.
 \description{
 Runs every registered validation rule, or the subset named in \code{rules}, over
 the dataset and returns the records each rule flags. \code{\link[=import_dhis2]{import_dhis2()}} runs
-it by default and removes the patients an error flags from the dataset,
-keeping those only a warning flags (see the section on severities below);
+it by default and removes from the dataset what an error flags — rules
+19, 29, 30, 33, 34, 37, 38, and 49 the infection they name, every other
+error the patient — keeping those only a warning flags (see the section
+on severities below);
 call it directly on a dataset imported with \code{include_invalid_patients = TRUE} to see which records would be flagged and why.
 }
 \details{
@@ -82,30 +84,32 @@ An error flags a record the analyses cannot use as recorded. A warning
 flags one they can, although it may hide a mistake the record cannot prove;
 \code{\link[=validation_rule_severities]{validation_rule_severities()}} gives each rule's severity: a few rules are
 warnings, and every other rule is an error. \code{validate()} reports both alike;
-the import's validation pass removes the patient records an error
-flags and keeps those only a warning flags, counting both in its
+the import's validation pass removes what an error flags — rules 19, 29,
+30, 33, 34, 37, 38, and 49 the infection they name, every other error the
+patient — and keeps those only a warning flags, counting both in its
 \code{validationSummary} (see \code{\link[=import_dhis2]{import_dhis2()}}). An exception exempts a
 record from a warning as from an error.
 }
 
 \section{Context fields}{
 
-Each rule records the fields below in \code{context}, identifies its finding
-by the key named as its level, and is exempted by an exception record
-written at that level: the patient alone for rules 1, 56–58, 65, and 73, the
-patient and the enrolment date for an enrolment-level rule, and the
-event's type and date as well for an event-level rule, the type being one
-the rule concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60
-necrotizing enterocolitis, 9, 14 and 31–34 pneumonia, 10, 15, 22–24, 39
-and 40 surgical procedures, 11, 19, 41, 42 and 61 surgical site
-infections, 20 and 49 any infection, 50 sepsis or pneumonia, 55
-necrotizing enterocolitis, pneumonia or a surgical site infection). An
-enrolment-level rule that compares a form carries that form's event on
-its finding, so a document shows the finding on the form; a record for
-such a rule may name that form's type and date as well, or leave them
-empty, and is refused naming any other type (rules 3, 5, and 45–47 the
-admission form, 2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end
-form; 17, 25, 26, 43, and 48 carry no event).
+Each rule records the fields below in \code{context}, identifies its finding by
+the key named as its level, and is exempted by an exception record written
+at that level: the patient alone for rules 1, 56–58, 65, and 73, the
+patient and the enrolment date for an enrolment-level rule, and the event's
+type and date as well for an event-level rule, the type being one the rule
+concerns (rules 7, 12, 27–30 and 59 sepsis, 8, 13, 35–38 and 60 necrotizing
+enterocolitis, 9, 14 and 31–34 pneumonia, 10, 15, 22–24, 39 and 40 surgical
+procedures, 11, 19, 41, 42, 61 and 70 to 72 surgical site infections, 20
+and 49 any infection, 50 sepsis or pneumonia, 55 necrotizing enterocolitis,
+pneumonia or a surgical site infection; rules 70 to 72 name the SSI event
+itself, the procedures they ask about travel in the context). An
+enrolment-level rule that compares a form carries that form's event on its
+finding, so a document shows the finding on the form; a record for such a
+rule may name that form's type and date as well, or leave them empty, and
+is refused naming any other type (rules 3, 5, and 45–47 the admission form,
+2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end form; 17, 25,
+26, 43, and 48 carry no event).
 Dates are \code{Date}, statuses factors, counts integers. A dataset imported
 without incomplete enrolments or events (\code{include_incomplete}) carries no
 \code{status} column for them; the rules then treat every such record as
@@ -162,15 +166,37 @@ caught through its enrolment — rules 12 to 15 for a sepsis, necrotizing
 enterocolitis, pneumonia or procedure of the death enrolment, this rule
 or 17 for another enrolment — except a surgical site infection, which no
 rule places against the death. Rules 47 to 49 read the patient's other
-enrolments, so under a surveillance-end period, which leaves out the
-enrolments that ended outside it before the pass, a finding that needs an
-earlier stay, a death recorded on it or an infection on it is lost with
-that stay; the Validation Report sets no period.
+enrolments. \code{\link[=import_dhis2]{import_dhis2()}} fetches the patient's every stay before the
+reporting period narrows the dataset and judges rules 19 and 49, and the
+attribution warnings 70 to 72, over all of them, so a repeat's 14 days
+and a surgical site infection's window and attribution are settled even
+by an infection or a procedure of another period's or a
+not-yet-completed stay; the returned dataset holds neither that stay nor
+a finding flagged on an event of it, the import keeping a wide finding
+where the event it flags stands in the dataset — while the context of
+warnings 70 to 72 can name a procedure of a stay it does not hold.
+Rules 47 and 48
+judge the dataset after the narrowing, and a later \code{validate()} sees
+only the stays the dataset holds: under a surveillance-end period, a
+finding that needs an earlier stay, a death recorded on it or an
+infection on it is lost with that stay. The Validation Report sets no
+period and judges every stay.
 
-Rule 49 flags an infection event recorded fewer than 14 days after the
-patient's previous event of the same type, across the patient's
-enrolments, with both dates and \code{days_between}; an undated event is not
-placed in the sequence. Rule 50 flags a device-associated sepsis or
+Rule 49 flags an infection event that begins fewer than 14 days after the
+patient's previous infection of the same type that is itself no repeat,
+across the patient's enrolments, with both dates and \code{days_between}: a
+failing repeat resets nothing, while an infection another rule leaves out
+starts the 14 days. Of two infections of one type on one date, the one
+without a microbiologically confirmed infectious agent fails, and of two
+alike the one created later, by the \code{infection_rank} the import gives the
+infection forms; an undated event is not placed in the sequence. A repeat
+an exception keeps counts as a base like any infection that passes, so the
+infection after it is judged from that repeat's date; the excepted repeat
+itself stays unreported. Rules 19 and 49, and warnings 70 to 72, read
+only completed forms of enrolments that are not cancelled: a form not
+yet completed, or on a cancelled stay, is neither judged nor a base nor
+a window.
+Rule 50 flags a device-associated sepsis or
 pneumonia on an enrolment whose completed surveillance-end form counts no
 day of that device, \code{device} being \code{cvc}, \code{pvc}, \code{niv} or \code{inv} and
 \code{device_days} the count; an enrolment without a completed
@@ -320,16 +346,46 @@ side of the pair proves no difference, and the import leaves a side empty
 where the department it names is not among the imported departments.
 Rule 65
 flags a patient whose own department differs from the department of every
-stay of the patient (\code{department_key}, beside \code{enrollment_department_key},
-one context row per stay); a patient whose record sits in the department
-of one of its stays stays silent even where another stay sits elsewhere,
-which is what a transfer within the network looks like, and a patient
-without stays or without a department of its own has nothing to compare.
-A period-limited import judges the patient on the stays it read before
-the period narrowed the dataset, so a transfer within the network stays
-silent there too. Below the full patient tier the context holds the
-stays' departments with the record's own department masked, since the
-returned dataset does not carry it.\tabular{lll}{
+stay of the patient that is not cancelled (\code{department_key}, beside
+\code{enrollment_department_key}, one context row per stay): a cancelled stay
+covers no department, and a patient whose record sits in the department
+of one of its stays that are not cancelled stays silent even where
+another stay sits elsewhere, which is what a transfer within the network
+looks like; a patient with no stay that is not cancelled or without a
+department of its own has nothing to compare. A period-limited import
+makes the comparison on the stays it read before the period narrowed the
+dataset, so a transfer within the network stays silent there too. Below
+the full patient tier
+the context holds the stays' departments with the record's own
+department masked, since the returned dataset does not carry it.
+
+Rules 70 to 72 report what the attribution of the surgical site infections
+could not settle, and are warnings that remove nothing: the SSI form names
+neither a procedure nor a site, so an SSI is attributed by date to the most
+recent surgical procedure of the patient's record, in any of its stays,
+whose follow-up window of 30 or 90 days holds it (its windows, endings by a
+revision and voidings by codes no group takes or by codeless forms in
+\code{.ssi_attribution()}). Rule 70 flags an SSI an earlier procedure's window
+holds beside the one it is attributed to: the record cannot tell which
+procedure opened the infected site, which an organ/space infection's
+definition asks of it (\code{procedure_description}, \code{procedure_code}, one
+context row per other holding procedure). Rule 71 flags an SSI two or more
+procedures of the most recent date hold together — the rate counts it once,
+in their group's row where they share a group and otherwise in the overall
+row alone (\code{procedure_description}, \code{procedure_code}, one context row per
+procedure of that date). Rule 72 flags an SSI no eligible procedure
+receives although a procedure form holds it in its window: rule 19's error
+condemns an infection no form holds at all, while an attribution voided by
+a procedure whose codes no group takes or which carries no code, a form
+holding nothing but needle punctures, an unplaced code, no code at all, or
+a procedure on the date of death leaves this infection held yet
+unattributable; it leaves the surgical-site-infection rate alone and counts
+wherever else SSIs count (\code{procedure_description}, \code{procedure_code}, one
+context row per holding procedure). The SSI recorded as present at the
+surgery on the date of death leaves with the procedure placed there, and
+none of the three asks; where only a puncture stands on that date, no pair
+forms: the infection is attributed to the most recent earlier window that
+holds it, and only where no window does it is warning 72's case.\tabular{lll}{
    Rules \tab Level \tab Context fields \cr
    1 \tab \code{patient_key} \tab none \cr
    2 \tab \code{enrollment_key} \tab none \cr
@@ -371,6 +427,13 @@ returned dataset does not carry it.\tabular{lll}{
    63 \tab \code{enrollment_key} \tab \code{substance_code}, \code{substance}, \code{substance_days}, \code{patient_days} — one finding per substance and form \cr
    64 \tab \code{event_key} \tab \code{event_department_key}, \code{enrollment_department_key} — one finding per drifted event \cr
    65 \tab \code{patient_key} \tab \code{department_key}, \code{enrollment_department_key} — one finding per patient, one row per stay \cr
+   66 \tab \code{event_key} \tab \code{wound_class}, \code{procedure_code} — the code whose tract the class I wound on the form contradicts \cr
+   67 \tab \code{event_key} \tab \code{procedure_code} — the approach code that places the procedure alone \cr
+   68 \tab \code{event_key} \tab \code{procedure_code} — the code no group takes, or whose group the partners queried \cr
+   69 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — the percutaneous drainage the procedure carries \cr
+   70 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure whose window also holds the infection, besides the one it is attributed to \cr
+   71 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure of the most recent date holding the infection \cr
+   72 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure form whose window holds the infection \cr
    73 \tab \code{patient_key} \tab none \cr
 }
 }

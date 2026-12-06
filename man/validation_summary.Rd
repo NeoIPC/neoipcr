@@ -31,10 +31,11 @@ names for it, so a rule that records several findings on one record, as
 rules 51 to 54 do, counts that record once. These are the counts
 \code{\link[=import_dhis2]{import_dhis2()}} stores as \code{validationSummary}, which splits the flagged
 records by severity (\code{\link[=validation_rule_severities]{validation_rule_severities()}}): those an error
-flagged, which it removed with their patients (\code{n_removed}), and those a
-warning flagged (\code{n_warned}), which it kept unless an error flagged a
-record of the same patient. Here a rule's flagged records are counted
-whatever its severity.
+flagged and the pass removed (\code{n_removed}) — rules 19, 29, 30, 33, 34,
+37, 38, and 49 the infection they name, every other error the patient —
+and those a warning flagged (\code{n_warned}), which it kept unless an error
+flagged a record of the same patient. Here a rule's flagged records are
+counted whatever its severity.
 }
 \seealso{
 Other validation:

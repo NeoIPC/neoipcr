@@ -8,26 +8,61 @@
 # organism at a site already infected, rather than a new infection.
 .infection_min_interval_days <- 14L
 
-# Find infection events recorded fewer than `.infection_min_interval_days`
-# after the patient's previous event of the same type, across the patient's
-# enrolments. The later event of each such pair is the finding, with both
-# dates and the days between; an event without a date cannot be placed and
-# is left out of the sequence. Two events of one type on one day are
-# ordered by key, which the import assigns arbitrarily, so which of the two
-# carries the finding is arbitrary too; either is the repeat of the other.
+# Find infection events that begin fewer than `.infection_min_interval_days`
+# days after the patient's previous infection of the same type that is
+# itself no repeat, across the patient's enrolments. Only completed forms of
+# enrolments that are not cancelled are read: a not-yet-completed form and a
+# cancelled stay neither judge nor base, so that `validate()` finds what
+# the import's pass finds. The walk reads only dates, confirmation, rank and
+# the exception list: a failing repeat that no exception keeps resets
+# nothing and never becomes the base the next infection is judged against,
+# while a repeat an exception keeps is an infection the protocol accepts and
+# opens the next interval. An infection the other validation rules flag is a
+# base too, because this rule reads none of them.
+# Each is the finding, with both dates and the days between; an event
+# without a date cannot be placed and is left out of the sequence. Two
+# infections of one type on one date are ordered by microbiological
+# confirmation, the unconfirmed one failing, and of two alike by the
+# infection rank the import gives, so that the later-created fails. The
+# walk covers every stay of the patient the dataset holds.
 validation_rule_49 <- function(x, exceptions)
 {
   check_neoipcr_ds(x)
+  if (!"infection_rank" %in% names(x$events) ||
+      !"no_pos_culture" %in% names(x$sepsisData) ||
+      !"sec_bsi" %in% names(x$necData) ||
+      !all(c("sec_bsi", "microbiological_test_result") %in%
+           names(x$pneumoniaData)) ||
+      !all(c("sec_bsi", "infection_type", "organisms_superf",
+             "organisms_deep", "organisms_organ") %in% names(x$ssiData)) ||
+      !all(c("secondary_bsi", "pathogen_key") %in%
+           names(x$infectiousAgentFindings)))
+    return(.rule_skipped(
+      49L, "the infection rank on the events, the items that decide which infectious-agent slots count on the sepsis, NEC, pneumonia, and SSI forms, and the findings' secondary-BSI flag and infectious agent"))
 
-  x$events |>
+  confirmed_events <- .counted_infectious_agent_findings(x) |>
+    dplyr::distinct(.data$event_key) |>
+    dplyr::pull("event_key")
+
+  excepted_events <- .rule_exceptions(exceptions, 49L) |>
+    dplyr::pull("event_key")
+
+  non_cancelled <- .non_cancelled_enrolment_keys(x)
+
+  .completed_events(x) |>
     dplyr::filter(.data$event_type_key %in% .infection_event_types &
-                  !is.na(.data$occurredAt)) |>
+                  !is.na(.data$occurredAt) &
+                  .data$enrollment_key %in% non_cancelled) |>
     dplyr::select("patient_key", "enrollment_key", "event_key",
-                  "event_type_key", "occurredAt") |>
+                  "event_type_key", "occurredAt", "infection_rank") |>
+    dplyr::mutate(confirmed = .data$event_key %in% confirmed_events,
+                  excepted = .data$event_key %in% excepted_events) |>
     dplyr::arrange(.data$patient_key, .data$event_type_key,
-                   .data$occurredAt, .data$event_key) |>
+                   .data$occurredAt, !.data$confirmed,
+                   .data$infection_rank) |>
     dplyr::mutate(
-      occurredAt_previous = dplyr::lag(.data$occurredAt),
+      occurredAt_previous = .previous_non_repeat(.data$occurredAt,
+                                                 .data$excepted),
       .by = c("patient_key", "event_type_key")) |>
     dplyr::mutate(
       days_between = as.integer(.data$occurredAt - .data$occurredAt_previous)) |>
@@ -43,6 +78,26 @@ validation_rule_49 <- function(x, exceptions)
       event_key      = .data$event_key,
       context        = .data$context,
       .keep = "none")
+}
+
+# The infection each infection of one patient and type, in order, is
+# judged against: the previous one that is itself no repeat, `NA` for the
+# patient's first. A failing repeat that no exception keeps resets nothing
+# and never becomes the base; a repeat an exception keeps is an infection
+# the protocol accepts, so it starts the interval like any other. The rows
+# arrive in the rule's order, date, then confirmation, then rank, with
+# `excepted` marking each one the exception list keeps for this rule.
+.previous_non_repeat <- function(occurredAt, excepted)
+{
+  previous <- as.Date(rep(NA_real_, length(occurredAt)))
+  base     <- as.Date(NA)
+  for (i in seq_along(occurredAt)) {
+    previous[i] <- base
+    if (is.na(base) || excepted[i] ||
+        occurredAt[i] - base >= .infection_min_interval_days)
+      base <- occurredAt[i]
+  }
+  previous
 }
 
 # The device each device-association value names on each infection form,
