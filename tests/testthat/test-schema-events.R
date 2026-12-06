@@ -30,7 +30,7 @@ test_that("events_cols: 'pseudo' mode is strictly event_key only", {
   expect_identical(names(schema), "event_key")
 })
 
-test_that("events_cols: 'full' minimal — event_key + occurredAt + event_type_key + enrollment_key + patient_key + followup", {
+test_that("events_cols: 'full' minimal — event_key + occurredAt + infection_rank + event_type_key + enrollment_key + patient_key + followup", {
   opts <- dhis2_dataset_options(
     include_event      = "full",
     include_enrollment = "full",
@@ -43,7 +43,7 @@ test_that("events_cols: 'full' minimal — event_key + occurredAt + event_type_k
   # further down.
   expect_identical(
     names(schema),
-    c("event_key", "occurredAt", "event_type_key",
+    c("event_key", "occurredAt", "infection_rank", "event_type_key",
       "enrollment_key", "patient_key", "followup"))
 })
 

@@ -39,18 +39,21 @@ validation_rule_64 <- function(x, exceptions)
       .keep = "none")
 }
 
-# Find patients whose own department none of their stays stands under. A
-# patient holds no single stay, so the comparison is against every stay at
-# once: a record sitting in the department of one of its stays is left
-# alone even where another stay sits elsewhere, which is what a transfer
-# within the network looks like. A stay without a department proves
-# neither side and counts for nothing, and a patient with no stays or no
-# department of its own has nothing to compare and is left alone. The
-# finding names the patient; its context holds one row per stay, naming
-# the patient's own department beside that stay's. The rule compares
-# against `metadata$.stays_read` where the import supplies it — the stays
-# it read, on which a reporting period narrows nothing — and against the
-# dataset's own enrolments elsewhere.
+# Find patients whose own department none of their stays that are not
+# cancelled stands under. A patient holds no single stay, so the
+# comparison is against every such stay at once: a record sitting in the
+# department of one of its stays is left alone even where another stay
+# sits elsewhere, which is what a transfer within the network looks like.
+# A stay without a department proves neither side and counts for nothing,
+# and a patient with no such stay or no department of its own has nothing
+# to compare and is left alone. The finding names the patient; its
+# context holds one row per stay, naming the patient's own department
+# beside that stay's. The rule compares against `metadata$.stays_read`
+# where the import supplies it — the stays it read that are not
+# cancelled, on which a reporting period narrows nothing — and, where no
+# snapshot stands, against the dataset's own enrolments that are not
+# cancelled; a cancelled stay covers no department, whether the import
+# read it or the returned dataset kept it.
 validation_rule_65 <- function(x, exceptions)
 {
   check_neoipcr_ds(x)
@@ -60,7 +63,7 @@ validation_rule_65 <- function(x, exceptions)
   if (is.null(stays)) {
     if (!("department_key" %in% names(x$enrollments)))
       return(.rule_skipped(65L, "the enrolments' department key"))
-    stays <- x$enrollments |>
+    stays <- .non_cancelled_enrolments(x$enrollments) |>
       dplyr::select("patient_key", "department_key")
   }
   stays <- dplyr::rename(stays, enrollment_department_key = "department_key")

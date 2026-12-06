@@ -2472,9 +2472,13 @@ reconciled_in_mock <- tibble::tribble(
   6L,                 "report", "PAT_R07")
 
 # The reconciliation summary of a dataset holding the patients `patient_ids`
-# of the mock with every record of theirs.
-expected_reconciliation_summary <- function(patient_ids) {
+# of the mock with every record of theirs, less the rows of `without` — for a
+# record the pass removed from its patient while keeping that patient.
+expected_reconciliation_summary <- function(patient_ids, without = NULL) {
   held <- reconciled_in_mock[reconciled_in_mock$patient_id %in% patient_ids, ]
+  if (!is.null(without))
+    held <- dplyr::anti_join(
+      held, without, dplyr::join_by("patient_id", "reconciliation_id"))
   count <- function(action)
     vapply(1:6, \(id) sum(held$reconciliation_id == id & held$action == action),
            integer(1))
@@ -2814,9 +2818,18 @@ test_that("import_dhis2 counts the reconciled records the validation pass keeps"
   httr2::local_mocked_responses(m$mock)
   unvalidated <- import_dhis2(test_conn(), import_test_opts(
     patient_columns = character()))
+  # The pass removes a patient only for an error of a rule that names the
+  # patient record; the rules that flag an infection — 19, 29, 30, 33, 34,
+  # 37, 38, and 49 — leave the patient with that one infection out. A patient
+  # only those rules flag stays, so they do not belong in `removed`. The list
+  # stands here by number: reading it from `.infection_removal_rules` would
+  # let a wrong entry there hide itself from this test.
+  flagged_by_patient_rules <- neoipcr::validate(unvalidated) |>
+    dplyr::filter(
+      !.data$rule_id %in% c(19L, 29L, 30L, 33L, 34L, 37L, 38L, 49L))
   flagged <- unique(as.character(
     unvalidated$patients$patient_id[
-      unvalidated$patients$patient_key %in% neoipcr::validate(unvalidated)$patient_key]))
+      unvalidated$patients$patient_key %in% flagged_by_patient_rules$patient_key]))
   # The pass would remove PAT_R01 and patients the mock reconciles, so an
   # exception list keeping PAT_R01 alone tells the counts of the records the
   # pass removed from the ones it kept.
@@ -2830,7 +2843,13 @@ test_that("import_dhis2 counts the reconciled records the validation pass keeps"
 
   kept <- setdiff(reconciliation_patients, removed)
   expect_setequal(as.character(ds$patients$patient_id), kept)
-  expect_equal(ds$reconciliationSummary, expected_reconciliation_summary(kept))
+  # PAT_R02 is the patient its rule 19 finding alone flags: the SSI leaves,
+  # and the events reconciliations 2 and 5 acted on leave with it, while the
+  # patient and the admission record of reconciliation 1 stay.
+  expect_equal(ds$reconciliationSummary, expected_reconciliation_summary(
+    kept,
+    without = tibble::tibble(patient_id = "PAT_R02",
+                             reconciliation_id = c(2L, 5L))))
 })
 
 test_that("import_dhis2 reconciles the same records under the pseudonymized tiers", {
@@ -2898,4 +2917,1221 @@ test_that("import_dhis2 writes a summary at zero where nothing needs reconciling
   ds <- import_dhis2(test_conn(), import_test_opts())
   expect_equal(nrow(ds$patients), 0L)
   expect_equal(ds$reconciliationSummary$n_repaired, rep(0L, 6L))
+})
+
+# ---------------------------------------------------------------------------
+# The every-stay read of the validation pass — rules 19 and 49, and the
+# attribution warnings 70 to 72, judge each period infection against every
+# stay of its patient record, the ones of other periods and the ones not
+# yet completed included, while the dataset returned still holds only what
+# `surveillance_end_*` and `include_incomplete` select; the infections
+# rules 19 and 49 flag leave with their infectious agents, the patient
+# record staying, while the warnings 70 to 72 remove nothing.
+# ---------------------------------------------------------------------------
+
+# Stage and data-element ids of the forms the metadata builder merges in with
+# `surveillance_end` and `reconciliation`; the admission and procedure stages
+# are the baseline program's own.
+pass_stages <- list(
+  adm = "YGowWPumDia", pro = "BHWwaviIFvy", bsi = "wDQxhhyAkEU",
+  ssi = "cZhr3Wm2fc8", end = "DDLi3OGC5Yh",
+  nec = "Cp8UiWONR1B", hap = "gS3zQzPpsgV")
+pass_des <- list(
+  adm_dol      = "rvq4L9wWbwW",
+  adm_type     = "AgBqfnnsUzd",
+  pro_emergency = "DTZ9HfILgnX",
+  pro_main_code = pro_main_code_de_id,
+  ssi_infection_type = "bRwNwkGZDnx",
+  ssi_purulent_superf = "P38wa79hn0H",
+  bsi_org1     = "aeua6ZD9pb7",
+  bsi_no_pos_culture = "i4yQcpPDttA",
+  bsi_ab_treatment   = "NjFq3pakY2I",
+  bsi_finding_temperature = "kjLgZFbq5fZ",
+  bsi_finding_wbc           = "si9TqVvY3ZS",
+  nec_finding_imaging    = "nIqZE9xCVJ8",
+  nec_finding_clinical   = "JUwWBsov9Gr",
+  end_days     = "Xn8q3giOGcB")
+
+pass_enrolment <- function(id, te, at, status = "COMPLETED")
+  list(enrollment = id, trackedEntity = te,
+       enrolledAt = paste0(at, "T12:00:00.000"),
+       followUp = FALSE, orgUnit = "OU_DEPT_1", status = status)
+
+# The creation time stands at midday of the event date by default: the
+# import's fetch always requests `createdAt` for the infection rank, so a
+# fixture always carries it; a test that wants the creation elsewhere passes
+# `created_at`.
+pass_event <- function(id, stage, enrolment, te, at, dv = list(),
+                       status = "COMPLETED", created_at = NULL) {
+  if (is.null(created_at)) created_at <- paste0(at, "T12:00:00.000")
+  list(
+    event = id, programStage = stage, enrollment = enrolment,
+    trackedEntity = te, occurredAt = paste0(at, "T12:00:00.000"),
+    createdAt = created_at,
+    followup = FALSE, orgUnit = "OU_DEPT_1", status = status,
+    dataValues = dv)
+}
+
+# The admission, dated with its enrolment as the program rule keeps them at
+# capture, carrying the day of life the onset rules derive the event's from;
+# `type` adds the admission type — only a type-3 admission may hold a recorded
+# day of life other than the first.
+pass_admission <- function(id, enrolment, te, at, dol, type = NULL,
+                           status = "COMPLETED") {
+  dv <- list(list(dataElement = pass_des$adm_dol, value = as.character(dol)))
+  if (!is.null(type))
+    dv <- c(dv, list(list(dataElement = pass_des$adm_type,
+                          value = as.character(type))))
+  pass_event(id, pass_stages$adm, enrolment, te, at, dv, status = status)
+}
+
+# Every sepsis form this suite builds clears rule 59: `agent = TRUE` records
+# an infectious agent of the ontology by its code, and the form without an
+# agent is the clinical sepsis the definition accepts — a culture recorded
+# with no positive result, antibiotic therapy initiated, two findings.
+pass_bsi <- function(id, enrolment, te, at, agent = TRUE,
+                     status = "COMPLETED", created_at = NULL,
+                     agent_code = "42") {
+  dv <- if (agent)
+    list(list(dataElement = pass_des$bsi_org1, value = agent_code))
+  else
+    list(
+      list(dataElement = pass_des$bsi_no_pos_culture, value = "true"),
+      list(dataElement = pass_des$bsi_ab_treatment, value = "true"),
+      list(dataElement = pass_des$bsi_finding_temperature, value = "true"),
+      list(dataElement = pass_des$bsi_finding_wbc, value = "true"))
+  pass_event(id, pass_stages$bsi, enrolment, te, at, dv, status, created_at)
+}
+
+pass_end <- function(id, enrolment, te, at, days = 10L)
+  pass_event(id, pass_stages$end, enrolment, te, at,
+             list(list(dataElement = pass_des$end_days,
+                       value = as.character(days))))
+
+# A form with no stored value gets no row in its slot, and rule 19 judges an
+# SSI only where the SSI and the procedure carry one. The SSI records its
+# superficial infection type together with the criterion that makes it an SSI
+# (rule 61 otherwise removes the patient for a depth no criterion confirms);
+# the procedure records its emergency flag, whose absence rule 19 reads as no
+# implant.
+# `code` records the main ICHI code; `pass_fixtures` declares its data
+# element as soon as any event carries one, so a coded form can never be
+# served by metadata that drops the code. Without `code` the form is a
+# codeless one.
+pass_procedure <- function(id, enrolment, te, at, code = NULL) {
+  dv <- list(list(dataElement = pass_des$pro_emergency, value = "false"))
+  if (!is.null(code))
+    dv <- c(dv, list(list(dataElement = pass_des$pro_main_code,
+                          value = code)))
+  pass_event(id, pass_stages$pro, enrolment, te, at, dv)
+}
+
+pass_ssi <- function(id, enrolment, te, at, status = "COMPLETED")
+  pass_event(id, pass_stages$ssi, enrolment, te, at,
+             list(
+               list(dataElement = pass_des$ssi_infection_type, value = "1"),
+               list(dataElement = pass_des$ssi_purulent_superf, value = "true")),
+             status = status)
+
+# An SSI form recording a superficial depth no criterion confirms: rule 61,
+# which is none of the eight infection rules, removes its patient for it.
+pass_ssi_undefined <- function(id, enrolment, te, at)
+  pass_event(id, pass_stages$ssi, enrolment, te, at,
+             list(list(dataElement = pass_des$ssi_infection_type,
+                       value = "1")))
+
+# The necrotizing enterocolitis and pneumonia forms this suite builds carry
+# no NEC- or pneumonia-stage dates: the early-onset rules read the event and
+# the stay's admission form alone. Every NEC form clears rule 60 with the
+# definition by imaging and clinical findings — one of each — since rule 60
+# judges a completed NEC form from the schema's finding columns and would
+# otherwise remove the patient beside the rule under test; pneumonia has no
+# such definition rule, so its form stays empty. The stages come with the
+# metadata only where a test asks `pass_fixtures` for them.
+pass_nec <- function(id, enrolment, te, at, status = "COMPLETED",
+                     created_at = NULL) {
+  dv <- list(
+    list(dataElement = pass_des$nec_finding_imaging, value = "true"),
+    list(dataElement = pass_des$nec_finding_clinical, value = "true"))
+  pass_event(id, pass_stages$nec, enrolment, te, at, dv,
+             status = status, created_at = created_at)
+}
+
+pass_hap <- function(id, enrolment, te, at)
+  pass_event(id, pass_stages$hap, enrolment, te, at)
+
+# A URL-faithful tracker mock of one patient record: each tracker response
+# holds only the records its request's `status` and `programStatus` filters
+# select, as a DHIS2 server's does, so a test tells the wide read of the
+# validation pass from a narrow one by the responses the import receives. The
+# metadata carries the surveillance-end, sepsis and SSI stages and the
+# eligible patients' birth weight and gestational age, so the pass runs the
+# whole registry on these fixtures.
+pass_fixtures <- function(enrolments, events, nec_hap = FALSE,
+                          procedure_codes = FALSE) {
+  # A form that carries a main code cannot be served by metadata without its
+  # data element: the import's join drops an undeclared id, and the form
+  # would import as codeless instead of failing. Declaring the data element
+  # follows from the events, so the two cannot disagree.
+  if (any(vapply(events, function(e) {
+        dv <- e$dataValues
+        !is.null(dv) && any(vapply(
+          dv, function(d) identical(d$dataElement, pass_des$pro_main_code),
+          logical(1)))
+      }, logical(1))))
+    procedure_codes <- TRUE
+  completed <- vapply(
+    Filter(function(e) identical(e$status, "COMPLETED"), enrolments),
+    function(e) e$enrollment, character(1))
+  # The eligibility fixture holds two patients; serve only those these
+  # fixtures give enrolments, so no test fights a second patient's rule 1.
+  patients_fixture <- jsonlite::fromJSON(
+    read_fixture_text("tracker-trackedEntities-eligibility.json"),
+    simplifyVector = FALSE)
+  served_tes <- vapply(enrolments, function(e) e$trackedEntity, character(1))
+  completed_tes <- vapply(
+    Filter(function(e) identical(e$status, "COMPLETED"), enrolments),
+    function(e) e$trackedEntity, character(1))
+  served_patients <- function(req) {
+    query <- httr2::url_parse(req$url)$query
+    rows <- Filter(
+      function(te) te$trackedEntity %in% served_tes,
+      patients_fixture$trackedEntities)
+    if (identical(query$programStatus, "COMPLETED"))
+      rows <- Filter(function(te) te$trackedEntity %in% completed_tes, rows)
+    body <- patients_fixture
+    body$trackedEntities <- I(rows)
+    jsonlite::toJSON(body, auto_unbox = TRUE, null = "null")
+  }
+  served_enrolments <- function(req) {
+    query <- httr2::url_parse(req$url)$query
+    rows <- enrolments
+    if (identical(query$programStatus, "COMPLETED"))
+      rows <- Filter(function(e) identical(e$status, "COMPLETED"), rows)
+    jsonlite::toJSON(list(enrollments = rows), auto_unbox = TRUE,
+                     null = "null")
+  }
+  served_events <- function(req) {
+    query <- httr2::url_parse(req$url)$query
+    rows <- events
+    if (identical(query$status, "COMPLETED"))
+      rows <- Filter(function(e) identical(e$status, "COMPLETED"), rows)
+    if (identical(query$programStatus, "COMPLETED"))
+      rows <- Filter(function(e) e$enrollment %in% completed, rows)
+    # The import asks the events per chunk of enrolment uids it read first;
+    # the server answers only with events of the named enrolments.
+    requested <- query_values(httr2::url_build(httr2::url_parse(req$url)),
+                              "enrollments")
+    if (length(requested) > 0L)
+      rows <- Filter(
+        function(e) e$enrollment %in% as.character(requested), rows)
+    jsonlite::toJSON(list(events = rows), auto_unbox = TRUE, null = "null")
+  }
+  list(
+    me                = read_fixture_text("me-nested.json"),
+    metadata          = build_metadata_response(
+      "2.40.12.0", surveillance_end = TRUE, patient_eligibility = TRUE,
+      reconciliation = TRUE, nec_hap = nec_hap,
+      procedure_codes = procedure_codes),
+    organisationUnits = read_fixture_text("orgunits-departments.json"),
+    trackedEntities   = served_patients,
+    enrollments       = served_enrolments,
+    events            = served_events)
+}
+
+# A period import with the pass on; the eligibility filter and its rule stay
+# off, as everywhere else in this file's pass tests. The switch off of the
+# pass and the choice of no period are named parameters rather than elements
+# of `...`, since `import_test_opts()` merges overrides with `modifyList()`,
+# which keeps the first of two entries of one name: an exception list or a
+# `surveillance_end_from` sent through `...` would leave the standing entry
+# in force.
+pass_opts <- function(include_invalid_patients = FALSE, ...,
+                      surveillance_end_from = as.Date("2024-01-01"))
+  import_test_opts(
+    surveillance_end_from      = surveillance_end_from,
+    include_invalid_patients   = include_invalid_patients, ...)
+
+# The patient with the stay the period keeps and one earlier stay the tests
+# place their base infection on; the period's own stay is the second. The
+# period's infection of 01-05 derives its day of life 5, clear of rule 29,
+# and stands eight days after the earlier stay's of 12-28.
+two_stay_record <- function(earlier_bsi = pass_bsi(
+    "EVT_B0", "ENR_0", "TE_1", "2023-12-28")) {
+  list(
+    enrolments = list(
+      pass_enrolment("ENR_0", "TE_1", "2023-12-20"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-01")),
+    events = list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-20", 1),
+      earlier_bsi,
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-30", 11),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+      pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-05"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-10")))
+}
+
+# The records the period keeps of the fixture above once the repeat leaves:
+# the earlier stay is outside the period, the repeat's patient stays.
+expect_only_period_stay <- function(ds, patient_id = "PAT_1") {
+  expect_equal(as.character(ds$patients$patient_id), patient_id)
+  expect_equal(nrow(ds$enrollments), 1L)
+  expect_equal(sum(ds$events$event_type_key == "end"), 1L)
+}
+
+test_that("import_dhis2 judges rule 49 by an infection of a stay outside the period and removes the repeat alone", {
+  record <- two_stay_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # Eight days after the earlier stay's infection: a repeat, and it leaves
+  # with nothing else of the period's stays.
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 0L)
+  expect_only_period_stay(ds)
+  expect_equal(ds$validationResults$rule_id, 49L)
+  # The finding names the record the dataset held: the earlier stay's own
+  # infection, judged in the wide read, is not stored and not counted.
+  expect_equal(nrow(ds$validationResults), 1L)
+  per_rule <- ds$validationSummary[!is.na(ds$validationSummary$rule_id), ]
+  expect_equal(per_rule$rule_id, 49L)
+  expect_equal(as.character(per_rule$record_kind), "events")
+  expect_equal(per_rule$n_removed, 1L)
+  totals <- ds$validationSummary[is.na(ds$validationSummary$rule_id), ]
+  expect_equal(as.character(totals$record_kind),
+               c("patients", "enrollments", "events"))
+  # The rule removed the infection, not the patient or the stay: only the
+  # event row counts a removal; the finding still concerns its patient and
+  # its enrolment, but neither of those totals counts a rule that keeps them.
+  expect_equal(totals$n_removed, c(0L, 0L, 1L))
+})
+
+test_that("import_dhis2 leaves the flagged infection with its agents and keeps the patient's other stays, infections and forms", {
+  record <- two_stay_record()
+  # The earlier stay of this fixture stands in for a second in-period stay:
+  # move its whole record into the period, one stay after the other. Both
+  # BSIs record an infectious agent — infection 1, 01-05, and infection 2,
+  # 01-10; infection 2 leaves as the repeat and infection 1 keeps its
+  # findings, the walk still judging against its base. Overlapping stays
+  # would be rule 17's finding, not this test's infection.
+  record$enrolments <- list(
+    pass_enrolment("ENR_0", "TE_1", "2024-01-01"),
+    pass_enrolment("ENR_1", "TE_1", "2024-01-07"))
+  record$events <- list(
+    pass_admission("EVT_A0", "ENR_0", "TE_1", "2024-01-01", 1),
+    pass_bsi("EVT_B0", "ENR_0", "TE_1", "2024-01-05", agent = TRUE),
+    pass_end("EVT_E0", "ENR_0", "TE_1", "2024-01-06", 6),
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-07", 1),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-10", agent = TRUE),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-16", 10))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # The repeat (01-10, five days after 01-05) leaves; the base infection and
+  # everything else of both stays stays: two admissions, two ends, and
+  # infection 1's infectious agent with it.
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  expect_equal(
+    format(ds$events$occurredAt[ds$events$event_type_key == "bsi"],
+           "%Y-%m-%d"),
+    "2024-01-05")
+  expect_equal(nrow(ds$admissionData), 2L)
+  expect_equal(nrow(ds$surveillanceEndData), 2L)
+  expect_equal(nrow(ds$enrollments), 2L)
+  expect_equal(nrow(ds$infectiousAgentFindings), 1L)
+  expect_equal(nrow(ds$unknownPathogenNames), 0L)
+  expect_equal(as.character(ds$patients$patient_id), "PAT_1")
+  expect_equal(ds$validationResults$rule_id, 49L)
+})
+
+test_that("import_dhis2 counts rule 49's 14 days from the previous infection that did not itself fail, over a chain of three", {
+  record <- two_stay_record()
+  # One stay, one chain: A on 01-13 passes, B on 01-18 is a repeat of A, and
+  # C on 01-27 is 14 days after A although nine after the failing B.
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-10"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-10", 1),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-13"),
+    pass_bsi("EVT_B2", "ENR_1", "TE_1", "2024-01-18"),
+    pass_bsi("EVT_B3", "ENR_1", "TE_1", "2024-01-27"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-02-05", 27))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # A failing repeat never becomes the base the next infection is judged
+  # against: A and C stay, B alone leaves, and the walk keeps the patient.
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 2L)
+  expect_equal(
+    format(sort(ds$events$occurredAt[ds$events$event_type_key == "bsi"]),
+           "%Y-%m-%d"),
+    c("2024-01-13", "2024-01-27"))
+  expect_only_period_stay(ds)
+  expect_equal(ds$validationResults$rule_id, 49L)
+})
+
+test_that("import_dhis2 removes a sepsis 10 days after an early-onset one that itself leaves, and keeps the patient", {
+  record <- two_stay_record()
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    # 01-03 on day of life 3: an early onset under rule 29; 01-13 ten days
+    # after it: a repeat under rule 49, whose base the early onset is.
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-03"),
+    pass_bsi("EVT_B2", "ENR_1", "TE_1", "2024-01-13"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # Both infections leave, each with its own finding; the patient stays with
+  # its admission and its surveillance end.
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 0L)
+  expect_equal(ds$validationResults$rule_id, c(29L, 49L))
+  expect_only_period_stay(ds)
+})
+
+test_that("import_dhis2 judges an SSI by a procedure of an earlier stay and removes only an SSI outside every window", {
+  # PAT_1's SSI of 04-01 stands 113 days after its December procedure,
+  # outside either follow-up window rule 19 grants, the 30-day one and the
+  # 90-day one an implant opens; PAT_2's of 01-02 lies 23 days after its
+  # own, inside the 30-day window its earlier stay's procedure opens.
+  fx <- pass_fixtures(
+    list(
+      pass_enrolment("ENR_0", "TE_1", "2023-12-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_2", "TE_2", "2023-12-01"),
+      pass_enrolment("ENR_3", "TE_2", "2024-01-01")),
+    list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-01", 1),
+      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2023-12-10",
+                     code = "PAM.MK.AA"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-20", 20),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+      pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-04-01"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-04-05", 96),
+      pass_admission("EVT_A2", "ENR_2", "TE_2", "2023-12-01", 1),
+      pass_procedure("EVT_P2", "ENR_2", "TE_2", "2023-12-10",
+                     code = "PAM.MK.AA"),
+      pass_end("EVT_E2", "ENR_2", "TE_2", "2023-12-20", 20),
+      pass_admission("EVT_A3", "ENR_3", "TE_2", "2024-01-01", 1),
+      pass_ssi("EVT_S3", "ENR_3", "TE_2", "2024-01-02"),
+      pass_end("EVT_E3", "ENR_3", "TE_2", "2024-01-10")))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # The wide read judges both SSIs against the coded December procedures of
+  # the earlier stays: PAT_2's is covered and stays, PAT_1's leaves alone,
+  # its patient and stays kept.
+  expect_setequal(as.character(ds$patients$patient_id), c("PAT_1", "PAT_2"))
+  expect_equal(ds$validationResults$rule_id, 19L)
+  expect_equal(nrow(ds$validationResults), 1L)
+  expect_equal(sum(ds$events$event_type_key == "ssi"), 1L)
+  expect_equal(nrow(ds$ssiData), 1L)
+  expect_equal(
+    format(ds$events$occurredAt[ds$events$event_type_key == "ssi"],
+           "%Y-%m-%d"),
+    "2024-01-02")
+})
+
+test_that("import_dhis2's pass judges warnings 70 and 72 over every stay", {
+  # The attribution reads the patient's other stays, and so must the
+  # warnings that report what it cannot settle. PAT_1: the puncture of
+  # 01-15 holds the SSI of 01-20 in its naive window, but the coded
+  # procedure of 12-22 holds it in a real window over the earlier stay —
+  # warning 72 belongs to neither read. PAT_2: the December procedure and
+  # the one of 01-15 both hold the SSI of 01-20; the most recent takes it
+  # and rule 70 names the earlier holder, which only the wide read sees.
+  fx <- pass_fixtures(
+    list(
+      pass_enrolment("ENR_0", "TE_1", "2023-12-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_2", "TE_2", "2023-12-01"),
+      pass_enrolment("ENR_3", "TE_2", "2024-01-01")),
+    list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-01", 1),
+      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2023-12-22",
+                     code = "PAM.MK.AA"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-30", 30),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+      pass_procedure("EVT_P1", "ENR_1", "TE_1", "2024-01-15",
+                     code = "KMA.JB.AE"),
+      pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-01-20"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-25", 25),
+      pass_admission("EVT_A2", "ENR_2", "TE_2", "2023-12-01", 1),
+      pass_procedure("EVT_P2", "ENR_2", "TE_2", "2023-12-27",
+                     code = "PAM.MK.AA"),
+      pass_end("EVT_E2", "ENR_2", "TE_2", "2023-12-31", 31),
+      pass_admission("EVT_A3", "ENR_3", "TE_2", "2024-01-01", 1),
+      pass_procedure("EVT_P3", "ENR_3", "TE_2", "2024-01-15",
+                     code = "PAM.MK.AA"),
+      pass_ssi("EVT_S3", "ENR_3", "TE_2", "2024-01-20"),
+      pass_end("EVT_E3", "ENR_3", "TE_2", "2024-01-25", 25)))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # The warnings remove nothing: both SSIs stand in the returned dataset
+  # and the findings are no errors — the puncture's warning 69 and the one
+  # warning 70 beside it.
+  expect_equal(sum(ds$events$event_type_key == "ssi"), 2L)
+  expect_setequal(ds$validationResults$rule_id, c(69L, 70L))
+  expect_false(72L %in% ds$validationResults$rule_id)
+  expect_equal(sum(ds$validationResults$rule_id == 70L), 1L)
+  expect_false(71L %in% ds$validationResults$rule_id)
+})
+
+test_that("import_dhis2's pass makes warning 71 name two procedures of an earlier stay the period dropped", {
+  # The two procedures of 12-27 hold the SSI of the period's stay together,
+  # 24 days on, so the most recent holder date is theirs and warning 71
+  # names both: the narrow pass never sees them and would answer rule 19's
+  # error, which removes the SSI, instead.
+  fx <- pass_fixtures(
+    list(
+      pass_enrolment("ENR_0", "TE_1", "2023-12-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-01")),
+    list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-01", 1),
+      pass_procedure("EVT_P1", "ENR_0", "TE_1", "2023-12-27",
+                     code = "PAM.MK.AA"),
+      pass_procedure("EVT_P2", "ENR_0", "TE_1", "2023-12-27",
+                     code = "KBF.LI.AA"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-31", 31),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+      pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-01-20"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-25", 25)))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # The warning removes nothing: the SSI stands with its stay, no procedure
+  # of 12-27 returns, and the finding's context names both of them — a pair
+  # only the wide read could see.
+  expect_only_period_stay(ds)
+  expect_equal(sum(ds$events$event_type_key == "ssi"), 1L)
+  expect_equal(sum(ds$events$event_type_key == "pro"), 0L)
+  expect_equal(ds$validationResults$rule_id, 71L)
+  context <- ds$validationResults$context[[1L]]
+  expect_equal(nrow(context), 2L)
+  expect_setequal(as.character(context$procedure_code),
+                  c("PAM.MK.AA", "KBF.LI.AA"))
+})
+
+test_that("import_dhis2 breaks a same-date pair of infections alike in its pass and in a later validate()", {
+  record <- two_stay_record()
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    # 01-04 twice: the microbiologically confirmed one stays, its
+    # unconfirmed twin — a clinical sepsis, clear of rule 59 — leaves.
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-04", agent = TRUE),
+    pass_bsi("EVT_B2", "ENR_1", "TE_1", "2024-01-04", agent = FALSE),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts(
+    include_timestamps = FALSE))
+
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  # The survivor is the microbiologically confirmed one, the only one whose
+  # infectious-agent finding the cascade could keep.
+  expect_equal(nrow(ds$infectiousAgentFindings), 1L)
+  expect_equal(ds$validationResults$rule_id, 49L)
+  # The returned dataset broke the tie the same way its pass did: the rank
+  # the pass judged by is the rank the dataset keeps, so a validation over
+  # what it holds finds nothing left to break.
+  later <- validate(ds, rules = 49L)
+  expect_equal(nrow(later), 0L)
+})
+
+test_that("import_dhis2 breaks two same-date infections saved in one request by the DHIS2 event id", {
+  record <- two_stay_record()
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_bsi("EVT_B7", "ENR_1", "TE_1", "2024-01-04", agent = TRUE,
+             created_at = "2024-01-03T00:00:00.000", agent_code = "42"),
+    pass_bsi("EVT_B8", "ENR_1", "TE_1", "2024-01-04", agent = TRUE,
+             created_at = "2024-01-03T00:00:00.000", agent_code = "43"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts(
+    include_timestamps = FALSE))
+
+  # The event id, in code-point order, completed the creation rank: EVT_B8
+  # is the later of the two and the one that leaves — its infectious agent
+  # of the ontology, code 43, leaves with it, and code 42, EVT_B7's, is all
+  # the dataset holds.
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  expect_equal(ds$events$infection_rank[ds$events$event_type_key == "bsi"], 1L)
+  expect_equal(as.integer(ds$infectiousAgentFindings$pathogen_key), 42L)
+  expect_equal(nrow(validate(ds, rules = 49L)), 0L)
+})
+
+test_that("import_dhis2 with include_invalid_patients keeps every infection the pass would flag", {
+  record <- two_stay_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    surveillance_end_from = as.Date("2024-01-01")))
+
+  # No pass runs, so the period's infection stays; the earlier stay is the
+  # period's to leave out regardless, and the repeat is a repeat only in
+  # relation to it: on the dataset the period returns, rule 49 sees one
+  # infection and nothing to compare it against.
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  expect_equal(nrow(ds$validationResults), 0L)
+  expect_equal(nrow(validate(ds, rules = 49L)), 0L)
+})
+
+test_that("import_dhis2 keeps a repeat under an exception that names it across the period boundary", {
+  record <- two_stay_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  exceptions <- tibble::tibble(
+    RULE_ID           = 49L,
+    NEOIPC_PATIENT_ID = "PAT_1",
+    ENROLMENT_DATE    = as.Date("2024-01-01"),
+    EVENT_TYPE        = "bsi",
+    EVENT_DATE        = as.Date("2024-01-05"))
+  ds <- import_dhis2(test_conn(), pass_opts(
+    include_invalid_patients = exceptions))
+
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  expect_equal(nrow(ds$validationResults), 0L)
+  per_rule <- ds$validationSummary[!is.na(ds$validationSummary$rule_id), ]
+  expect_equal(per_rule$n_removed, 0L)
+  expect_equal(per_rule$n_exempted, 1L)
+})
+
+test_that("import_dhis2 lets no not-yet-completed infection of an earlier stay base the repeat rule and never returns it", {
+  record <- two_stay_record(
+    earlier_bsi = pass_bsi("EVT_B0", "ENR_0", "TE_1", "2023-12-28",
+                           status = "ACTIVE"))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # The draft form neither counts nor is a base: the period's infection
+  # stands, unflagged, and the draft is nowhere in the dataset, which holds
+  # only what the options select.
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  expect_only_period_stay(ds)
+  expect_equal(nrow(ds$validationResults), 0L)
+  expect_false("status" %in% names(ds$events))
+})
+
+test_that("import_dhis2 without a period and a later validate() agree on the repeat rule", {
+  # Rules 19 and 49 and warnings 70 to 72 judge and build on completed
+  # forms of non-cancelled
+  # stays alone, in the import's pass and in a later validate() alike. One
+  # open stay (whose age rule 43 only warns of) holds a draft BSI of 01-10,
+  # a completed BSI of 01-14 four days later, and a draft SSI no procedure
+  # stands behind: the pass may judge completed forms only, so the later
+  # BSI stands unflagged and no SSI is judged — and validate() over the
+  # returned dataset, holding the very records, must find exactly what the
+  # pass stored for those two rules: nothing. A read of every form
+  # regardless of completion finds a repeat of the draft and a judged
+  # draft SSI, which neither read here reports.
+  record <- list(
+    enrolments = list(
+      pass_enrolment("ENR_1", "TE_1", "2024-01-01", status = "ACTIVE")),
+    events = list(
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+      pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-10", status = "ACTIVE"),
+      pass_bsi("EVT_B2", "ENR_1", "TE_1", "2024-01-14", agent_code = "42"),
+      pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-01-20", status = "ACTIVE")))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts(
+    include_incomplete = c("enrollments", "events"),
+    surveillance_end_from = NULL))
+
+  stored <- ds$validationResults[ds$validationResults$rule_id %in% c(19L, 49L), ]
+  later <- validate(ds, rules = c(19L, 49L))
+  expect_equal(nrow(stored), 0L)
+  expect_equal(nrow(later), nrow(stored))
+  # The draft and the later completed BSI both stand, the draft SSI with
+  # them: neither read condemned any of the three.
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 2L)
+  expect_equal(sum(ds$events$event_type_key == "ssi"), 1L)
+  expect_equal(as.character(ds$patients$patient_id), "PAT_1")
+  expect_equal(nrow(ds$enrollments), 1L)
+})
+
+test_that("import_dhis2 judges no cancelled stay in its narrow pass", {
+  # The patient's completed stay is valid; its other stay stands cancelled
+  # with an admission form still open, which the options below return. The
+  # narrow pass runs on a copy without that stay: rule 5's window over an
+  # open admission form must not reach it and condemn the completed stay
+  # with it.
+  record <- list(
+    enrolments = list(
+      pass_enrolment("ENR_1", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_0", "TE_1", "2023-12-15", status = "CANCELLED")),
+    events = list(
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+      pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-05"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-10"),
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-15", 1,
+                     status = "ACTIVE")))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts(
+    include_incomplete = c("enrollments", "events"),
+    surveillance_end_from = NULL))
+
+  # Both records of the cancelled stay return, as the options ask, and no
+  # finding names them: the patient and its completed stay stay.
+  expect_equal(nrow(ds$validationResults), 0L)
+  expect_equal(as.character(ds$patients$patient_id), "PAT_1")
+  expect_equal(nrow(ds$enrollments), 2L)
+  expect_equal(sum(ds$events$event_type_key == "adm"), 2L)
+})
+
+test_that("import_dhis2 neither flags nor removes a patient whose only stay is cancelled", {
+  record <- list(
+    enrolments = list(
+      pass_enrolment("ENR_0", "TE_1", "2023-12-15", status = "CANCELLED")),
+    events = list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-15", 1,
+                     status = "ACTIVE")))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts(
+    include_incomplete = c("enrollments", "events"),
+    surveillance_end_from = NULL))
+
+  # The cancelled stay and its open form return as records the options
+  # name; the pass copy holds no stay for this patient, so rule 5 judges
+  # none and rule 1 reports no patient without an enrolment.
+  expect_equal(nrow(ds$validationResults), 0L)
+  expect_equal(as.character(ds$patients$patient_id), "PAT_1")
+  expect_equal(nrow(ds$enrollments), 1L)
+})
+
+# The pass fixtures with a second department: the organisation-unit
+# response carries both units, so a stay or an event under either resolves
+# to a department of its own. The served patient's record sits at OU_DEPT_1.
+pass_fixtures_two_departments <- function(enrolments, events) {
+  fx <- pass_fixtures(enrolments, events)
+  fx$organisationUnits <-
+    '{"organisationUnits": [{"id": "OU_DEPT_1"}, {"id": "OU_DEPT_2"}]}'
+  fx
+}
+
+# One of the pass helpers' records moved under the other department: the
+# import resolves a stay's and an event's department from the unit the
+# record names.
+at_other_department <- function(record)
+  utils::modifyList(record, list(orgUnit = "OU_DEPT_2"))
+
+# The period's completed stay, its forms and the stay itself under the
+# other department than the record's.
+period_stay_elsewhere <- function() {
+  list(
+    pass_enrolment("ENR_1", "TE_1", "2024-01-01"),
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-05"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-10")) |>
+    lapply(at_other_department)
+}
+
+test_that("import_dhis2 reports rule 65 where only a cancelled stay shares the record's department", {
+  # The patient's record stands at its own department and the period's
+  # completed stay under the other one; only the cancelled stay shares the
+  # record's department. A cancelled stay leaves the pass with everything
+  # it carries, so the snapshot rule 65 judges on holds the period's stay
+  # alone and the patient's department matches no stay in it.
+  stay <- period_stay_elsewhere()
+  record <- list(
+    enrolments = c(stay[1], list(pass_enrolment(
+      "ENR_0", "TE_1", "2023-12-15", status = "CANCELLED"))),
+    events = c(stay[2:4], list(pass_admission(
+      "EVT_A0", "ENR_0", "TE_1", "2023-12-15", 1))))
+  m <- new_dhis2_mock(pass_fixtures_two_departments(
+    record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # One warning of rule 65 names the patient, and its context holds the
+  # single row for the period's stay's department. The cancelled stay's
+  # share of the record's department bases nothing.
+  expect_equal(ds$validationResults$rule_id, 65L)
+  finding <- ds$validationResults[ds$validationResults$rule_id == 65L, ]
+  expect_equal(nrow(finding), 1L)
+  context <- finding$context[[1L]]
+  expect_equal(nrow(context), 1L)
+  expect_equal(context$enrollment_department_key,
+               ds$enrollments$department_key)
+  expect_only_period_stay(ds)
+})
+
+test_that("import_dhis2 leaves rule 65 silent where an active stay shares the record's department", {
+  # The same record with the cancelled stay made active: an active stay is
+  # no cancelled one and stays in the snapshot, where it carries the
+  # record's department, so rule 65 finds the record under one of the
+  # patient's stays. The stay stands 38 days open on the fixture's server
+  # date, below rule 43's 120, so it warns nothing else; the options ask no
+  # incomplete records, and the dataset leaves it out with those.
+  stay <- period_stay_elsewhere()
+  record <- list(
+    enrolments = c(stay[1], list(pass_enrolment(
+      "ENR_0", "TE_1", "2024-10-01", status = "ACTIVE"))),
+    events = c(stay[2:4], list(pass_admission(
+      "EVT_A0", "ENR_0", "TE_1", "2024-10-01", 1))))
+  m <- new_dhis2_mock(pass_fixtures_two_departments(
+    record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(nrow(ds$validationResults), 0L)
+  expect_only_period_stay(ds)
+})
+
+test_that("validate() on a returned dataset that holds a cancelled stay reports rule 65 too", {
+  # The same record as the pass test where only a cancelled stay shares
+  # the record's department, imported without a period and with the
+  # incomplete records the options keep: the returned dataset holds both
+  # stays, and the import's pass names rule 65, for a cancelled stay
+  # leaves the pass with everything it carries. The returned dataset
+  # carries no snapshot, so validate() on it compares the record with the
+  # stays of its own enrolments; there too a cancelled stay covers no
+  # department, and validate() names rule 65 as the pass does.
+  stay <- period_stay_elsewhere()
+  record <- list(
+    enrolments = c(stay[1], list(pass_enrolment(
+      "ENR_0", "TE_1", "2023-12-15", status = "CANCELLED"))),
+    events = c(stay[2:4], list(pass_admission(
+      "EVT_A0", "ENR_0", "TE_1", "2023-12-15", 1))))
+  m <- new_dhis2_mock(pass_fixtures_two_departments(
+    record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts(
+    include_incomplete = c("enrollments", "events"),
+    surveillance_end_from = NULL))
+
+  # The premises: both stays stand in the dataset, and the pass reported
+  # rule 65 on the record.
+  expect_equal(nrow(ds$enrollments), 2L)
+  expect_equal(ds$validationResults$rule_id, 65L)
+
+  findings <- neoipcr::validate(ds)
+  expect_equal(nrow(findings[findings$rule_id == 65L, ]), 1L)
+})
+
+test_that("import_dhis2 lets no not-yet-completed infection of the period's stay base the repeat rule", {
+  record <- two_stay_record()
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-02", status = "ACTIVE"),
+    pass_bsi("EVT_B2", "ENR_1", "TE_1", "2024-01-06"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  # The draft of 01-02 opens no 14 days: the completed infection of 01-06
+  # stands, and the draft never enters the returned dataset.
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  expect_only_period_stay(ds)
+  expect_equal(nrow(ds$validationResults), 0L)
+})
+
+test_that("import_dhis2 lets an open earlier stay base the repeat rule without ever returning it", {
+  record <- two_stay_record(
+    earlier_bsi = pass_bsi("EVT_B0", "ENR_0", "TE_1", "2023-12-28"))
+  record$enrolments[[1]] <- pass_enrolment(
+    "ENR_0", "TE_1", "2023-12-20", status = "ACTIVE")
+  # An open stay has no surveillance end to date in a period.
+  record$events[[3]] <- NULL
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 0L)
+  expect_only_period_stay(ds)
+  expect_equal(ds$validationResults$rule_id, 49L)
+  expect_false("status" %in% names(ds$enrollments))
+})
+
+test_that("import_dhis2 stores no wide finding of a record the returned dataset does not hold", {
+  # The earlier stay, out of the period, carries a base infection on 12-24
+  # and its repeat on 12-28: the wide read flags the repeat, which the
+  # period never returns; the period's own infection of 01-10 stands 17
+  # days after the base and stays. Without the held-set filter the finding
+  # of the absent record is stored and counted.
+  record <- two_stay_record()
+  record$events <- list(
+    pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-20", 1),
+    pass_bsi("EVT_B0", "ENR_0", "TE_1", "2023-12-24"),
+    pass_bsi("EVT_B0B", "ENR_0", "TE_1", "2023-12-28"),
+    pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-30", 11),
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-10"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-16", 16))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(nrow(ds$validationResults), 0L)
+  expect_equal(nrow(ds$validationSummary[
+    !is.na(ds$validationSummary$rule_id), ]), 0L)
+  totals <- ds$validationSummary[is.na(ds$validationSummary$rule_id), ]
+  expect_equal(totals$n_removed, c(0L, 0L, 0L))
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  expect_only_period_stay(ds)
+})
+
+test_that("import_dhis2 counts no wide exemption of a record the returned dataset does not hold", {
+  # The exception names the absent repeat on 12-28 and exempts it in the
+  # wide read; an exempted record becomes the walk's base there, so the
+  # period's infection of 02-10 stands 44 days clear of it. Neither the
+  # finding nor its exemption of a record the dataset drops reaches the
+  # summary.
+  record <- two_stay_record()
+  record$events <- list(
+    pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-20", 1),
+    pass_bsi("EVT_B0", "ENR_0", "TE_1", "2023-12-24"),
+    pass_bsi("EVT_B0B", "ENR_0", "TE_1", "2023-12-28"),
+    pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-30", 11),
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-02-10"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-02-15", 46))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  exceptions <- tibble::tibble(
+    RULE_ID           = 49L,
+    NEOIPC_PATIENT_ID = "PAT_1",
+    ENROLMENT_DATE    = as.Date("2023-12-20"),
+    EVENT_TYPE        = "bsi",
+    EVENT_DATE        = as.Date("2023-12-28"))
+  ds <- import_dhis2(test_conn(), pass_opts(
+    include_invalid_patients = exceptions))
+
+  expect_equal(nrow(ds$validationResults), 0L)
+  expect_equal(nrow(ds$validationSummary[
+    !is.na(ds$validationSummary$rule_id), ]), 0L)
+  totals <- ds$validationSummary[is.na(ds$validationSummary$rule_id), ]
+  expect_equal(totals$n_removed, c(0L, 0L, 0L))
+  expect_equal(totals$n_exempted, c(0L, 0L, 0L))
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  expect_only_period_stay(ds)
+})
+
+test_that("import_dhis2 reads a not-yet-completed form that holds no data value as the valueless form it is", {
+  # A draft sepsis form with no data value at all, the state of a form
+  # nobody has touched: its unnests drop to no rows, and the readers for
+  # the findings and the substance days return their compiled empties
+  # rather than joining on a column the unnests consumed.
+  record <- two_stay_record()
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_event("EVT_B1", pass_stages$bsi, "ENR_1", "TE_1", "2024-01-05",
+               status = "ACTIVE"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(nrow(ds$infectiousAgentFindings), 0L)
+  expect_equal(nrow(ds$unknownPathogenNames), 0L)
+  expect_equal(nrow(ds$substanceDays), 0L)
+  expect_only_period_stay(ds)
+})
+
+test_that("import_dhis2 reads an event response whose forms all hold no data value", {
+  # An enrolment nothing has been entered on: every event of the response
+  # carries an empty `dataValues` array, which collapses that column away
+  # unless the parse materializes it again; the import runs on it, and the
+  # open stay is simply one the caller never asked the dataset to hold —
+  # every tracker and form table returns empty.
+  record <- two_stay_record()
+  record$enrolments <- list(
+    pass_enrolment("ENR_1", "TE_1", "2024-01-01", status = "ACTIVE"))
+  record$events <- list(
+    pass_event("EVT_B1", pass_stages$bsi, "ENR_1", "TE_1", "2024-01-05",
+               status = "ACTIVE"),
+    pass_event("EVT_S1", pass_stages$ssi, "ENR_1", "TE_1", "2024-01-06",
+               status = "ACTIVE"))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(nrow(ds$events), 0L)
+  expect_equal(nrow(ds$infectiousAgentFindings), 0L)
+  expect_equal(nrow(ds$ssiData), 0L)
+  expect_equal(nrow(ds$admissionData), 0L)
+  expect_equal(nrow(ds$substanceDays), 0L)
+  # The patient whose every stay is open leaves with those stays and is no
+  # invalid record: nothing names them, and nothing was removed.
+  expect_equal(nrow(ds$validationResults), 0L)
+  totals <- ds$validationSummary[is.na(ds$validationSummary$rule_id), ]
+  expect_equal(totals$n_removed, c(0L, 0L, 0L))
+})
+
+test_that("import_dhis2 fetches the patients of every stay when it reads wide for the pass", {
+  # The pass judges every stay, so its patient query must not filter by
+  # program status: on a real server `programStatus=COMPLETED` answers only
+  # with patients holding at least one completed enrolment, and the patient
+  # whose every stay is open would never reach the walk the pass judges by.
+  # An import without the pass still asks for the completed patients alone.
+  record <- two_stay_record()
+  record$enrolments <- list(
+    pass_enrolment("ENR_1", "TE_1", "2024-01-01", status = "ACTIVE"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-05", status = "ACTIVE"))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+  # The patient whose only stay is open leaves with that stay: the pass
+  # judges neither, and the wide read's record asks no rule reported them.
+  expect_equal(nrow(ds$validationResults), 0L)
+  totals <- ds$validationSummary[is.na(ds$validationSummary$rule_id), ]
+  expect_equal(totals$n_removed, c(0L, 0L, 0L))
+  te_urls <- Filter(
+    function(u) grepl("/tracker/trackedEntities", u, fixed = TRUE), m$urls())
+  expect_gt(length(te_urls), 0L)
+  expect_false(any(grepl("programStatus=COMPLETED", te_urls, fixed = TRUE)))
+
+  m2 <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m2$mock)
+  import_dhis2(test_conn(), pass_opts(include_invalid_patients = TRUE))
+  te_urls2 <- Filter(
+    function(u) grepl("/tracker/trackedEntities", u, fixed = TRUE), m2$urls())
+  expect_true(any(grepl("programStatus=COMPLETED", te_urls2, fixed = TRUE)))
+})
+
+test_that("import_dhis2 without a period judges no completed form of a stay the status filters leave out", {
+  # With no reporting period the narrowing returns the read unchanged, so
+  # the pass may only judge it after the filters' record-wise replay. The
+  # open stay holds a completed SSI form whose depth no criterion confirms:
+  # rule 61, which removes patients, would flag it there — and the patient,
+  # whose completed stay is valid, would leave with it.
+  record <- two_stay_record()
+  record$enrolments <- list(
+    pass_enrolment("ENR_1", "TE_1", "2024-01-01"),
+    pass_enrolment("ENR_0", "TE_1", "2024-01-15", status = "ACTIVE"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-05"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-10"),
+    pass_ssi_undefined("EVT_S0", "ENR_0", "TE_1", "2024-01-20"))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts(surveillance_end_from = NULL))
+
+  # The patient and its completed stay stay; the open stay and its form
+  # leave as records the caller never asked the dataset to hold, and no
+  # finding names either.
+  expect_equal(as.character(ds$patients$patient_id), "PAT_1")
+  expect_equal(nrow(ds$enrollments), 1L)
+  expect_equal(sum(ds$events$event_type_key == "end"), 1L)
+  expect_equal(sum(ds$events$event_type_key == "ssi"), 0L)
+  expect_equal(nrow(ds$ssiData), 0L)
+  expect_equal(nrow(ds$validationResults), 0L)
+  totals <- ds$validationSummary[is.na(ds$validationSummary$rule_id), ]
+  expect_equal(totals$n_removed, c(0L, 0L, 0L))
+})
+
+test_that("import_dhis2 lets no cancelled stay base the repeat rule", {
+  # The wide read fetches cancelled enrolments with the rest; they judge
+  # nothing, so the cancelled stay's completed infection of 12-28 opens no
+  # 14 days: the period's infection of 01-05 stands, unflagged.
+  record <- two_stay_record()
+  record$enrolments[[1]] <- pass_enrolment(
+    "ENR_0", "TE_1", "2023-12-20", status = "CANCELLED")
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 1L)
+  expect_only_period_stay(ds)
+  expect_equal(nrow(ds$validationResults), 0L)
+})
+
+# One import case per infection rule whose removal of the infection and
+# keeping of the patient the tests above do not yet show: rules 30, 33, 34,
+# 37, and 38. Each flags one infection on the period's only stay; the
+# infection leaves with its finding and nothing else of the stay does.
+# Rule 29's case stands above (with 49 and 19).
+
+test_that("import_dhis2 removes an infection of rule 30 alone and keeps the patient", {
+  record <- two_stay_record()
+  # A type-3 admission with its recorded day of life 5: the sepsis of the
+  # stay's second day fails rule 30 and, on day of life 6, clears rule 29.
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 5, type = 3),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-02"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(sum(ds$events$event_type_key == "bsi"), 0L)
+  expect_equal(nrow(ds$sepsisData), 0L)
+  expect_equal(nrow(ds$infectiousAgentFindings), 0L)
+  expect_equal(ds$validationResults$rule_id, 30L)
+  expect_only_period_stay(ds)
+  expect_equal(nrow(ds$admissionData), 1L)
+  expect_equal(nrow(ds$surveillanceEndData), 1L)
+})
+
+test_that("import_dhis2 removes an infection of rule 33 alone and keeps the patient", {
+  record <- two_stay_record()
+  # The pneumonia of 01-03 stands on day of life 3, within rule 33's window,
+  # and on the stay's third day, outside rule 34's.
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_hap("EVT_H1", "ENR_1", "TE_1", "2024-01-03"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(
+    pass_fixtures(record$enrolments, record$events, nec_hap = TRUE))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(sum(ds$events$event_type_key == "hap"), 0L)
+  expect_equal(ds$validationResults$rule_id, 33L)
+  expect_only_period_stay(ds)
+  expect_equal(nrow(ds$admissionData), 1L)
+  expect_equal(nrow(ds$surveillanceEndData), 1L)
+})
+
+test_that("import_dhis2 removes an infection of rule 34 alone and keeps the patient", {
+  record <- two_stay_record()
+  # The type-3 admission's recorded day of life 5 clears rule 33 for the
+  # pneumonia of the stay's first day; rule 34 does not clear.
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 5, type = 3),
+    pass_hap("EVT_H1", "ENR_1", "TE_1", "2024-01-01"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(
+    pass_fixtures(record$enrolments, record$events, nec_hap = TRUE))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(sum(ds$events$event_type_key == "hap"), 0L)
+  expect_equal(ds$validationResults$rule_id, 34L)
+  expect_only_period_stay(ds)
+  expect_equal(nrow(ds$admissionData), 1L)
+  expect_equal(nrow(ds$surveillanceEndData), 1L)
+})
+
+test_that("import_dhis2 removes an infection of rule 37 alone and keeps the patient", {
+  record <- two_stay_record()
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_nec("EVT_N1", "ENR_1", "TE_1", "2024-01-03"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(
+    pass_fixtures(record$enrolments, record$events, nec_hap = TRUE))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(sum(ds$events$event_type_key == "nec"), 0L)
+  expect_equal(ds$validationResults$rule_id, 37L)
+  expect_only_period_stay(ds)
+  expect_equal(nrow(ds$admissionData), 1L)
+  expect_equal(nrow(ds$surveillanceEndData), 1L)
+})
+
+test_that("import_dhis2 removes an infection of rule 38 alone and keeps the patient", {
+  record <- two_stay_record()
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 5, type = 3),
+    pass_nec("EVT_N1", "ENR_1", "TE_1", "2024-01-01"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(
+    pass_fixtures(record$enrolments, record$events, nec_hap = TRUE))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), pass_opts())
+
+  expect_equal(sum(ds$events$event_type_key == "nec"), 0L)
+  expect_equal(ds$validationResults$rule_id, 38L)
+  expect_only_period_stay(ds)
+  expect_equal(nrow(ds$admissionData), 1L)
+  expect_equal(nrow(ds$surveillanceEndData), 1L)
+})
+
+test_that("import_dhis2 and a later validate() break one same-instant pair alike without the id opt-in", {
+  # The two sepsis forms of 01-04 carry one `createdAt` and distinct
+  # infectious agents; no option lets the dataset show which is which, so
+  # only the DHIS2 event id the import fetched for the rank can order them.
+  # The import without the pass leaves both records and `validate()` names
+  # one by its internal key; the pass on the same data must remove exactly
+  # the form that key names.
+  record <- two_stay_record()
+  record$enrolments <- list(pass_enrolment("ENR_1", "TE_1", "2024-01-01"))
+  record$events <- list(
+    pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+    pass_bsi("EVT_B1", "ENR_1", "TE_1", "2024-01-04", agent_code = "42"),
+    pass_bsi("EVT_B2", "ENR_1", "TE_1", "2024-01-04", agent_code = "43"),
+    pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-20", 20))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    surveillance_end_from  = as.Date("2024-01-01"),
+    include_invalid_patients = TRUE,
+    include_timestamps     = FALSE))
+  flagged <- validate(ds, rules = 49L)
+  expect_equal(nrow(flagged), 1L)
+  # The internal keys one import assigns are random and name nothing in
+  # another, so the two imports are matched through the distinct agents of
+  # the two forms: the form the standalone rule flags is EVT_B2's, code 43.
+  expect_equal(
+    as.integer(ds$infectiousAgentFindings$pathogen_key[
+      ds$infectiousAgentFindings$event_key %in% flagged$event_key]),
+    43L)
+
+  m2 <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m2$mock)
+  ds2 <- import_dhis2(test_conn(), pass_opts(include_timestamps = FALSE))
+  # The pass removed the same form from the same data: the survivor holds
+  # EVT_B1's agent, code 42, and nothing is left to break.
+  expect_equal(sum(ds2$events$event_type_key == "bsi"), 1L)
+  expect_equal(as.integer(ds2$infectiousAgentFindings$pathogen_key), 42L)
+  expect_equal(nrow(validate(ds2, rules = 49L)), 0L)
 })

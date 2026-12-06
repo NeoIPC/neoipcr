@@ -85,6 +85,7 @@ Collate:
     'schema-notes.R'
     'schema-reconciliation.R'
     'schema-validation.R'
+    'ssi-attribution.R'
     'types-check.R'
     'validation-rules-admission.R'
     'validation-rules-completeness.R'
