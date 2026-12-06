@@ -229,6 +229,8 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
         q2 = sur_proc_q[2],
         q3 = sur_proc_q[3]),
       n_infections = n_infections,
+      n_patients_with_severe_infection =
+        .get_severe_infection_patient_count(x, use_cache),
       validationSummary = x$validationSummary,
       # NEOIPC-PERMANENT(dataset-format): `NULL` for a raw dataset written
       # before the slot existed; see `assert_reconciliation_summary()`.
@@ -453,6 +455,8 @@ calculate_department_data <- function(x, use_cache = TRUE) {
       n_enrollments = list(total = rp$n_enrollments),
       n_patient_days = list(total = rt$patient_days),
       n_infections = n_infections,
+      n_patients_with_severe_infection =
+        .get_severe_infection_patient_count(x, use_cache),
       n_surgical_departments = sr$n_departments,
       n_surgical_procedures = list(total = sr$n_procedures),
       n_surgical_patients = list(total = sr$n_patients),
@@ -721,7 +725,8 @@ get_benchmark_data <- function(...) {
     # The counts: one row, a column per count and dataset.
     for (slot in c("n_departments", "n_surgical_departments", "n_patients",
                    "n_enrollments", "n_patient_days", "n_surgical_patients",
-                   "n_surgical_procedures")) {
+                   "n_surgical_procedures",
+                   "n_patients_with_severe_infection")) {
       if (is.na(joins[[slot]]))
         next
       tbl <- ds[[slot]]
@@ -982,7 +987,12 @@ get_benchmark_data <- function(...) {
           output$incidence_density_rate_table |>
           dplyr::full_join(tbl, dplyr::join_by("inf")) |>
           dplyr::mutate(
-            dplyr::across(dplyr::starts_with("n_"), ~tidyr::replace_na(.x, 0)),
+            # `n_agent_unclassified` stands out: its `NA` on the rows other
+            # than the sepsis is documented, so the zero fill skips it.
+            dplyr::across(
+              c(dplyr::starts_with("n_"),
+                -dplyr::starts_with("n_agent_unclassified")),
+              ~tidyr::replace_na(.x, 0)),
             dplyr::across(
               c(dplyr::starts_with("pooled_"), dplyr::starts_with("q"),
                 dplyr::starts_with("ci_lower_"), dplyr::starts_with("ci_upper_")),
@@ -1705,6 +1715,7 @@ rate_definition_versions <- c(
   n_patient_days = 1L,
   n_surgical_patients = 1L,
   n_surgical_procedures = 1L,
+  n_patients_with_severe_infection = 1L,
   birth_weight_figure = 1L,
   gestational_age_figure = 1L,
   usage_density_rate_table = 1L,
