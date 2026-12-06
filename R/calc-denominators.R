@@ -46,66 +46,54 @@ get_risk_population <- function(x, group_cols = NULL, use_cache = TRUE) {
   surgeryData
 }
 
-get_surgery_risk <- function(x, group_cols = NULL, use_cache = TRUE) {
+# The surgical counts of §13.9: `n_patients_operated`, the patients with at
+# least one surgical procedure in the row, and `n_operations`, the row's
+# surgical procedures. A procedure counts under the classifier's verdict
+# over all three of its codes, so a pending code that holds the whole
+# procedure keeps it out and a side code that places it brings it in; it
+# belongs to the stay it was recorded on, which carries the department and
+# the rest of the hierarchy. The surgery table and the dataset's surgical
+# counts both stand on this denominator and no other, so neither joins the
+# surveillance-end forms or any substance data: a patient operated on counts
+# whether or not the stay records an antibiotic.
+get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
   v <- paste0(".v", .surgical_definitions_version())
   if(is.null(group_cols))
-    cache_key <- paste0("surgery_risk", v)
+    cache_key <- paste0("surgery_counts", v)
   else
-    cache_key <- paste0("surgery_risk_by.", paste0(group_cols, collapse = "."), v)
+    cache_key <- paste0("surgery_counts_by.", paste0(group_cols, collapse = "."), v)
 
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
       return(r)
 
   surgeryData <- .surgery_code_columns(x$surgeryData)
+  surgeryData <- dplyr::mutate(
+    surgeryData,
+    pro_cat = get_procedure_group(
+      .data$main_procedure_code, .data$side_procedure_code_1,
+      .data$side_procedure_code_2))
+  surgeryData <- dplyr::filter(
+    surgeryData, as.character(.data$pro_cat) %in% .procedure_group_levels)
 
+  # The events table already carries the stay-leg hierarchy columns under
+  # the very names the denominators group by, so the enrolments join brings
+  # only the columns the events table lacks — the patient key among them —
+  # under the exclusion the other denominators use, rather than a second
+  # copy of the chain.
+  stays <- x$events |>
+    dplyr::inner_join(surgeryData, dplyr::join_by("event_key"))
   enrollments <- .enrollment_hierarchy_cols(x$enrollments)
-  x$patients |>
-    dplyr::mutate(
-      bw50 = bw50(.data$birth_weight),
-      bw125 = bw125(.data$birth_weight),
-      bw250 = bw250(.data$birth_weight),
-      bw500 = bw500(.data$birth_weight),
-      comp_gw = as.integer(.data$total_gestation_days / 7)) |>
+  stays |>
     dplyr::inner_join(
       enrollments |>
         dplyr::select(
-          c(
-            "patient_key",
-            !tidyselect::any_of(c(names(x$patients))))
-        ) |>
-        dplyr::inner_join(
-          x$events |>
-            dplyr::select("enrollment_key", "event_key") |>
-            dplyr::inner_join(
-              .join_aware_days(
-                x$surveillanceEndData,
-                get_aware_days(x, use_cache)),
-              dplyr::join_by("event_key")),
-          dplyr::join_by("enrollment_key")) |>
-        dplyr::inner_join(
-          x$events |>
-            dplyr::select(c("enrollment_key","event_key")) |>
-            dplyr::inner_join(
-              surgeryData |>
-                # The count holds a procedure only where the classifier
-                # places it among the groups: its verdict over the main and
-                # the side codes together, which holds out a pending code
-                # that holds the whole procedure and lets in a procedure
-                # whose side code places.
-                dplyr::filter(
-                  as.character(get_procedure_group(
-                    .data$main_procedure_code,
-                    .data$side_procedure_code_1,
-                    .data$side_procedure_code_2)) %in%
-                    .procedure_group_levels),
-              dplyr::join_by("event_key")),
-          dplyr::join_by("enrollment_key")),
-      dplyr::join_by("patient_key")) |>
+          c("enrollment_key",
+            !tidyselect::any_of(names(stays)))),
+      dplyr::join_by("enrollment_key")) |>
     dplyr::group_by(dplyr::across(tidyselect::all_of(group_cols))) |>
     dplyr::summarise(
-      dplyr::across(tidyselect::any_of("enrollment_department_key"), ~ dplyr::n_distinct(.x), .names = "n_departments"),
-      dplyr::across(tidyselect::any_of("patient_key"), ~ dplyr::n_distinct(.x), .names = "n_patients"),
-      n_procedures = dplyr::n(),
+      n_patients_operated = dplyr::n_distinct(.data$patient_key),
+      n_operations = dplyr::n(),
       .groups = "drop") |>
     cache(x, cache_key)
 }
@@ -235,7 +223,7 @@ get_procedures <- function(x, group_cols = NULL, use_cache = TRUE) {
 
   surgeryData <- .surgery_code_columns(x$surgeryData)
   # The classifier's verdict over the main and the side codes together, as
-  # in get_surgery_risk(), decides both whether a procedure counts and in
+  # in get_surgery_counts(), decides both whether a procedure counts and in
   # whose row: a procedure a side code places is that group's procedure,
   # and one a held pending code keeps unknown stays out of both paths.
   surgeryData <- dplyr::mutate(

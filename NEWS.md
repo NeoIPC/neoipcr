@@ -111,6 +111,23 @@ section above it for the next changes.
   action, and means place a valid code entered for the first time. A procedure whose codes no group
   takes, and one holding the pending code `NMR.MK.AB` or `BAA.BA.AD`, leaves the surgery table, the
   dataset's surgical counts, and the SSI rate's denominator until its codes say what was done.
+* The surgery table now states its two measures of the infants operated on: the share of the infants
+  operated on with its Clopper-Pearson interval, and the operations per infant operated on with its
+  gamma interval, each on the effective counts that leave the intervals exact, the second never
+  printing a lower limit below one operation. The rate of procedures per 100 patients retires. All
+  nine rows stand, the overall row first and the eight procedure groups after it; the reference table
+  adds the operating departments' quartiles of the two measures with their order-statistic intervals,
+  a department entering the share's quartiles at 5 infants where it operated in the period and the
+  operations' at 5 infants operated on. The dataset's surgical counts come of the same measure and
+  count an infant operated on whether or not its stay holds an antimicrobial entry. In a benchmark a
+  backfilled row reads as a share of 0 over the side's own patients, never as zero operations over a
+  known denominator.
+* The floor for `dplyr` is 1.2.0. `recode_values()`, which the pretty labels and the import of
+  procedure codes call, was introduced in that version, so the floor of 1.1.4 never held; the
+  package has always needed the newer one.
+* The floor for `testthat` is 3.2.0. `expect_no_error()`, which the tests call, appeared in 3.1.5
+  and left experimental in 3.2.0, so the floor of 3.0.0 never held; the suite has always needed the
+  newer one.
 * The import's validation pass gains 4 surgical warnings: a procedure recorded as wound class I
   although a code of its own group opens a tract (rule 66), a procedure an approach code alone places
   (67), a procedure holding a code no group takes or whose group depends on what was done beside it,
@@ -129,7 +146,8 @@ section above it for the next changes.
   has that date, and an event after the window is judged only where it does. A finding whose stay lacks the
   surveillance-end date keeps all four declared context fields, with `endOccurredAt` left missing.
 * A rate over a zero denominator is now `NA_real_` where it was the `Inf` or `NaN` of a division by zero:
-  the risk time's per-day rates, the antibiotic utilization table's pooled rate, the surgery rate over 0 patients,
+  the risk time's per-day rates, the antibiotic utilization table's pooled rate, the surgery table's
+  share over 0 patients and its operations over none operated on,
   the incidence-density rates of a department whose stays hold no risk time, the device-associated rates
   over 0 device-days, grouped and ungrouped alike, and the secondary-BSI shares of a type with no infections
   or a department that followed none of its infections up. A department's row of 0 known days over
@@ -143,10 +161,14 @@ section above it for the next changes.
   and a reference's stands without one; where that number is absent, the exact Poisson interval over the raw
   patient-days stands; where that dataset has no patient-days of its own, the rate and its bounds stay empty;
   a dataset passed without a name keeps its backfilled rate and bounds empty, while its counts and its share
-  fill. The backfill is shared, so the rate of 0 also reaches the usage-density, surgery, and
-  incidence-density tables of a dataset passed with a name. The usage-density and incidence-density rows come
-  in fixed sets, so it fires there rarely; the surgery table's rows are the categories recorded, so it fires
-  where the datasets record different categories. In a benchmark, the antibiotic table's `n_any_antibiotic`
+  fill. The backfill is shared, so the rate of 0 also reaches the usage-density and
+  incidence-density tables. The surgery table's zero of the infants
+  operated on fills on every side, the unnamed one included, since a zero with a denominator takes
+  its row's upper limit on no other condition (§13.1.3): the backfilled row's share stands at 0, it
+  states the side's patients as its denominator, and the department side takes Clopper-Pearson's
+  upper limit of the 0 where the reference side takes none. The usage-density, incidence-density, and
+  surgery tables' rows come in fixed sets, so it fires there only where a dataset lacks a row the other
+  has, not for an unrecorded category. In a benchmark, the antibiotic table's `n_any_antibiotic`
   column counts the dataset, not the row: it reads each side's own count in every row of its side, in every
   suffix column of that side with the unmarked one included and the backfilled rows included, and 0 for a side
   whose table holds no row. In a benchmark, a table serialized before the Access share row existed keeps that
@@ -309,10 +331,12 @@ section above it for the next changes.
   share (`tested_n`, `tested_total`, `tested_pooled`, `tested_ci_lower`, `tested_ci_upper`) over the
   infections with an infectious agent of the node to which the list applies the category. A
   department enters a row's quartiles with at least 5 infections with a result.
-* `get_risk_time()` and `get_surgery_risk()` take their denominators over every infant's
+* `get_risk_time()` takes its denominators over every infant's
   surveillance-end form, not only those whose form holds an antimicrobial-substance entry: a stay
   without one is at risk just the same, and counted in its departments' patient-days and the risk
-  factors of the other stays, where it left them and its department's row out. The tables read
+  factors of the other stays, where it left them and its department's row out. The surgical counts
+  read neither these forms nor the entries: an infant operated on counts on a stay whose form is
+  missing or holds no entry. The tables read
   through these denominators, the rates of `calculate_department_data()` and
   `calculate_reference_data()` among them, count the stays thus in. A stay without an entry
   contributes no substance-days, its AWaRe columns `a_days`, `w_days`, `r_days`, and `nc_days` at 0, and these

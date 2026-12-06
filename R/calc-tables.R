@@ -1205,20 +1205,308 @@ get_antibiotic_utilization_table <- function(
     cache(x, cache_key)
 }
 
-#' Get the table with rates of surgical procedures
+# The surgery table's rows: the overall row first, then the eight groups in
+# their fixed order, each row standing even where the dataset holds no
+# surgical procedure of its group (§13.9.3).
+.surgery_row_levels <- append("overall", as.character(.procedure_group_levels))
+
+# The grid a surgical measure is read over for the design effect and the
+# quartiles: `row_levels` under each of the `department_keys`, which the
+# callers' filters restrict to the entering departments, with each pair's
+# counts from `counts` and empty where it holds none; `by` names the row
+# key column.
+.surgery_department_grid <- function(row_levels, department_keys, counts,
+                                     by = "pro_cat") {
+  tidyr::expand_grid(!!by := row_levels, department_key = department_keys) |>
+    dplyr::left_join(
+      counts,
+      by = c(by, department_key = "department_key"),
+      na_matches = "na")
+}
+
+# The surgery table's measures (API design §13.9.3) for one dataset: the
+# share of the patients operated on over every patient, and the operations
+# per patient operated on. Every row stands: "Overall" first, then the
+# eight groups, a group with no surgical procedure at no patient operated
+# on and no operations figure over none.
+#
+# `reference` marks the reference edition. Its pooled interval stands on
+# the effective counts of the operations clustering in the departments
+# (§13.1.4 item 2) and leaves no interval where no design effect can be
+# estimated: from fewer than two contributing departments, over a pooled 0
+# and over a pooled share of 100 %, which leave no variance. The dataset
+# edition's share counts every patient once, which makes the patients
+# their own clusters at a design effect of 1 (item 4), so its interval of a
+# 0 stands; its operations ratio, without a reference, falls back to one
+# effective operation per patient operated on (item 4), takes the larger
+# of that fallback and its own design effect over the operated patients
+# while that rests on fewer than 8 degrees of freedom, and keeps its own
+# at 8 degrees of freedom or more. No lower
+# limit of the ratio prints below one operation, where the measure can
+# never fall below it (§13.1.4).
+.surgery_rate_measures <- function(x, reference = TRUE, use_cache = TRUE) {
+  patients <- get_risk_population(x, use_cache = use_cache)
+  patients_by_dept <- get_risk_population(
+    x, group_cols = "enrollment_department_key", use_cache = use_cache)
+  counts <- get_surgery_counts(x, use_cache = use_cache)
+  counts_by_group <- get_surgery_counts(
+    x, group_cols = "pro_cat", use_cache = use_cache) |>
+    dplyr::mutate(pro_cat = as.character(.data$pro_cat))
+  counts_by_dept <- get_surgery_counts(
+    x, group_cols = "enrollment_department_key", use_cache = use_cache) |>
+    dplyr::rename(department_key = "enrollment_department_key")
+  counts_by_dept_group <- get_surgery_counts(
+    x,
+    group_cols = c("enrollment_department_key", "pro_cat"),
+    use_cache = use_cache) |>
+    dplyr::rename(department_key = "enrollment_department_key") |>
+    dplyr::mutate(pro_cat = as.character(.data$pro_cat))
+  # The department edition's operations ratio estimates its own design
+  # effect over the patients operated on; the reference edition's stands
+  # on the departments and asks for none of these.
+  counts_by_patient <- if (!reference)
+    get_surgery_counts(x, group_cols = "patient_key", use_cache = use_cache)
+  counts_by_patient_group <- if (!reference)
+    get_surgery_counts(
+      x, group_cols = c("patient_key", "pro_cat"), use_cache = use_cache) |>
+      dplyr::mutate(pro_cat = as.character(.data$pro_cat))
+
+  r <- tibble::tibble(pro_cat = .surgery_row_levels) |>
+    dplyr::left_join(counts_by_group, by = "pro_cat", na_matches = "na") |>
+    dplyr::mutate(
+      n_patients_operated = dplyr::coalesce(.data$n_patients_operated, 0L),
+      n_operations = dplyr::coalesce(.data$n_operations, 0L))
+  r[1L, c("n_patients_operated", "n_operations")] <-
+    counts[c("n_patients_operated", "n_operations")]
+  r <- r |>
+    dplyr::mutate(
+      n_patients = patients$n_patients,
+      .before = "n_patients_operated") |>
+    dplyr::mutate(
+      pooled_share = .data$n_patients_operated /
+        dplyr::na_if(.data$n_patients, 0L) * 100,
+      pooled_operations = .data$n_operations /
+        dplyr::na_if(.data$n_patients_operated, 0L))
+
+  # The department grid of every row, zero-filled where a department holds
+  # no procedure of the group; the overall row stands beside the groups.
+  department_keys <- patients_by_dept$enrollment_department_key
+  dept_counts <- dplyr::bind_rows(
+    counts_by_dept |> dplyr::mutate(pro_cat = "overall"),
+    counts_by_dept_group)
+  grid <- .surgery_department_grid(
+    .surgery_row_levels, department_keys, dept_counts) |>
+    dplyr::mutate(
+      n_patients_operated = dplyr::coalesce(.data$n_patients_operated, 0L),
+      n_operations = dplyr::coalesce(.data$n_operations, 0L)) |>
+    dplyr::left_join(
+      patients_by_dept |>
+        dplyr::rename(department_key = "enrollment_department_key"),
+      by = "department_key", na_matches = "na")
+
+  # The design effect of each row's measure over its clusters, one
+  # estimate per row: the departments for a reference's pooled figure
+  # (item 2), the operated patients for a department edition's operations
+  # ratio of its own (item 4). Rows whose denominator the clusters leave
+  # at 0 everywhere estimate nothing.
+  empty_effects <- tibble::tibble(
+    pro_cat = character(0), ok = logical(0),
+    effect = numeric(0), df = numeric(0))
+  measure_effects <- function(clusters, y, w, family) {
+    # Clusters whose denominator is 0 estimate nothing, and a row none of
+    # the clusters enters with a positive denominator takes no effect at
+    # all: the filter runs before the grouping, so every row that reaches
+    # the estimation has a cluster behind it.
+    entered <- clusters |>
+      dplyr::filter(.data[[w]] > 0)
+    if (nrow(entered) == 0L)
+      return(empty_effects)
+    entered |>
+      dplyr::summarise(
+        de = list(.design_effect(.data[[y]], .data[[w]], family = family)),
+        .by = "pro_cat") |>
+      dplyr::mutate(
+        ok = purrr::map_lgl(.data$de, ~ identical(.x$status, "ok")),
+        effect = purrr::map_dbl(.data$de, ~ .x$effect),
+        df = purrr::map_dbl(.data$de, ~ .x$df)) |>
+      dplyr::select("pro_cat", "ok", "effect", "df")
+  }
+  # The reference edition estimates its design effects over the
+  # departments; the department edition's operations ratio estimates its
+  # own over the patients operated on, and its share needs no effect at
+  # all (item 4). An edition that asks for an effect takes the empty table
+  # for the one it does not, so both join the same way.
+  share_effects <- if (reference)
+    measure_effects(grid, "n_patients_operated", "n_patients", "binomial")
+  else
+    empty_effects
+  operations_dept_effects <- if (reference)
+    measure_effects(grid, "n_operations", "n_patients_operated", "poisson")
+  else
+    empty_effects
+  # Every operation of a patient counts within that patient: the patients
+  # are the department edition's clusters, each standing with its own
+  # operations over a denominator of one.
+  operations_patient_effects <- if (!reference)
+    measure_effects(
+      dplyr::bind_rows(
+        counts_by_patient |> dplyr::mutate(pro_cat = "overall"),
+        counts_by_patient_group) |>
+        dplyr::mutate(cluster_denominator = 1),
+      "n_operations", "cluster_denominator", "poisson")
+  else
+    empty_effects
+
+  share_join <- r[c("pro_cat", "n_patients_operated", "n_patients")] |>
+    dplyr::left_join(share_effects, by = "pro_cat", na_matches = "na") |>
+    dplyr::rename(n_op = "n_patients_operated", n_pat = "n_patients") |>
+    dplyr::select("n_op", "n_pat", "ok", "effect")
+  share_bounds <- purrr::pmap(
+    share_join,
+    function(n_op, n_pat, ok, effect) {
+      # A row the risk population does not know has no denominator at
+      # all, and no share is taken over nothing: its share stands
+      # empty. A row whose count of infants operated on exceeds its patients holds
+      # counts that cannot both be true of one population, and a share
+      # over it has no interval: the Clopper-Pearson bound is a bound
+      # for a part over its whole.
+      if (is.na(n_pat) || n_pat == 0L || n_op > n_pat ||
+          (reference && !isTRUE(ok)))
+        return(tibble::tibble(ci_lower_share = NA_real_,
+                              ci_upper_share = NA_real_))
+      d <- if (reference) effect else 1
+      ci <- .clopper_pearson_ci(n_op / d, n_pat / d, scale = 100)
+      tibble::tibble(ci_lower_share = ci$lower, ci_upper_share = ci$upper)
+    })
+  operations_join <- r[c("pro_cat", "n_patients_operated", "n_operations")] |>
+    dplyr::left_join(
+      if (reference) operations_dept_effects
+      else operations_patient_effects,
+      by = "pro_cat", na_matches = "na") |>
+    dplyr::rename(
+      n_op = "n_patients_operated", n_ops = "n_operations",
+      effect_ok = "ok", effect_df = "df") |>
+    dplyr::select(-"pro_cat")
+  operations_bounds <- purrr::pmap(
+    operations_join,
+    function(n_op, n_ops, effect_ok, effect, effect_df) {
+      if (n_op == 0L)
+        return(tibble::tibble(ci_lower_operations = NA_real_,
+                              ci_upper_operations = NA_real_))
+      # The fallback of one effective operation per patient operated on
+      # (item 4): the design effect that leaves the effective operations
+      # at the patients' number.
+      d <- n_ops / n_op
+      if (reference) {
+        if (!isTRUE(effect_ok))
+          return(tibble::tibble(ci_lower_operations = NA_real_,
+                                ci_upper_operations = NA_real_))
+        d <- effect
+      } else if (isTRUE(effect_ok)) {
+        # Item 4: below 8 degrees of freedom the figure takes the larger
+        # of the fallback and its own, so no interval falls below the
+        # figure's own estimate; at 8 or more it keeps its own.
+        d <- if (.df_below8(effect_df)) max(d, effect) else effect
+      }
+      ci <- .gamma_rate_ci(n_ops / d, n_op / d, multiplier = 1)
+      tibble::tibble(ci_lower_operations = ci$lower,
+                     ci_upper_operations = ci$upper)
+    })
+
+  r <- r |>
+    dplyr::bind_cols(purrr::list_rbind(share_bounds)) |>
+    dplyr::bind_cols(purrr::list_rbind(operations_bounds)) |>
+    dplyr::mutate(
+      ci_lower_operations = .cut_ci_lower(
+        .data$ci_lower_operations,
+        .measure_minimum("operations_per_patient")),
+      pro_cat = factor(.data$pro_cat, levels = .surgery_row_levels))
+  r
+}
+
+# The departments' quartiles of one surgery measure: the engine's entry at
+# `quartile_minimum_denominator` of the row's denominator, its display test
+# over the entering departments, and the order-statistic interval of the
+# same departments (§13.1.4 item 1), the point quartiles the engine shows
+# standing wherever it shows them. `entering` holds the departments that
+# enter the row - the engine's filter applied to the same grid it is given
+# - with `events` and `denominator`; the interval's lower limits are cut
+# at the measure's minimum, an open side staying `NA` to print as the
+# minimum by the report's rule.
+.surgery_quartile_family <- function(entering, pooled, fam, multiplier,
+                                      minimum) {
+  quartiles <- .department_quartiles(
+    entering, pooled, by = "pro_cat", scale = multiplier, type = "none",
+    denominator = "count") |>
+    dplyr::select(-tidyselect::matches("_ci_(lower|upper)$"))
+  entering_by_row <- split(
+    entering[, c("events", "denominator")], entering$pro_cat)
+  hidden <- tibble::tibble(
+    q1_ci_lower = NA_real_, q1_ci_upper = NA_real_,
+    q2_ci_lower = NA_real_, q2_ci_upper = NA_real_,
+    q3_ci_lower = NA_real_, q3_ci_upper = NA_real_)
+  cis <- purrr::pmap(
+    list(
+      shown = quartiles$q1,
+      pro_cat = as.character(quartiles$pro_cat)),
+    function(shown, pro_cat) {
+      if (is.na(shown))
+        return(hidden)
+      d <- entering_by_row[[pro_cat]]
+      if (is.null(d) || nrow(d) == 0L)
+        return(hidden)
+      ci <- .order_statistic_quartile_ci(
+        d$events, d$denominator, multiplier = multiplier)
+      hidden[c("q1_ci_lower", "q1_ci_upper", "q2_ci_lower", "q2_ci_upper",
+                "q3_ci_lower", "q3_ci_upper")] <-
+        ci[c("q1_ci_lower", "q1_ci_upper", "q2_ci_lower", "q2_ci_upper",
+             "q3_ci_lower", "q3_ci_upper")]
+      hidden
+    })
+  # The family token stands last in the point, interval and entering-count
+  # names, ahead of a benchmark's `_own` or `_ref` suffix, so `q1` becomes
+  # `q1_share`, its interval `q1_ci_lower_share`, and the entering count
+  # `quartile_departments_share`.
+  fam_name <- function(nm) {
+    dplyr::case_when(
+      nm == "quartile_departments" | grepl("^q[123]", nm) ~
+        paste0(nm, "_", fam),
+      .default = nm)
+  }
+  dplyr::bind_cols(quartiles, purrr::list_rbind(cis)) |>
+    dplyr::mutate(
+      dplyr::across(
+        tidyselect::ends_with("_ci_lower"),
+        ~ .cut_ci_lower(.x, minimum))) |>
+    dplyr::rename_with(fam_name, !"pro_cat")
+}
+
+#' Get the table of the surgery measures of operated infants
+#'
+#' The table of API design §13.9 for one dataset: per procedure group and
+#' overall, the share of the patients operated on over every patient with
+#' its Clopper-Pearson interval, and the operations per patient operated on
+#' with its gamma interval, each on the effective counts of §13.1.4. All
+#' nine rows stand, the overall row first; a group the dataset holds no
+#' surgical procedure of stands at no patient operated on and no
+#' operations figure over none. The dataset edition's share counts every
+#' patient once, at a design effect of 1. Its operations ratio rests on
+#' the design effect of its own operations clustering in the patients
+#' operated on at eight degrees of freedom or more, takes the larger of
+#' that effect and the fallback of one effective operation per patient
+#' operated on below eight, and the fallback alone where no effect can be
+#' estimated; no lower limit of the ratio prints below one operation.
 #'
 #' @param x A `neoipcr_ds` dataset.
 #' @param use_cache Use the per-dataset cache to short-circuit recomputation.
 #'
-#' @returns A tibble of surgical-procedure rates per category, with pooled rate
-#'  and CI columns.
+#' @returns A tibble with the columns `pro_cat`, `n_patients`,
+#'  `n_patients_operated`, `n_operations`, `pooled_share`, `ci_lower_share`,
+#'  `ci_upper_share`, `pooled_operations`, `ci_lower_operations` and
+#'  `ci_upper_operations`.
 #' @export
 get_surgery_rate_table <- function(x, use_cache = TRUE) {
-  # ToDo: Class for unit dataset
   check_neoipcr_ds(x)
-
-  # if(is_neoipcr_ref_ds(x))
-  #   return(x$surgery_rate_table)
 
   cache_key <- paste0("surgery_rate_table.v", .surgical_definitions_version())
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
@@ -1230,37 +1518,44 @@ get_surgery_rate_table <- function(x, use_cache = TRUE) {
   # for the dataset is served even when its events lack the pair.
   assert_hierarchy_pair(x, fn_name = "get_surgery_rate_table")
 
-  tibble::tibble(
-    pro_cat = "overall",
-    n = get_procedures(x, use_cache = use_cache) |>
-      dplyr::pull()) |>
-    dplyr::bind_rows(
-      get_procedures(
-        x,
-        group_cols = "pro_cat",
-        use_cache = use_cache)
-    ) |>
-    dplyr::bind_cols(
-      get_risk_population(x, use_cache = use_cache) |>
-        dplyr::select("n_patients")
-    ) |>
-    dplyr::mutate(
-      pooled = .data$n / dplyr::na_if(.data$n_patients, 0L) * 100) |>
-    (\(d) dplyr::bind_cols(d, poisson_ci_cols(d$n, d$n_patients, multiplier = 100)))() |>
-    dplyr::select(!"n_patients") |>
+  .surgery_rate_measures(x, reference = FALSE, use_cache = use_cache) |>
     add_class("neoipcr_tbl_sr") |>
     cache(x, cache_key)
 }
 
 
-#' Get the reference table with rates of surgical procedures
+#' Get the reference table of the surgery measures of operated infants
+#'
+#' The dataset table of [get_surgery_rate_table()] with the reference's
+#' pooled intervals, which divide the counts by the CR2 design effect of
+#' the clustering in the departments and leave no interval where none can
+#' be estimated (§13.1.4 item 2), and with the quartiles the departments
+#' that operate form of the two measures. Only departments with at least 1
+#' surgical procedure in the period enter the share's quartiles, the
+#' display test and its interval, since a department that transfers its
+#' infants elsewhere for surgery is not at risk of operations performed in
+#' it (§13.9.3); it enters a group's share quartiles at its 0 where it
+#' operated on none in the group. A department enters the share's quartiles
+#' with at least 5 patients and the operations' with at least 5 patients
+#' operated on in the group, the quartiles standing where at least 5
+#' departments enter and the entering departments' median denominator
+#' exceeds the denominator in which the pooled figure gives 1 event; the
+#' quartiles' intervals are the order-statistic ones (§13.1.4 item 1), and
+#' no lower limit of the operations quartiles prints below one operation.
 #'
 #' @param ref The reference data set which can be either a neoipcr_ref_ds or a
 #'  neoipcr_ds object
 #' @param use_cache Use the cache. Ignored if ref is a neoipcr_ref_ds object
 #'
-#' @returns A table containing the reference rates of surgical procedures and
-#'  the 25%, 50%, and 75% quantiles
+#' @returns A table containing the reference's surgery measures and, per
+#'  measure, the departments' quartiles `q1_share` to `q3_share` and
+#'  `q1_operations` to `q3_operations` with their intervals
+#'  `q1_ci_lower_share` to `q3_ci_upper_share` and
+#'  `q1_ci_lower_operations` to `q3_ci_upper_operations`, which stand
+#'  empty where a row shows no quartiles, and the number of entering
+#'  departments `quartile_departments_share` and
+#'  `quartile_departments_operations`, which a row states whether its
+#'  quartiles show or not.
 #' @export
 get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
   check_neoipcr_ds_or_ref_ds(ref)
@@ -1275,108 +1570,84 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
 
   assert_hierarchy_pair(ref, fn_name = "get_ref_surgery_rate_table")
 
-  pats_per_dept <- ref |>
-    get_risk_population(
-      group_cols = "enrollment_department_key",
-      use_cache = use_cache) |>
-    dplyr::select("enrollment_department_key", "n_patients")
+  r <- .surgery_rate_measures(ref, reference = TRUE, use_cache = use_cache)
 
-  n_deps <- nrow(pats_per_dept)
-  median_patients <- stats::median(dplyr::pull(pats_per_dept, "n_patients"))
-
-  r <- ref |>
-    get_surgery_rate_table(use_cache = use_cache)
-
-  if(nrow(r) == 1 && r$n == 0)
-    return(
-      dplyr::bind_cols(r, q1 = NA_real_, q2 = NA_real_, q3 = NA_real_) |>
-        add_class("neoipcr_tbl_sr_ref") |>
-        cache(ref, cache_key))
-
-  # Department-level procedure data: n procedures + n_patients per dept per category
-  dept_rates <- get_procedures(
+  patients_by_dept <- get_risk_population(
+    ref, group_cols = "enrollment_department_key", use_cache = use_cache)
+  counts_by_dept <- get_surgery_counts(
+    ref, group_cols = "enrollment_department_key", use_cache = use_cache) |>
+    dplyr::rename(department_key = "enrollment_department_key")
+  counts_by_dept_group <- get_surgery_counts(
     ref,
     group_cols = c("enrollment_department_key", "pro_cat"),
     use_cache = use_cache) |>
-    dplyr::bind_rows(
-      get_procedures(
-        ref,
-        group_cols = "enrollment_department_key",
-        use_cache = use_cache)) |>
-    dplyr::right_join(
-      pats_per_dept,
-      dplyr::join_by("enrollment_department_key")) |>
+    dplyr::rename(department_key = "enrollment_department_key") |>
+    dplyr::mutate(pro_cat = as.character(.data$pro_cat))
+  dept_counts <- dplyr::bind_rows(
+    counts_by_dept |> dplyr::mutate(pro_cat = "overall"),
+    counts_by_dept_group)
+  minimum <- quartile_minimum_denominator[["count"]]
+
+  # The share's quartile departments: the departments that operate in the
+  # period, the engine's minimum of 5 patients applying within them; the
+  # pooled figure's every department stands outside their number.
+  share_grid <- .surgery_department_grid(
+    .surgery_row_levels, unique(dept_counts$department_key), dept_counts) |>
+    dplyr::mutate(n_patients_operated = dplyr::coalesce(
+      .data$n_patients_operated, 0L)) |>
+    dplyr::left_join(
+      patients_by_dept |>
+        dplyr::rename(department_key = "enrollment_department_key"),
+      by = "department_key", na_matches = "na") |>
     dplyr::mutate(
-      n = tidyr::replace_na(.data$n, 0),
-      pro_cat = tidyr::replace_na(
-        as.character(.data$pro_cat), "overall"),
-      pooled = .data$n / dplyr::na_if(.data$n_patients, 0L) * 100)
-
-  # Compute quartiles from dept-level rates
-  quartiles <- dept_rates |>
-    dplyr::select(!c("n","n_patients")) |>
-    tidyr::pivot_wider(
-      names_from = "pro_cat",
-      values_from = "pooled",
-      values_fill = 0) |>
-    dplyr::select(!"enrollment_department_key") |>
-    dplyr::reframe(
-      dplyr::across(
-        tidyselect::everything(),
-        ~stats::quantile(.x, probs = quartile_probs, na.rm = TRUE))) |>
-    dplyr::bind_cols(tibble::tibble(name = c("q1","q2","q3"))) |>
-    tidyr::pivot_wider(values_from = !"name") |>
-    tidyr::pivot_longer(
-      tidyselect::everything(),
-      names_pattern = "^(.+)_(q(?:1|2|3))$",
-      names_to = c("pro_cat",".value"))
-
-  # The surgery table's quartile entry and gate are its own documented ones:
-  # every department of the risk population enters its quartiles, and a row
-  # drops them below five departments or where the patients in which its rate
-  # gives one procedure reach the departments' median.
+      pro_cat = .data$pro_cat, department_key = .data$department_key,
+      events = .data$n_patients_operated, denominator = .data$n_patients,
+      .keep = "none")
+  share_entering <- share_grid |>
+    dplyr::filter(.data$denominator > 0, .data$denominator >= minimum)
   r <- r |>
-    dplyr::inner_join(quartiles, dplyr::join_by("pro_cat")) |>
-    dplyr::mutate(
-      drop_quartiles = tidyr::replace_na(
-        n_deps < 5 | round(100 / .data$pooled) >= median_patients,
-        TRUE),
-      q1 = dplyr::if_else(
-        .data$drop_quartiles,
-        NA,
-        .data$q1),
-      q2 = dplyr::if_else(
-        .data$drop_quartiles,
-        NA,
-        .data$q2),
-      q3 = dplyr::if_else(
-        .data$drop_quartiles,
-        NA,
-        .data$q3))
+    dplyr::left_join(
+      .surgery_quartile_family(
+        share_entering,
+        r[c("pro_cat", "pooled_share")] |>
+          dplyr::rename(pooled = "pooled_share") |>
+          dplyr::mutate(pro_cat = as.character(.data$pro_cat)),
+        fam = "share", multiplier = 100, minimum = 0) |>
+        dplyr::mutate(pro_cat = factor(.data$pro_cat,
+                                       levels = .surgery_row_levels)),
+      by = "pro_cat", na_matches = "na")
 
-  # Bootstrap CIs for quartiles where gate passes
-  na_boot <- tibble::tibble(q1_ci_lower = NA_real_, q1_ci_upper = NA_real_,
-                            q2_ci_lower = NA_real_, q2_ci_upper = NA_real_,
-                            q3_ci_lower = NA_real_, q3_ci_upper = NA_real_)
-  boot_cis <- r |>
-    dplyr::group_by(.data$pro_cat) |>
-    dplyr::group_map(~ {
-      ci <- if (.x$drop_quartiles[1]) {
-        na_boot
-      } else {
-        d <- dept_rates |>
-          dplyr::filter(.data$pro_cat == .y$pro_cat, .data$n_patients > 0)
-        if (nrow(d) < 2) na_boot
-        else bootstrap_quantile_ci(d$n, d$n_patients,
-                                    type = "poisson", multiplier = 100)
-      }
-      dplyr::bind_cols(.y, ci)
-    }) |>
-    dplyr::bind_rows()
+  # The operations' quartile departments: the departments with at least 5
+  # patients operated on in the group; a department without a surgical
+  # procedure enters none of them with its 0, which the minimum leaves out
+  # by itself.
+  operations_grid <- .surgery_department_grid(
+    .surgery_row_levels,
+    patients_by_dept$enrollment_department_key, dept_counts) |>
+    dplyr::mutate(
+      n_patients_operated = dplyr::coalesce(
+        .data$n_patients_operated, 0L),
+      n_operations = dplyr::coalesce(.data$n_operations, 0L)) |>
+    dplyr::mutate(
+      pro_cat = .data$pro_cat, department_key = .data$department_key,
+      events = .data$n_operations,
+      denominator = .data$n_patients_operated, .keep = "none")
+  operations_entering <- operations_grid |>
+    dplyr::filter(.data$denominator > 0, .data$denominator >= minimum)
+  r <- r |>
+    dplyr::left_join(
+      .surgery_quartile_family(
+        operations_entering,
+        r[c("pro_cat", "pooled_operations")] |>
+          dplyr::rename(pooled = "pooled_operations") |>
+          dplyr::mutate(pro_cat = as.character(.data$pro_cat)),
+        fam = "operations", multiplier = 1,
+        minimum = .measure_minimum("operations_per_patient")) |>
+        dplyr::mutate(pro_cat = factor(.data$pro_cat,
+                                       levels = .surgery_row_levels)),
+      by = "pro_cat", na_matches = "na")
 
   r |>
-    dplyr::left_join(boot_cis, by = "pro_cat") |>
-    dplyr::select(!"drop_quartiles") |>
     add_class("neoipcr_tbl_sr_ref") |>
     cache(ref, cache_key)
 }
