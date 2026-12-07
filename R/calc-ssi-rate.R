@@ -864,16 +864,18 @@ decide_ssi_disclosure <- function(rows) {
                                  function(k) cell_counts[[k]])))
   }
   repeat {
-    # A group's remainder counts among the hidden cells as soon as any stratum of its
-    # group is withheld, so a stratum the descent or the family pick withholds below
-    # withholds its group's remainder too, exactly as the strata step already does for a
-    # printed group and as §13.10.4 requires. It runs as the cascade's first step on every
-    # pass, over each group whether printed or withheld, so a group withheld from the
-    # start gives up its remainder before the cascade reads that group's hidden cells, and
-    # a stratum the cascade withholds on one pass is reflected on the next. Only a printed
-    # remainder is taken, leaving an empty or pooled one alone; and nothing here prints a
-    # remainder again, while the release step reaches only the open strata the strata step
-    # joined and never a remainder, so once withheld a remainder stays withheld.
+    # A group's remainder counts among the hidden cells as soon as any stratum of its group is
+    # withheld. This step is that net, running over each group printed or withheld on every
+    # pass: it withholds a printed remainder once any stratum of the group is withheld, and
+    # leaves an empty or pooled one alone. For a printed group the strata step already
+    # withheld the remainder beside any stratum it joined. A group the cascade withholds gives
+    # up that remainder to the descent, which ranks the remainder below every stratum (each
+    # stratum stands only with the remainder added) and so withholds it before any stratum of
+    # the group. The case the net then acts on is a group withheld from the start: it never ran
+    # the strata step, its printed strata need not sum to it so the descent skips it, and the
+    # net withholds its remainder (§13.10.4). Nothing here prints a remainder again, and the
+    # release reaches only the strata the strata step joined, so once withheld a remainder
+    # stays withheld.
     for (group in groups) {
       group_strata <- unique(rows$row[rows$parent == group & rows$kind == "stratum"])
       if (length(group_strata) == 0L || !any(status[group_strata] == "withheld")) {
@@ -917,12 +919,14 @@ decide_ssi_disclosure <- function(rows) {
       if (!is.null(.ssi_counts_union_mismatch(own, kids_union))) {
         next
       }
-      # Withholding a stratum drags the group's printed, non-empty remainder along with
-      # it (the cascade's first step), so the counts a stratum loses are its own plus the
-      # remainder's; the remainder alone loses only its own. Ranking each child by what
-      # withholding it loses keeps the descent taking the fewest counts the reference can
-      # hide, not the smallest stratum that costs the most once it takes the remainder
-      # with it. A group with no printed remainder ranks by the children's own totals.
+      # Withholding a stratum would drag the group's printed, non-empty
+      # remainder along with it (the cascade's first step never lets a stratum
+      # stand withheld while that remainder prints), so a stratum loses its own
+      # counts plus the remainder's, while the remainder alone loses only its
+      # own. Ranking each child by what withholding it loses makes the descent
+      # take the remainder before any stratum, the remainder alone being fewer
+      # counts than any stratum with it. A group with no printed remainder is
+      # unaffected.
       kid_kind <- cell_kind[printed_kids]
       rem_kid <- printed_kids[kid_kind == "remainder"]
       rem_total <- if (length(rem_kid) == 1L) sum(cell_counts[[rem_kid]]) else 0
@@ -996,11 +1000,12 @@ decide_ssi_disclosure <- function(rows) {
     # step joined to close that group's total are no longer stated by any printed
     # figure: release them and let the cascade decide each through the hidden set,
     # which leaves those no printed total needs to print in their own right (§13.10.4).
-    # The group's below-minimum strata and its remainder are not in the map and stay
-    # withheld: the release step prints only the open strata the strata step joined, never
-    # a remainder, so releasing a stratum cannot print its group's remainder back. A group
-    # withheld from the start never ran the strata step, holds no entry,
-    # and so releases no open strata of its own. Each group is released once.
+    # The group's below-minimum strata and its remainder are not in the map and
+    # stay withheld: the release step prints only the open strata the strata step
+    # joined, never a remainder, so releasing a stratum cannot print its group's
+    # remainder back. A group withheld from the start never ran the strata step, so
+    # it holds no entry and releases no open strata of its own. Each group is
+    # released once.
     if (identical(cell_kind[[take]], "group") && take %in% names(step_withheld)) {
       status[step_withheld[[take]]] <- "printed"
       step_withheld[[take]] <- NULL

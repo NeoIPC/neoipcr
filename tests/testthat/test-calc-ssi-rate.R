@@ -625,15 +625,16 @@ test_that("the cascade releases a printed group's stratum and keeps its remainde
   expect_false(any(out$is_pool))
 })
 
-test_that("a stratum the cascade withholds withholds its group's printed remainder, so the next stratum prints", {
-  # g0 below; G open from the start with strata s1, s2, s3 and remainder r, all open.
-  # The cascade withholds G, then its descent withholds s1. With only s1 withheld, the
-  # overall family's hidden set is g0 plus s1, (6, 6, 4, 20), below, and the cascade
-  # would withhold s2 too; but withholding the remainder r with s1 lifts that set to
-  # g0 plus s1 plus r, (12, 12, 8, 20), which meets the minimum, so s2 stays printed
-  # (§13.10.4: a stratum withheld, however the cascade came to withhold it, withholds
-  # its group's remainder). Leaving r printed would understate the set and wrongly take
-  # s2. The stratum fell to the cascade's descent, not to the group's strata step.
+test_that("a cascade-withheld group loses its remainder to the descent and one stratum to the family set", {
+  # g0 below; G open from the start with strata s1, s2, s3 and remainder r, all open. The
+  # cascade withholds G. Its descent then takes the remainder r: with r printed, each stratum
+  # ranks at its own 16 plus r's 16 while r alone is 16, so r is the fewest child to withhold
+  # (§13.10.4). With r gone the overall family's hidden set is g0 plus G less its printed
+  # strata, (6, 6, 4, 20), still below, so the family set withholds a stratum to lift it to
+  # the minimum. Each of s1, s2 and s3 meets it and all three total 16, so the stratum
+  # number decides and s1 falls, leaving s2 and s3 printed. Neither the descent nor the
+  # family set left a printed remainder behind a withheld stratum, so the cascade's first
+  # step never fires here; that step is the net for a group withheld from the start.
   rows <- rbind(
     rows_of(overall = list(kind = "overall", order = 0,
                            counts = c(a = 22, b = 21, c = 17, d = 24))),
