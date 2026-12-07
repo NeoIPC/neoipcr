@@ -521,15 +521,16 @@ test_that("the cascade leaves a printed stratum when the family's hidden set alr
 })
 
 test_that("the cascade's choice among cells of two groups does not depend on row order", {
-  # g0 below the minimum, gA (order 2) and gB (order 3) open, each split into three
-  # open strata of (4, 4, 4, 4). The overall row is their sum and prints on its own
+  # g0 below the minimum; gA (order 2) and gB (order 3) open, each split into three
+  # open strata of (4, 4, 4, 4); the overall row is their sum and prints on its own
   # cell. The overall family's hidden set is g0's (40, 1, 1), below, so the cascade
-  # closes it by withholding the printed cells beneath it. The strata of the two
-  # groups tie in total, order number and kind, so the owning group's order decides:
-  # gA's three strata go before gB's, and gB's last stratum b3 is left printed. The
-  # same table must reach that one decision whichever group's rows come first in the
-  # frame; before the position-independent tie key the row order decided it, and the
-  # gB-first frame withheld a1 and a2 and printed a3 instead.
+  # closes it by withholding the printed cells beneath it. The strata of the two groups
+  # tie in total, order number and kind, so the owning group's order decides: gA's three
+  # strata go before gB's, and gB's last stratum b3 is left printed. gA's strata are
+  # named x1, x2, x3 so they sort after gB's b1, b2, b3, which pins the owning group's
+  # order number as what the cascade follows rather than the identifier's sort order; and
+  # the same table reaches that one decision whichever group's rows come first in the
+  # frame.
   build <- function(gA_first) {
     ov <- rows_of(overall = list(kind = "overall", order = 0,
                                  counts = c(a = 64, b = 25, c = 25, d = 24)))
@@ -542,7 +543,7 @@ test_that("the cascade's choice among cells of two groups does not depend on row
     ga <- rows_of(
       gA = list(kind = "group", parent = "overall", order = 2,
                 counts = c(a = 12, b = 12, c = 12, d = 12)),
-      a1 = stratum("gA", 1), a2 = stratum("gA", 2), a3 = stratum("gA", 3))
+      x1 = stratum("gA", 1), x2 = stratum("gA", 2), x3 = stratum("gA", 3))
     gb <- rows_of(
       gB = list(kind = "group", parent = "overall", order = 3,
                 counts = c(a = 12, b = 12, c = 12, d = 12)),
@@ -552,13 +553,73 @@ test_that("the cascade's choice among cells of two groups does not depend on row
   for (gA_first in c(TRUE, FALSE)) {
     out <- neoipcr:::decide_ssi_disclosure(build(gA_first))
     withheld <- out$row[out$status == "withheld"]
-    # The discriminator: the lower-key group's strata (gA, order 2) go first, so a1 is
+    # The discriminator: the lower-key group's strata (gA, order 2) go first, so x1 is
     # withheld and the higher-key group's last stratum b3 is the one left printed.
-    expect_equal(out$status[out$row == "a1"], "withheld")
+    expect_equal(out$status[out$row == "x1"], "withheld")
     expect_equal(out$status[out$row == "b3"], "printed")
-    expect_setequal(withheld, c("g0", "gA", "gB", "a1", "a2", "a3", "b1", "b2"))
+    expect_setequal(withheld, c("g0", "gA", "gB", "x1", "x2", "x3", "b1", "b2"))
     expect_equal(out$status[out$row == "overall"], "printed")
   }
+})
+
+test_that("the remainder is withheld under a group withheld from the start, so its stratum that meets the minimum prints", {
+  # g0 below; G below from the start, department d holding more than half its
+  # procedures; stratum h below, stratum s open, remainder r open. A stratum (h) is
+  # withheld, so the remainder counts among the withheld cells whether or not the
+  # group prints (§13.10.4). With r withheld, the overall family's hidden set — g0
+  # plus G less the s it still shows, (16, 16, 6, 35) — meets the minimum, so the
+  # cascade leaves s printed; a hidden_contribution counts only what a withheld cell
+  # still shows, so leaving r printed would understate the set and wrongly withhold s.
+  rows <- rbind(
+    rows_of(overall = list(kind = "overall", order = 0,
+                           counts = c(a = 22, b = 21, c = 11, d = 35))),
+    rows_of(g0 = list(kind = "group", parent = "overall", order = 1,
+                      counts = c(a = 10, b = 10))),
+    rows_of(G = list(kind = "group", parent = "overall", order = 2,
+                     counts = c(a = 12, b = 11, c = 11, d = 35))),
+    rows_of(
+      h = list(kind = "stratum", parent = "G", order = 1, counts = c(d = 35)),
+      s = list(kind = "stratum", parent = "G", order = 2,
+               counts = c(a = 6, b = 5, c = 5)),
+      r = list(kind = "remainder", parent = "G", order = 3,
+               counts = c(a = 6, b = 6, c = 6))))
+  out <- neoipcr:::decide_ssi_disclosure(rows)
+  expect_equal(out$status[out$row == "overall"], "printed")
+  expect_equal(out$status[out$row == "s"], "printed")
+  expect_equal(out$status[out$row == "r"], "withheld")
+  # §13.10.4 withholds the remainder's footnote with the remainder itself.
+  expect_false(out$shows_footnote[out$row == "r"])
+  withheld <- out$row[out$status == "withheld"]
+  expect_setequal(withheld, c("g0", "G", "h", "r"))
+  expect_false(any(out$is_pool))
+})
+
+test_that("the cascade releases a printed group's stratum and keeps its remainder withheld when it withholds the group", {
+  # The other path to the same outcome: G open from the start, stratum h below, s and
+  # r open. G's strata step withholds the remainder r beside h and joins s to close
+  # G's total; the cascade then withholds G, releasing s to print while r stays
+  # withheld. A group withheld from the start and one the cascade withholds thus agree
+  # on the remainder, as §13.10.4 requires.
+  rows <- rbind(
+    rows_of(overall = list(kind = "overall", order = 0,
+                           counts = c(a = 22, b = 21, c = 11, d = 30))),
+    rows_of(g0 = list(kind = "group", parent = "overall", order = 1,
+                      counts = c(a = 10, b = 10))),
+    rows_of(G = list(kind = "group", parent = "overall", order = 2,
+                     counts = c(a = 12, b = 11, c = 11, d = 30))),
+    rows_of(
+      h = list(kind = "stratum", parent = "G", order = 1, counts = c(d = 30)),
+      s = list(kind = "stratum", parent = "G", order = 2,
+               counts = c(a = 6, b = 5, c = 5)),
+      r = list(kind = "remainder", parent = "G", order = 3,
+               counts = c(a = 6, b = 6, c = 6))))
+  out <- neoipcr:::decide_ssi_disclosure(rows)
+  expect_equal(out$status[out$row == "overall"], "printed")
+  expect_equal(out$status[out$row == "s"], "printed")
+  expect_equal(out$status[out$row == "r"], "withheld")
+  withheld <- out$row[out$status == "withheld"]
+  expect_setequal(withheld, c("g0", "G", "h", "r"))
+  expect_false(any(out$is_pool))
 })
 
 test_that("the cascade releases a stratum its group's strata step withheld once the group is withheld", {
@@ -698,8 +759,11 @@ test_that("the decision refuses a row frame without an overall row", {
     g1 = list(kind = "group", parent = "overall", order = 1,
               counts = c(a = 8, b = 5, c = 3)))
   rows$parent <- NA
-  expect_error(neoipcr:::decide_ssi_disclosure(rows), "overall",
-               class = "neoipcr_ssi_min_overall")
+  # The refusal reports the count it found, so a reader sees there was none rather
+  # than only that the frame was rejected.
+  err <- expect_error(neoipcr:::decide_ssi_disclosure(rows), "overall",
+                      class = "neoipcr_ssi_min_overall")
+  expect_match(conditionMessage(err), "found 0 \\(none\\)")
 })
 
 test_that("the decision refuses a row frame with two overall rows, naming them", {
@@ -722,6 +786,32 @@ test_that("the decision refuses a row frame without the required columns", {
                      stringsAsFactors = FALSE)
   expect_error(neoipcr:::decide_ssi_disclosure(rows), "columns",
                class = "neoipcr_ssi_min_rows")
+})
+
+test_that("the decision refuses two strata of one group sharing an order number, naming them", {
+  # A cell's order number is unique among its siblings (§13.9.2), so two strata of one
+  # group numbered alike make the cascade's choice between them fall to the frame's row
+  # order. The children still sum to their group, so this is the only defect, and the
+  # refusal names the cells that share the number. A depth row stands before them: the
+  # refusal compares only the non-depth siblings, so naming the two strata correctly
+  # depends on that subset rather than the full row set being indexed.
+  rows <- rbind(
+    rows_of(overall = list(kind = "overall", order = 0,
+                           counts = c(a = 10, b = 10, c = 10, d = 10))),
+    rows_of(
+      dep = list(kind = "depth", parent = "overall", order = 1,
+                 counts = c(a = 10, b = 10, c = 10, d = 10))),
+    rows_of(g1 = list(kind = "group", parent = "overall", order = 1,
+                      counts = c(a = 10, b = 10, c = 10, d = 10))),
+    rows_of(
+      x = list(kind = "stratum", parent = "g1", order = 1, counts = c(a = 10, b = 10)),
+      y = list(kind = "stratum", parent = "g1", order = 1, counts = c(c = 10, d = 10))))
+  err <- expect_error(neoipcr:::decide_ssi_disclosure(rows), "share",
+                      class = "neoipcr_ssi_min_rows")
+  expect_match(conditionMessage(err), "`x`")
+  expect_match(conditionMessage(err), "`y`")
+  # The depth shares no order with the strata and is not a sibling of theirs.
+  expect_no_match(conditionMessage(err), "dep")
 })
 
 test_that("a cell whose procedures all left is withheld and the cascade closes the overall row over it", {
@@ -853,22 +943,23 @@ test_that("ssi_pick_to_meet takes the fewest among several candidates that meet"
   expect_equal(result, "row_small")
 })
 
-test_that("ssi_pick_to_meet breaks a data-frame tie on the identifier rank, not position", {
-  # The cascade passes a data-frame tie key whose last column ranks the identifier
-  # numerically, so two identifiers of the same family (`x` and `x.1`, or `2` and `10`)
-  # cannot tie and leak the choice to the candidate order. Two candidates tie on
-  # total, kind and order, differing only by identifier; the pick must take the lower
-  # rank whichever way the candidates are listed.
+test_that("ssi_pick_to_meet breaks a data-frame tie on a lower column, not position", {
+  # The cascade passes a data-frame tie key ordered column by column, so two candidates
+  # that tie on the earlier columns fall to a later one rather than to the order they are
+  # listed. The frame's checks refuse two siblings with one order number (§13.9.2), so the
+  # key's own columns already separate every two cells the cascade chooses among; here two
+  # candidates differ only by order number and the lower must win whichever way they are
+  # listed.
   agg <- c(a = 2, b = 1, c = 1)
   cand <- c(a = 2, b = 1, c = 1)   # below on its own; the choice falls to the key
-  lower <- data.frame(group_rank = 1L, kind = 2L, order = 3, id_rank = 1L)
-  higher <- data.frame(group_rank = 1L, kind = 2L, order = 3, id_rank = 2L)
+  lower <- data.frame(group_rank = 1L, kind = 2L, order = 1)
+  higher <- data.frame(group_rank = 1L, kind = 2L, order = 2)
   forward <- neoipcr:::ssi_pick_to_meet(
-    agg, c("row_1", "row_10"), rbind(lower, higher), list(cand, cand))
+    agg, c("row_a", "row_b"), rbind(lower, higher), list(cand, cand))
   backward <- neoipcr:::ssi_pick_to_meet(
-    agg, c("row_10", "row_1"), rbind(higher, lower), list(cand, cand))
-  expect_equal(forward, "row_1")
-  expect_equal(backward, "row_1")
+    agg, c("row_b", "row_a"), rbind(higher, lower), list(cand, cand))
+  expect_equal(forward, "row_a")
+  expect_equal(backward, "row_a")
 })
 
 test_that("ssi_union_of_counts handles fully disjoint department sets", {
