@@ -200,8 +200,9 @@ ssi_pick_to_meet <- function(aggregate, candidate_rows, candidate_tie,
 #' rank, then the kind (a group before its strata, the remainder last), then the cell's
 #' own order. Every column is a number, so none ties on a string prefix (an order of 2
 #' against 10), and the frame's checks refuse two siblings with one order number
-#' (§13.9.2), so no two cells the cascade chooses among tie on all three and its choice
-#' never falls to the frame's row order. `cell_*` are the per-cell vectors the decision
+#' (§13.9.2 for a group, §13.10.2 item 4 for a stratum), so no two cells the cascade
+#' chooses among tie on all three and its choice never falls to the frame's row order.
+#' The `cell_*` are the per-cell vectors the decision
 #' keyed by cell identifier.
 #' @noRd
 ssi_tie_key <- function(cells, cell_kind, cell_parent, cell_order) {
@@ -247,9 +248,9 @@ ssi_tie_key <- function(cells, cell_kind, cell_parent, cell_order) {
 #' a row with no department, or one department given twice for a cell; a kind the
 #' decision does not handle; an identifier used by two cells; a missing, dangling or
 #' cyclic parent, or an illegal parent-child kind; the overall row naming a parent; a
-#' second remainder under one group; and two siblings sharing one order number (§13.9.2),
-#' the depths excepted, which would otherwise leave the cascade's choice among them to
-#' the frame's row order.
+#' second remainder under one group; and two siblings sharing one order number (§13.9.2
+#' for a group, §13.10.2 item 4 for a stratum), the depths excepted, which would otherwise
+#' leave the cascade's choice among them to the frame's row order.
 #' @noRd
 decide_ssi_disclosure <- function(rows) {
   required <- c("row", "kind", "parent", "order", "department", "procedures")
@@ -266,11 +267,21 @@ decide_ssi_disclosure <- function(rows) {
   # factor stores labels separately from its integer codes, so `identical()` and
   # positional matching can read a code, `order(factor)` can sort by insertion
   # order, and `nzchar()` can fail on a column that looks like a character vector.
+  # The order column is turned to its numbers, but a column that already holds them
+  # is read as itself: rendering it through `as.character` and back would round a
+  # number to the 15 significant digits that call prints, collapsing two order
+  # numbers that differ only past those digits (the double `0.1 + 0.2` against `0.3`)
+  # into one the frame would then refuse as a shared number.
   rows$row <- as.character(rows$row)
   rows$parent <- as.character(rows$parent)
   rows$kind <- as.character(rows$kind)
   rows$department <- as.character(rows$department)
-  order_values <- suppressWarnings(as.numeric(as.character(rows$order)))
+  order_values <- suppressWarnings(
+    if (is.numeric(rows$order) || is.integer(rows$order)) {
+      as.numeric(rows$order)
+    } else {
+      as.numeric(as.character(rows$order))
+    })
   # A cell needs a usable identifier before anything keyed on it is checked. The
   # row frame's contract already requires one; refusing it here, named by position
   # since a missing identifier has no name to show, keeps an NA id from being read
@@ -489,26 +500,39 @@ decide_ssi_disclosure <- function(rows) {
         .internal = TRUE)
     }
   }
-  # A cell's order number is unique among its siblings (§13.9.2). Two cells under one
-  # parent with the same order would make the cascade's choice between them, and the
-  # order it fixes for the frame's rows, fall to the frame's row order rather than the
-  # table. The depths are exempt because no total partitions them and none is ever a
-  # candidate the cascade chooses among; the overall row has no siblings at all, so it
-  # joins no collision and its parent is never read. A cell id never holds the unit
-  # separator, the one the duplicate-department check uses, so parent and order key as
-  # one value without two distinct pairs colliding.
+  # A cell's order number is unique among its siblings (§13.9.2 fixes a group's place,
+  # §13.10.2 item 4 a stratum's number). Two cells under one parent with the same order
+  # would make the cascade's choice between them, and the order it fixes for the frame's
+  # rows, fall to the frame's row order rather than the table. The depths are exempt
+  # because no total partitions them and none is ever a candidate the cascade chooses
+  # among; the overall row has no siblings at all, so it joins no collision and its parent
+  # is never read. The check reads each order number as the number it is, one parent at a
+  # time, so two that differ only past the digits a decimal formatter would show are not
+  # read as one.
   sibling_cells <- cell_rows[cell_kind != "depth" & cell_kind != "overall"]
-  sibling_key <- paste(cell_parent[sibling_cells], cell_order[sibling_cells],
-                       sep = "\u001f")
-  dup_i <- which(duplicated(sibling_key))
-  if (length(dup_i) > 0L) {
-    colliders <- sibling_cells[sibling_key == sibling_key[[dup_i[[1L]]]]]
-    parent <- cell_parent[[sibling_cells[[dup_i[[1L]]]]]]
+  shared <- NULL
+  for (parent in unique(cell_parent[sibling_cells])) {
+    at_parent <- sibling_cells[cell_parent[sibling_cells] == parent]
+    orders <- as.numeric(cell_order[at_parent])
+    dup_i <- which(duplicated(orders))
+    if (length(dup_i) > 0L) {
+      first <- min(match(at_parent[dup_i], cell_rows))
+      if (is.null(shared) || first < shared$first) {
+        order_i <- as.numeric(cell_order[[at_parent[[dup_i[[1L]]]]]])
+        shared <- list(
+          parent = parent,
+          order = cell_order[[at_parent[[dup_i[[1L]]]]]],
+          colliders = at_parent[orders == order_i],
+          first = first)
+      }
+    }
+  }
+  if (!is.null(shared)) {
     rlang::abort(
       paste0(
-        "The cells ", paste(paste0("`", colliders, "`"), collapse = " and "),
-        " under the ", cell_kind[[parent]], " `", parent,
-        "` share the order ", cell_order[[sibling_cells[[dup_i[[1L]]]]]],
+        "The cells ", paste(paste0("`", shared$colliders, "`"), collapse = " and "),
+        " under the ", cell_kind[[shared$parent]], " `", shared$parent,
+        "` share the order ", shared$order,
         "; order numbers are unique among a cell's siblings."),
       class = "neoipcr_ssi_min_rows",
       .internal = TRUE)
@@ -733,9 +757,9 @@ decide_ssi_disclosure <- function(rows) {
     # group's total. Only the open strata joined below to close that total are owed to
     # the group printing, so only they are kept, by group, for the cascade to release
     # when it later withholds the group. A below stratum or remainder stays withheld
-    # whichever way its group was withheld: a group withheld from the start withholds its
-    # remainder through a separate pass below (§13.10.4), so the two paths give the
-    # cascade the same hidden set.
+    # whichever way its group was withheld, and the cascade holds a group's remainder
+    # withheld whenever any stratum of that group is, so a printed group and one withheld
+    # from the start give the cascade the same hidden set (§13.10.4).
     joined <- character(0)
     repeat {
       union_counts <- ssi_union_of_counts(
@@ -758,26 +782,6 @@ decide_ssi_disclosure <- function(rows) {
     status[withheld] <- "withheld"
     if (length(joined) > 0L) {
       step_withheld[[group]] <- joined
-    }
-  }
-
-  # A group withheld from the start — below the minimum and not pooled — is what the
-  # step above, which runs over printed groups alone, leaves out. Its remainder counts
-  # among the withheld cells as soon as any stratum of its group is withheld, exactly
-  # as under a group the step above withheld one, so the cascade judges the group's
-  # family on the same hidden set whichever way the group came to be withheld
-  # (§13.10.4). A remainder already withheld on its own class, and a group with no
-  # withheld stratum, need nothing here.
-  for (group in groups[status[groups] == "withheld"]) {
-    group_strata <- unique(rows$row[rows$parent == group & rows$kind == "stratum"])
-    if (length(group_strata) == 0L || !any(status[group_strata] == "withheld")) {
-      next
-    }
-    group_remainder <- unique(rows$row[rows$parent == group &
-                                          rows$kind == "remainder"])
-    if (length(group_remainder) == 1L &&
-        identical(status[[group_remainder]], "printed")) {
-      status[[group_remainder]] <- "withheld"
     }
   }
 
@@ -860,6 +864,28 @@ decide_ssi_disclosure <- function(rows) {
                                  function(k) cell_counts[[k]])))
   }
   repeat {
+    # A group's remainder counts among the hidden cells as soon as any stratum of its
+    # group is withheld, so a stratum the descent or the family pick withholds below
+    # withholds its group's remainder too, exactly as the strata step already does for a
+    # printed group and as §13.10.4 requires. It runs as the cascade's first step on every
+    # pass, over each group whether printed or withheld, so a group withheld from the
+    # start gives up its remainder before the cascade reads that group's hidden cells, and
+    # a stratum the cascade withholds on one pass is reflected on the next. Only a printed
+    # remainder is taken, leaving an empty or pooled one alone; and nothing here prints a
+    # remainder again, while the release step reaches only the open strata the strata step
+    # joined and never a remainder, so once withheld a remainder stays withheld.
+    for (group in groups) {
+      group_strata <- unique(rows$row[rows$parent == group & rows$kind == "stratum"])
+      if (length(group_strata) == 0L || !any(status[group_strata] == "withheld")) {
+        next
+      }
+      group_remainder <- unique(rows$row[rows$parent == group &
+                                            rows$kind == "remainder"])
+      if (length(group_remainder) == 1L &&
+          identical(status[[group_remainder]], "printed")) {
+        status[[group_remainder]] <- "withheld"
+      }
+    }
     withheld_rows <- cell_rows[status == "withheld"]
     if (length(withheld_rows) == 0L) {
       break
@@ -960,8 +986,9 @@ decide_ssi_disclosure <- function(rows) {
     # figure: release them and let the cascade decide each through the hidden set,
     # which leaves those no printed total needs to print in their own right (§13.10.4).
     # The group's below-minimum strata and its remainder are not in the map and stay
-    # withheld, matching a group withheld from the start, whose remainder a separate pass
-    # withheld. A group withheld from the start never ran the strata step, holds no entry,
+    # withheld: releasing a stratum never prints its group's remainder back, because the
+    # cascade's own first step holds that remainder withheld while any stratum of the
+    # group is. A group withheld from the start never ran the strata step, holds no entry,
     # and so releases no open strata of its own. Each group is released once.
     if (identical(cell_kind[[take]], "group") && take %in% names(step_withheld)) {
       status[step_withheld[[take]]] <- "printed"
