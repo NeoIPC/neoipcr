@@ -49,6 +49,7 @@ Collate:
     'calc-denominators.R'
     'calc-procedure-categories.R'
     'calc-rates.R'
+    'calc-ssi-rate.R'
     'calc-tables.R'
     'ci.R'
     'data-protection.R'
