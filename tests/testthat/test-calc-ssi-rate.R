@@ -660,6 +660,44 @@ test_that("a stratum the cascade withholds withholds its group's printed remaind
   expect_false(any(out$is_pool))
 })
 
+test_that("the descent withholds a withheld group's remainder, not a stratum that would drag it along", {
+  # g0 below; G open from the start with strata s1 and s2 and remainder r, all open, and
+  # the remainder the largest child by its own total. The cascade withholds G. The descent
+  # must then withhold the fewest child that stops the printed children stating G, counting
+  # each stratum together with the printed remainder it brings along: s1 costs its own 16
+  # plus r's 36, s2 its 30 plus r's 36, while r withheld alone costs only 36. So the descent
+  # takes r, whose loss alone already breaks the children's sum, and g0 plus r,
+  # (12, 12, 12, 20), meets the minimum — no stratum need fall (§13.10.4 counts each
+  # stratum with the printed remainder it drags).
+  # Ranking strata by their own totals would take s1 (16) instead and withhold r beside it: an
+  # extra withheld stratum nothing requires, since the table with s1 printed passes.
+  rows <- rbind(
+    rows_of(overall = list(kind = "overall", order = 0,
+                           counts = c(a = 26, b = 26, c = 26, d = 24))),
+    rows_of(g0 = list(kind = "group", parent = "overall", order = 1,
+                      counts = c(d = 20))),
+    rows_of(G = list(kind = "group", parent = "overall", order = 2,
+                     counts = c(a = 26, b = 26, c = 26, d = 4))),
+    rows_of(
+      s1 = list(kind = "stratum", parent = "G", order = 1,
+                counts = c(a = 4, b = 4, c = 4, d = 4)),
+      s2 = list(kind = "stratum", parent = "G", order = 2,
+                counts = c(a = 10, b = 10, c = 10)),
+      r = list(kind = "remainder", parent = "G", order = 3,
+               counts = c(a = 12, b = 12, c = 12))))
+  out <- neoipcr:::decide_ssi_disclosure(rows)
+  expect_equal(out$status[out$row == "overall"], "printed")
+  expect_equal(out$status[out$row == "G"], "withheld")
+  expect_equal(out$status[out$row == "s1"], "printed")
+  expect_equal(out$status[out$row == "s2"], "printed")
+  expect_equal(out$status[out$row == "r"], "withheld")
+  # §13.10.4 withholds the remainder's footnote with the remainder itself.
+  expect_false(out$shows_footnote[out$row == "r"])
+  withheld <- out$row[out$status == "withheld"]
+  expect_setequal(withheld, c("g0", "G", "r"))
+  expect_false(any(out$is_pool))
+})
+
 test_that("the cascade releases a stratum its group's strata step withheld once the group is withheld", {
   # g0 below; g2 open, its strata h below, s1 and s2 open. While g2 prints, the strata
   # step withholds s1 beside h to close g2's total. The cascade then withholds g2 itself:

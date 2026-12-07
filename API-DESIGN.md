@@ -2424,8 +2424,10 @@ procedures, it prints no row of its own, since it would repeat the overall row's
 the SSIs that candidates of 2 groups share (§13.10.2); the overall row prints, with its depths, where it meets the
 minimum, and an empty overall row or group shows 0 procedures and no rate. Such a pool takes no group's row away, for it
 replaces nothing: the groups keep their rows, the cascade then withholds the group rows a printed total would give back,
-and their strata and remainder follow the cascade as any withheld group's do, down to its withholding the fewest child a
-printed one would still state and leaving the rest to print in their own right. Only a group in a pool that forms a row,
+and their strata and remainder follow the cascade as any withheld group's do, down to its withholding, among
+the children a printed one would still state, the one whose withholding loses the fewest counts, a stratum counting
+with the printed, non-empty remainder it carries along and the remainder on its own, and leaving the rest to print
+in their own right. Only a group in a pool that forms a row,
 whose own row that pool takes away, shows no strata and no remainder footnote.
 
 A stratum appears only where it reaches the minimum. A group's procedures that fall in no stratum (§13.10.2) form a cell

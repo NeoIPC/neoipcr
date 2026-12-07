@@ -892,9 +892,9 @@ decide_ssi_disclosure <- function(rows) {
     }
 
     # A printed child states its withheld parent only while the printed children
-    # of that parent still add up to the parent's own counts. Withhold the fewest
-    # of a stated parent's printed children, one per pass; once the children no
-    # longer sum to it, the rest state nothing and print on.
+    # of that parent still add up to the parent's own counts. Withhold, one per
+    # pass, the child whose withholding loses the fewest counts; once the children
+    # no longer sum to it, the rest state nothing and print on.
     taken <- character(0)
     for (cell in withheld_rows) {
       if (!(cell %in% names(children)) || sum(cell_counts[[cell]]) <= 0L) {
@@ -917,8 +917,19 @@ decide_ssi_disclosure <- function(rows) {
       if (!is.null(.ssi_counts_union_mismatch(own, kids_union))) {
         next
       }
-      totals <- vapply(printed_kids,
-                       function(r) sum(cell_counts[[r]]), numeric(1L))
+      # Withholding a stratum drags the group's printed, non-empty remainder along with
+      # it (the cascade's first step), so the counts a stratum loses are its own plus the
+      # remainder's; the remainder alone loses only its own. Ranking each child by what
+      # withholding it loses keeps the descent taking the fewest counts the reference can
+      # hide, not the smallest stratum that costs the most once it takes the remainder
+      # with it. A group with no printed remainder ranks by the children's own totals.
+      kid_kind <- cell_kind[printed_kids]
+      rem_kid <- printed_kids[kid_kind == "remainder"]
+      rem_total <- if (length(rem_kid) == 1L) sum(cell_counts[[rem_kid]]) else 0
+      totals <- vapply(seq_along(printed_kids), function(i) {
+        own_total <- sum(cell_counts[[printed_kids[[i]]]])
+        if (identical(kid_kind[[i]], "stratum")) own_total + rem_total else own_total
+      }, numeric(1L))
       ord <- order(totals, cell_order[printed_kids])
       taken <- c(taken, printed_kids[[ord[[1L]]]])
     }
@@ -986,9 +997,9 @@ decide_ssi_disclosure <- function(rows) {
     # figure: release them and let the cascade decide each through the hidden set,
     # which leaves those no printed total needs to print in their own right (§13.10.4).
     # The group's below-minimum strata and its remainder are not in the map and stay
-    # withheld: releasing a stratum never prints its group's remainder back, because the
-    # cascade's own first step holds that remainder withheld while any stratum of the
-    # group is. A group withheld from the start never ran the strata step, holds no entry,
+    # withheld: the release step prints only the open strata the strata step joined, never
+    # a remainder, so releasing a stratum cannot print its group's remainder back. A group
+    # withheld from the start never ran the strata step, holds no entry,
     # and so releases no open strata of its own. Each group is released once.
     if (identical(cell_kind[[take]], "group") && take %in% names(step_withheld)) {
       status[step_withheld[[take]]] <- "printed"
