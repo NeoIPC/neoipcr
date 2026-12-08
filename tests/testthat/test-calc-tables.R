@@ -207,8 +207,8 @@ test_that("a bin holding one record in three departments does not keep a mark ex
   # The same rule read the other way: a bin of 3 records in only 2 departments.
   # All four rows lie at 850 g: patient 1 in department 1, patient 2 in
   # departments 1 and 2, and patient 3 in department 2. A rule counting records
-  # sees 3 and would keep the mark 848 exact; the rule counts departments, and
-  # this bin has 2, so the mark rounds.
+  # sees 3 and would keep the mark 848 exact; the set test needs the records of
+  # 3 departments, and these 3 records lie in only 2, so the mark rounds.
   records_rows <- tibble::tibble(
     value = c(850, 850, 850, 850, 700),
     patient_key = c(1, 2, 2, 3, 4),

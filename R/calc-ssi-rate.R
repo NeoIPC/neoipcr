@@ -165,15 +165,6 @@ ssi_cell_class <- function(procedures, before = NULL) {
   TRUE
 }
 
-#' The distinct records that lie outside all of `excluded_departments`, the residue the
-#' 10% clause of §13.10.4 counts "beyond the 2 largest."
-#' @noRd
-.records_outside_departments <- function(patient_key, department_key,
-                                         excluded_departments) {
-  inside <- patient_key[department_key %in% excluded_departments]
-  length(setdiff(unique(patient_key), inside))
-}
-
 #' Whether a region's records spread over enough distinct records to publish openly
 #' (§13.10.4, read as sets): the records span at least 3 departments, no department holds
 #' more than half of the distinct records, and the records beyond the 2 largest departments
@@ -207,21 +198,34 @@ ssi_cell_class <- function(procedures, before = NULL) {
   # Where a part ties for the two largest, more than one pair stands as "the 2
   # largest" and the pairs can leave different records outside. The residue is
   # then the smallest an admissible pair leaves: the clause withholds whenever
-  # some pair of the tied sizes would withhold, and one frame decides alike in
-  # every row order. With no tie there is one pair and the minimum is it. Every
-  # pair is tried once, a pair leaving the same residue either way round, and a
-  # residue of 0 is the least there is, so the loop stops there.
-  grid <- expand.grid(first = which(parts == top_size),
-                      second = which(parts == second_size))
-  if (second_size == top_size)
-    grid <- grid[grid$first < grid$second, ]
-  rest <- Inf
-  for (k in seq_len(nrow(grid))) {
-    rest <- min(rest, .records_outside_departments(
-      patient_key, department_key, dept_levels[c(grid$first[k], grid$second[k])]))
-    if (rest == 0)
-      break
+  # an admissible pair would withhold, and one frame decides alike in every
+  # row order. With no tie there is one pair and the minimum is it. A pair of
+  # departments leaves total - |A| - |B| + |A ∩ B| records outside, so one
+  # crossprod() of the records-by-department incidence over the admissible
+  # departments settles every admissible pair at once: the entries are the
+  # overlaps |A ∩ B| and the diagonal the parts. The incidence carries only
+  # the records with a stay in an admissible department, as the records
+  # outside all of them add nothing to any overlap.
+  top_idx <- which(parts == top_size)
+  sec_idx <- which(parts == second_size)
+  cols <- if (second_size == top_size) top_idx else c(top_idx, sec_idx)
+  in_cols <- pairs$department_key %in% dept_levels[cols]
+  admissible_dept <- factor(pairs$department_key[in_cols],
+                            levels = dept_levels[cols])
+  overlaps <- crossprod(table(pairs$patient_key[in_cols], admissible_dept))
+  sizes <- parts[cols]
+  residues <- total - outer(sizes, sizes, "+") + as.numeric(overlaps)
+  # Only the pairs that can stand as the 2 largest enter the minimum: two tied
+  # second-largest parts can leave fewer records outside than any admissible
+  # pair, and counting that pair would withhold where the rule publishes.
+  admissible <- if (second_size == top_size) {
+    upper.tri(residues)
+  } else {
+    mask <- matrix(FALSE, length(cols), length(cols))
+    mask[1, -1] <- TRUE
+    mask
   }
+  rest <- min(residues[admissible])
   rest * 10 >= max(parts)
 }
 

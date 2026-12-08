@@ -1916,6 +1916,24 @@ test_that("the record form takes the smallest residue over a tie for the second 
   expect_false(neoipcr:::.passes_record_department_test(pk[n:1], dk[n:1]))
 })
 
+test_that("the residue ignores a pair of the tied seconds that cannot stand as the 2 largest", {
+  # Department 1 is the unique largest with 250 records; departments 2 and 3
+  # tie for the second largest at 240 each, holding 130 and 120 of
+  # department 1's records plus 110 and 120 of their own; department 4 holds
+  # the 20 records none of the others reaches. The pair of the two tied
+  # seconds covers every record of department 1 and leaves only department
+  # 4's 20 outside, under the 25 that the largest part sets as the 10%
+  # boundary — but it cannot stand as the 2 largest. The pairs that can leave
+  # 140 and 130 outside, both over the boundary, so the frame publishes: a
+  # build that minimized over every pair of the tied sizes would read the 20
+  # and withhold.
+  pk <- c(1:250, 1:130, 251:360, 131:250, 361:480, 481:500)
+  dk <- c(rep(1, 250), rep(2, 240), rep(3, 240), rep(4, 20))
+  expect_true(neoipcr:::.passes_record_department_test(pk, dk))
+  n <- length(pk)
+  expect_true(neoipcr:::.passes_record_department_test(pk[n:1], dk[n:1]))
+})
+
 test_that("the record form counts a department's part by its distinct records", {
   # Record 1 stands in two rows of department 1, records 2 and 3 once each in
   # departments 2 and 3: the parts are one record apiece and the frame opens.
