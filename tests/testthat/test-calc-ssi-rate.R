@@ -1839,6 +1839,75 @@ test_that("the record form treats no records as not passing", {
   expect_false(neoipcr:::.passes_record_department_test(integer(0), integer(0)))
 })
 
+test_that("the record form refuses a frame whose sides differ in length", {
+  # A mismatched join upstream must be refused, not read as a frame of no records:
+  # the check runs before the empty decision, so a frame with records on one side
+  # only is named even when the record side is the empty one.
+  expect_error(
+    neoipcr:::.records_span_3_departments(integer(0), c(1, 2, 3)),
+    class = "neoipcr_department_test_count")
+  expect_error(
+    neoipcr:::.passes_record_department_test(integer(0), c(1, 2, 3)),
+    class = "neoipcr_department_test_count")
+})
+
+test_that("the record form needs 2 distinct records of 2 others to remain", {
+  # Patients 1 and 2 each carry stays in two departments: patient 1 in departments
+  # 1 and 2, patient 2 in departments 3 and 4. Four departments are spanned and,
+  # leaving any one department's records out, a record lies in 2 others — but only
+  # one record remains, the one patient who never had a stay there. The rule leaves
+  # the records of 2 others, and one record shared by 2 departments is not that: it
+  # can be one patient, whose open stay in either of the two departments alone
+  # would open the span of a region of two patients.
+  pk <- c(1, 1, 2, 2)
+  dk <- c(1, 2, 3, 4)
+  expect_false(neoipcr:::.records_span_3_departments(pk, dk))
+  expect_false(neoipcr:::.passes_record_department_test(pk, dk))
+})
+
+test_that("the record form decides a tied pair by the smallest residue", {
+  # Department 1 holds records 1 and 2, department 2 records 3 and 4, department 3
+  # records 1 and 3: all three parts are 2, so all three departments tie for the two
+  # largest and the admissible pairs differ. Pair {1, 2} leaves no record outside, pair {1, 3}
+  # leaves record 4, pair {2, 3} leaves record 2. A build that reads the pair off
+  # the sorted sizes takes whichever the row order happens to place first, so the
+  # verdict moves with the row order. The residue is the smallest a pair of the
+  # two largest sizes leaves outside, so every row order of one frame decides
+  # alike, and this one withholds: some admissible pair leaves no record beyond
+  # the two largest.
+  base_pk <- c(1, 1, 2, 3, 3, 4)
+  base_dk <- c(1, 3, 1, 2, 3, 2)
+  orders <- list(
+    c(1, 2, 3, 4, 5, 6),
+    c(2, 3, 4, 5, 6, 1),
+    c(3, 4, 5, 6, 1, 2),
+    c(6, 5, 4, 3, 2, 1),
+    c(2, 1, 3, 5, 4, 6))
+  for (idx in orders) {
+    expect_false(neoipcr:::.passes_record_department_test(base_pk[idx], base_dk[idx]))
+  }
+
+  # Where every admissible pair leaves its records outside, the verdict is a
+  # publish whatever pair the tie admits: department 1 holds records 1 to 3,
+  # departments 2 and 3 hold records 4 to 5 and 6 to 7 each, so either of the
+  # pairs {1, 2} and {1, 3} leaves the third department's 2 records outside —
+  # well clear of the 10% boundary, 0.3, set by the largest part of 3 — and no row
+  # order turns this frame into a withhold.
+  pk <- c(1, 2, 3, 4, 5, 6, 7)
+  dk <- c(1, 1, 1, 2, 2, 3, 3)
+  for (idx in list(1:7, 7:1, c(4, 5, 6, 7, 1, 2, 3))) {
+    expect_true(neoipcr:::.passes_record_department_test(pk[idx], dk[idx]))
+  }
+})
+
+test_that("the record form counts a department's part by its distinct records", {
+  # Record 1 stands in two rows of department 1, records 2 and 3 once each in
+  # departments 2 and 3: the parts are one record apiece and the frame opens.
+  # Counting rows would make department 1's part 2 records of the 3 distinct —
+  # more than half — and this same frame would withhold.
+  expect_true(neoipcr:::.passes_record_department_test(c(1, 1, 2, 3), c(1, 1, 2, 3)))
+})
+
 # The counts form refuses a count it cannot read (§13.10.4), so a malformed tally is
 # named rather than turned into a bare NA where a logical is expected. It runs in
 # doubles, so it has no integer range to refuse: a large count simply decides.
@@ -1861,7 +1930,9 @@ test_that("the counts form refuses a count vector it cannot read", {
 })
 
 test_that("the counts form decides large counts in double arithmetic", {
-  # A whole count beyond the integer range decides like any other whole count:
+  # A whole count within the integer range but above .Machine$integer.max %/% 10 decides
+  # like any other whole count: the 10% clause's ×10 of it passes intmax, so integer
+  # arithmetic would turn it to NA, while the test's double arithmetic decides exactly —
   # (2.15e8, 2.15e8, 1e7) fails the 10% clause (1e7 is under 10% of 2.15e8), and three
   # equal large counts pass.
   expect_false(neoipcr:::.passes_department_test(c(2.15e8, 2.15e8, 1e7)))

@@ -2382,7 +2382,10 @@ them.
 
 An openly published cell that holds procedures holds at least 16 of them from at least 3 departments, none contributing
 more than half of them, and the departments beyond the 2 largest together contributing at least 10% of the largest one's
-procedures, the p% rule of statistical disclosure control at p = 10 (Hundepool A, Domingo-Ferrer J, Franconi L, et al.
+procedures (where the cell counts patient records rather than procedures, the case-mix figures and the per-class reports
+of §13.11: a record with a stay in more than one department counts in each such department's part, but once toward the
+distinct total and once toward the records beyond the 2 largest, so a lone record in 3 departments spans 3 yet is 1 and
+opens nothing on its own), the p% rule of statistical disclosure control at p = 10 (Hundepool A, Domingo-Ferrer J, Franconi L, et al.
 *Statistical Disclosure Control*. Wiley; 2012. doi:10.1002/9781118348239), so that the cell's SSIs come from enough
 departments that neither of the 2 largest can attribute the others' SSIs to 1 department. The SSI rate alone holds its
 cells to a minimum, where the overall report's other rates flag a small figure (§13.1.2), since its cells are small by
@@ -2455,7 +2458,12 @@ a distribution, not a rate.
 | Gestational age | patient records per completed week | patient records with a recorded gestational age | a department's count per bin; a density curve from 10 patient records | none | none | none; the figure marks the patients' Q₁, median, Q₃, and mean from 10 patient records |
 
 Each patient record with a stay whose surveillance ended in the period counts once, whatever its number of stays; in
-the reference, a patient registered by 2 departments counts twice.
+the reference, a patient registered by 2 departments counts twice. Where these records serve as the counts of the
+department test (§13.10.4), the test reads them as sets: a record with a stay in more than one department is in each
+such department's part but stands once in the distinct total, and where the rule leaves a department the records of 2
+others, leaving its own records out must leave at least 2 records lying in the 2 other departments — a single record
+with stays in both is one patient, not the records of 2. Where parts tie for the 2 largest, the records beyond them are
+those the tied pair leaving fewest outside leaves.
 
 A 50 g bin is centred on a multiple of 50 g, so that the 1500 g bin holds 1475 to 1524 g: recorded birth weights heap at
 the class boundaries that reimbursement draws, an infant being recorded on the side of a boundary that pays more, and
@@ -2469,7 +2477,8 @@ peaking at each one's value; from 10, a mark can still equal an unnamed infant's
 of records does, which the edition accepts, as it accepts a quartile equal to an unnamed department's count (§13.2), for
 a department's own marks, which only its Partner Report prints, and for a mark of the reference only where the bin it
 falls in holds infants of at least 3 departments, so that a department leaving out its own infants there still has those
-of 2 others left. Elsewhere a mark of the reference prints rounded to its bin, to the nearest 50 g or the completed
+of 2 others left — at least 2 infants of 2 other departments, since one infant with stays in both is one infant.
+Elsewhere a mark of the reference prints rounded to its bin, to the nearest 50 g or the completed
 week, since the curve gives back each bin's count and a mark in the bin of a lone infant would give its exact value.
 
 A department's bars, which give each value to within 50 g or 1 week, print in its Partner Report wherever its figure

@@ -30,11 +30,11 @@ ssi_min_procedures <- 16L
 #' caller's minimum on the total is its own concern, not part of this test.
 #' @noRd
 .passes_department_test <- function(department_counts) {
-  # Read the counts as doubles against whole values, never coercing first: a whole
-  # count is a legitimate count whether or not it fits the integer range (which the
-  # test no longer needs for its arithmetic), while NA, a negative, or a fraction
-  # names a malformed tally upstream and is refused, not turned into a bare NA where
-  # a logical is expected.
+  # Read the counts as doubles against whole values, never coercing first: the test's
+  # arithmetic runs in doubles and so has no integer range to respect, and a whole count
+  # is a legitimate count whether or not it fits the integer range, while NA, a negative,
+  # or a fraction names a malformed tally upstream and is refused, not turned into a bare
+  # NA where a logical is expected.
   if (!is.numeric(department_counts) || is.logical(department_counts) ||
       anyNA(department_counts) || !all(is.finite(department_counts)) ||
       any(department_counts < 0) || any(department_counts != floor(department_counts))) {
@@ -133,26 +133,32 @@ ssi_cell_class <- function(procedures, before = NULL) {
 #' `department_key` are two vectors of equal length, one entry per record-and-stay
 #' department, so a record with stays in 3 departments stands in 3 of those entries. The
 #' records span at least 3 departments only where, leaving the records of any one
-#' department out, the records of at least 2 other departments remain: that is the reason
-#' the rule gives (§13.11.1), that a department leaving out its own records there still
-#' has those of 2 others left. With one department per record this is exactly
-#' `length >= 3`, the counts form's first condition.
+#' department out, the records of at least 2 other departments remain, and that means at
+#' least 2 distinct records: one record lying in 2 of the others is one patient's stay
+#' pair, not the records of 2 others. That is the reason the rule gives (§13.11.1), that
+#' a department leaving out its own records there still has those of 2 others left. With
+#' one department per record, dropping any one leaves a record in every other, so the
+#' condition is exactly `length >= 3`, the counts form's first condition.
 #' @noRd
 .records_span_3_departments <- function(patient_key, department_key) {
+  .assert_department_ids(patient_key, department_key)
   if (length(patient_key) == 0L) {
     return(FALSE)
   }
-  .assert_department_ids(patient_key, department_key)
   departments <- unique(department_key)
   if (length(departments) < 3L) {
     return(FALSE)
   }
   all_records <- unique(patient_key)
   for (d in departments) {
-    # The records this department contributes leave entirely; the records that remain
-    # must lie in at least 2 departments, and those are never this one.
+    # The records this department contributes leave entirely; what remains must be
+    # the records of at least 2 other departments — at least 2 distinct records and
+    # 2 departments among them, since one record lying in 2 departments is one
+    # patient's stay pair, not the records of 2 others. Those departments are
+    # never this one.
     remaining <- setdiff(all_records, patient_key[department_key == d])
-    if (length(unique(department_key[patient_key %in% remaining])) < 2L) {
+    if (length(remaining) < 2L ||
+        length(unique(department_key[patient_key %in% remaining])) < 2L) {
       return(FALSE)
     }
   }
@@ -177,6 +183,7 @@ ssi_cell_class <- function(procedures, before = NULL) {
 #' outside those departments and not their counts subtracted from the total. Runs in double.
 #' @noRd
 .passes_record_department_test <- function(patient_key, department_key) {
+  .assert_department_ids(patient_key, department_key)
   if (length(patient_key) == 0L) {
     return(FALSE)
   }
@@ -195,8 +202,22 @@ ssi_cell_class <- function(procedures, before = NULL) {
     return(FALSE)
   }
   by_size <- order(parts, decreasing = TRUE)
-  two_largest <- dept_levels[by_size[1:2]]
-  rest <- .records_outside_departments(patient_key, department_key, two_largest)
+  top_size <- parts[by_size[1]]
+  second_size <- parts[by_size[2]]
+  # Where a part ties for the two largest, more than one pair stands as "the 2
+  # largest" and the pairs can leave different records outside. The residue is
+  # then the smallest an admissible pair leaves: the clause withholds whenever
+  # some pair of the tied sizes would withhold, and one frame decides alike in
+  # every row order. With no tie there is one pair and the minimum is it.
+  rest <- Inf
+  for (i in which(parts == top_size)) {
+    for (j in which(parts == second_size)) {
+      if (i != j) {
+        rest <- min(rest, .records_outside_departments(
+          patient_key, department_key, dept_levels[c(i, j)]))
+      }
+    }
+  }
   rest * 10 >= max(parts)
 }
 

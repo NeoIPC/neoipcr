@@ -6,7 +6,8 @@ calc_ds <- make_calc_test_ds()
 # A reference-figure dataset: patient i has birth weight bw[i] and stays in
 # department dept[i], with one enrolment per patient. Departments are given
 # explicitly so several patients can share one, which is what a concentrated
-# (failing) tail needs.
+# (failing) tail needs. Where ga is given, patient i also carries that
+# gestational age in days, its gest_age text set to the completed week.
 make_fig_trim_ds <- function(bw, dept = seq_along(bw), ga = NULL) {
   n <- length(bw)
   n_dep <- max(dept)
@@ -158,7 +159,7 @@ test_that("a reference mark rounds to its bin when that bin holds under 3 depart
 test_that("a reference quartile and mean round to their bin under 3 departments and keep above", {
   # make_fig_trim_ds(bw): patient i in department i, with the given birth weights.
   # Nine records, one department each. Q₁ lands on the 800 bin, which holds the 776,
-  # 800, 802 and 810 g records in four departments, so it keeps its value 802. The
+  # 800, 802, and 810 g records in four departments, so it keeps its value 802. The
   # median, 851, is in the 850 bin with only the 851 and 855 g records in two
   # departments, and the mean, 1043.78 g, is in the empty 1050 bin, so both round to
   # their centres.
@@ -170,7 +171,7 @@ test_that("a reference quartile and mean round to their bin under 3 departments 
   expect_equal(lp$mean, 1050)
 
   # A second sample whose median, 801, sits in the 800 bin with three departments
-  # (patients 3, 4 and 5 at 800, 800 and 801 g) keeps that median exact, while Q₃ (848,
+  # (patients 3, 4, and 5 at 800, 800, and 801 g) keeps that median exact, while Q₃ (848,
   # in the 850 bin holding 840 and 848 g in two departments) and the mean (957.67 g,
   # the empty 950 bin) round to their centres.
   ds_keep <- make_fig_trim_ds(c(760L, 770L, 800L, 800L, 801L, 840L, 848L, 1500L, 1500L))
@@ -201,6 +202,24 @@ test_that("a bin holding one record in three departments does not keep a mark ex
   expect_equal(
     unname(neoipcr:::.reference_mark_or_bin(
       848, \(v) neoipcr:::bw50(v, as_factor = FALSE), passes)),
+    850)
+
+  # The same rule read the other way: a bin with three records' rows but only 2
+  # departments. Patient 1 lies in departments 1 and 2, patient 2 in department 1,
+  # both at 850 g. Counting the rows or the records gives 3, so a build that let
+  # the bin's record count stand for its spread would keep the mark 848 exact; the
+  # rule counts departments, and this bin has 2, so the mark rounds.
+  records_rows <- tibble::tibble(
+    value = c(850, 850, 850, 700),
+    patient_key = c(1, 1, 2, 3),
+    enrollment_department_key = c(1L, 2L, 1L, 4L))
+  per_bin_rows <- neoipcr:::.department_records_per_bin(
+    records_rows, \(v) neoipcr:::bw50(v, as_factor = FALSE))
+  expect_false(per_bin_rows$passes[per_bin_rows$bin == 850])
+  passes_rows <- stats::setNames(per_bin_rows$passes, as.character(per_bin_rows$bin))
+  expect_equal(
+    unname(neoipcr:::.reference_mark_or_bin(
+      848, \(v) neoipcr:::bw50(v, as_factor = FALSE), passes_rows)),
     850)
 })
 
@@ -298,6 +317,24 @@ test_that("a reference curve keeps the 50 g bandwidth floor below bw.nrd0", {
   expect_equal(max(curve$density), 0.012407, tolerance = 1e-3)
 })
 
+test_that("a reference gestational-age curve keeps the one-week floor below bw.nrd0", {
+  # The gestational-age twin of the 50 g floor test above: the same records by bin,
+  # one completed week per bin, so Silverman's rule is scale-invariant at 7/50 of the
+  # birth-weight bandwidth, 5.72 days, below the one-week (7 day) floor. The floor
+  # then sets the curve's shape. A build that dropped the floor would draw the curve
+  # at the rule's 5.72-day bandwidth, whose stored peak is 0.01364 — well clear of
+  # the 0.012407 the floor's wider kernel gives, which this pins.
+  days <- c(196L, 231L, 231L, 245L, 189L, 210L, 231L, 245L, 224L, 245L, 224L, 224L)
+  dept <- c(3L, 1L, 2L, 2L, 1L, 2L, 3L, 1L, 2L, 1L, 1L, 3L)
+  curve <- neoipcr:::get_gestational_age_figure_data(
+    make_fig_trim_ds(days, dept, ga = days), reference = TRUE)$density
+  expect_gt(nrow(curve), 0L)
+  # The rule's bandwidth is below the floor, so the test exercises the floor: the
+  # completed weeks would otherwise sit at 5.72 days.
+  expect_lt(stats::bw.nrd0(neoipcr:::ga7(days)), 7)
+  expect_equal(max(curve$density), 0.0124069, tolerance = 1e-3)
+})
+
 test_that("a reference gestational-age curve is drawn from completed weeks, not exact days", {
   # make_fig_trim_ds(g, dept, ga = g): patient i in department dept[i], born at g[i]
   # completed days. A reference curve is computed from the gestational ages at their
@@ -321,7 +358,7 @@ test_that("a reference gestational-age curve is drawn from completed weeks, not 
     base)
 
   # A record moved into another week changes the curve: day 245 is in week 35 (middle
-  # 248.5) and day 252 in week 36 (middle 252.5), so the highest week, its edge and the
+  # 248.5) and day 252 in week 36 (middle 255.5), so the highest week, its edge and the
   # axis shift. The curve is thus governed by the week, not the day.
   other_week <- ga
   other_week[11] <- 252L
@@ -335,10 +372,10 @@ test_that("a reference gestational-age mark rounds to its week under 3 departmen
   # make_fig_trim_ds(g, dept, ga = g): patient i in department dept[i], born at g[i]
   # days. A reference mark keeps its exact value only where its completed week holds
   # records from at least 3 departments, else it takes that week's middle. The exact
-  # quartiles here are Q₁ = 202.5, median = 206, Q₃ = 216.5 days and the mean = 210.8:
+  # quartiles here are Q₁ = 202.5, median = 206, Q₃ = 216.5 days, and the mean = 210.8:
   # the median sits at the middle of week 29 (203..209), whose records span 3
   # departments, so it keeps 206; the other three marks round to the middles of their
-  # weeks (199.5, 213.5 and 213.5), each week holding records from under 3 departments.
+  # weeks (199.5, 213.5, and 213.5), each week holding records from under 3 departments.
   ga <- c(192L, 199L, 199L, 206L, 206L, 206L, 213L, 213L, 220L, 220L, 245L)
   dep <- c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 1L)
   lp <- neoipcr:::get_gestational_age_figure_data(
