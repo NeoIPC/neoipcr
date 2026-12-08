@@ -112,3 +112,31 @@ test_that("assert_hierarchy_pair refuses a level option outside the tiers", {
   expect_match(conditionMessage(cnd),
                "need one of \"no\", \"pseudo\", \"full\".", fixed = TRUE)
 })
+
+# --- The preconditions get_secondary_bsi_rates() runs on its dataset ---------
+
+test_that("get_secondary_bsi_rates refuses a dataset that is not a raw import", {
+  # A calculated dataset holds the tables a builder returns, not the raw
+  # `events` and `infectiousAgentFindings` the counts read, so it is refused
+  # by the class rather than failing inside dplyr.
+  rep_ds <- structure(list(), class = c("neoipcr_rep_ds", "list"))
+  expect_error(get_secondary_bsi_rates(rep_ds), "must be a neoipcr_ds object")
+})
+
+test_that("get_secondary_bsi_rates refuses a pseudonymized event tier", {
+  ds <- make_infection_calc_test_ds(
+    forms = tibble::tibble(event_type_key = "nec", sec_bsi = "1"))
+  ds$metadata$dataset_options$include_event <- "pseudo"
+  expect_error(
+    get_secondary_bsi_rates(ds, use_cache = FALSE),
+    class = "neoipcr_unmet_import_options")
+})
+
+test_that("get_secondary_bsi_rates refuses events that lost the stay's department", {
+  ds <- make_infection_calc_test_ds(
+    forms = tibble::tibble(event_type_key = "nec", sec_bsi = "1"))
+  ds$events$enrollment_department_key <- NULL
+  expect_error(
+    get_secondary_bsi_rates(ds, use_cache = FALSE),
+    class = "neoipcr_missing_hierarchy_pair")
+})

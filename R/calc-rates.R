@@ -1,3 +1,104 @@
+#' Get the secondary-BSI and follow-up counts of the recorded infections
+#'
+#' Each row holds one group's NECs, pneumonias (HAP), or SSIs, which is what
+#' `group_cols` splits them by: with none, one row per infection type over the
+#' whole dataset, even a type without infections, whose counts and rates are
+#' then `0` and `NA`; with a column such as `enrollment_department_key`, one
+#' row for each infection type a value has, absent combinations left out rather
+#' than padded to zero. An infection counts as followed up when its
+#' secondary-BSI item is answered Yes or No, and as having a secondary BSI when
+#' it is answered Yes and a secondary-BSI slot names an infectious agent, so
+#' every infection the secondary-BSI count holds is also in the follow-up count,
+#' and the rate is a share of that follow-up count.
+#' `get_secondary_bsi_rate_table()` builds its table from these counts.
+#'
+#' @param x A dataset imported by `import_dhis2()` with `include_event = "full"`
+#'  and the department, patient, and enrolment tiers at `"pseudo"` or `"full"`:
+#'  the counts read the infectious-agent findings, which carry a finding's
+#'  `pathogen_key` and its secondary-BSI marking only under the full event tier;
+#'  the pseudonymized tier leaves both out.
+#' @param group_cols Columns to group the counts by, beside the infection type.
+#'  They are columns of `x$events`, which carries the stay's department
+#'  (`enrollment_department_key`, which the table groups by) beside the recording
+#'  unit's (`event_department_key`). Pass `enrollment_department_key` for a row
+#'  for each type a department has; `NULL` pools over the dataset, one row per
+#'  type.
+#' @param use_cache Use the cache.
+#'
+#' @returns A tibble, one row for each combination of `group_cols` and infection
+#'  type (`event_type_key`) the infections fill, with `group_cols` and these
+#'  columns: `total_n`, the infections of the type; `followup_n`, those whose
+#'  follow-up was answered Yes or No; `n`, those answered Yes with a
+#'  secondary-BSI slot naming an infectious agent; `rate`, `n` as a percent of
+#'  `followup_n`, `NA` with none followed up; and `followup_rate`, `followup_n`
+#'  as a percent of `total_n`, `NA` with none of the type. Grouped, it lists only
+#'  the combinations the infections fill; pooled (`group_cols = NULL`) it returns
+#'  all three secondary-BSI types (NEC, pneumonia, SSI) even one without
+#'  infections, without a `group_cols` column.
+#' @export
+get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
+  check_neoipcr_ds(x)
+  assert_options_for(x, required = list(
+    include_department = c("pseudo", "full"),
+    include_patient    = c("pseudo", "full"),
+    include_enrollment = c("pseudo", "full"),
+    include_event      = "full"
+  ), reasons = calculation_option_reasons(), fn_name = "get_secondary_bsi_rates")
+  assert_hierarchy_pair(x, fn_name = "get_secondary_bsi_rates")
+
+  if(is.null(group_cols))
+    cache_key <- "secondary_bsi_rates"
+  else
+    cache_key <- paste0("secondary_bsi_rates_by.", paste0(group_cols, collapse = "."))
+
+  if(use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+
+  sec_bsi_events <- c("nec","hap","ssi")
+
+  # A secondary BSI counts where the follow-up is answered Yes and a
+  # secondary-BSI slot names an infectious agent, so that every infection
+  # the numerator counts is in the denominator, whatever a validation
+  # exception keeps in the slots under another answer.
+  named <- .findings_naming_infectious_agent(x$infectiousAgentFindings)
+  named <- named$event_key[named$secondary_bsi %in% TRUE]
+
+  r <- x$events |>
+    dplyr::filter(.data$event_type_key %in% sec_bsi_events) |>
+    dplyr::select(
+      "event_key", "event_type_key", tidyselect::all_of(group_cols)) |>
+    dplyr::left_join(.secondary_bsi_answers(x), dplyr::join_by("event_key")) |>
+    dplyr::mutate(
+      event_type_key = factor(
+        as.character(.data$event_type_key),
+        levels = sec_bsi_events),
+      followed_up = .data$sec_bsi %in% c("1", "0"),
+      with_sec_bsi = .data$sec_bsi %in% "1" & .data$event_key %in% named) |>
+    dplyr::summarise(
+      total_n = dplyr::n(),
+      followup_n = sum(.data$followed_up),
+      n = sum(.data$with_sec_bsi),
+      .by = tidyselect::all_of(c(group_cols, "event_type_key")))
+
+  if(is.null(group_cols))
+    r <- tibble::tibble(
+      event_type_key = factor(sec_bsi_events, levels = sec_bsi_events)) |>
+    dplyr::left_join(r, dplyr::join_by("event_type_key")) |>
+    dplyr::mutate(
+      dplyr::across(
+        c("total_n", "followup_n", "n"),
+        \(v) dplyr::coalesce(v, 0L)))
+
+  r |>
+    dplyr::mutate(
+      event_type_key = as.character(.data$event_type_key),
+      rate = dplyr::if_else(
+        .data$followup_n == 0L, NA_real_, .data$n / .data$followup_n * 100),
+      followup_rate = dplyr::if_else(
+        .data$total_n == 0L, NA_real_, .data$followup_n / .data$total_n * 100)) |>
+    cache(x, cache_key)
+}
+
 get_dev_ass_incidence_density_rates <- function(
     x, group_cols = NULL, use_cache = TRUE) {
   if(is.null(group_cols))
@@ -759,60 +860,6 @@ get_resistance_test_counts <- function(x, use_cache = TRUE) {
         .by = c("abr", "cond", "department_key"))
   }) |>
     purrr::list_rbind() |>
-    cache(x, cache_key)
-}
-
-get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
-  if(is.null(group_cols))
-    cache_key <- "secondary_bsi_rates"
-  else
-    cache_key <- paste0("secondary_bsi_rates_by.", paste0(group_cols, collapse = "."))
-
-  if(use_cache && !is.null(r <- get_cached(x, cache_key)))
-    return(r)
-
-  sec_bsi_events <- c("nec","hap","ssi")
-
-  # A secondary BSI counts where the follow-up is answered Yes and a
-  # secondary-BSI slot names an infectious agent, so that every infection
-  # the numerator counts is in the denominator, whatever a validation
-  # exception keeps in the slots under another answer.
-  named <- .findings_naming_infectious_agent(x$infectiousAgentFindings)
-  named <- named$event_key[named$secondary_bsi %in% TRUE]
-
-  r <- x$events |>
-    dplyr::filter(.data$event_type_key %in% sec_bsi_events) |>
-    dplyr::select(
-      "event_key", "event_type_key", tidyselect::all_of(group_cols)) |>
-    dplyr::left_join(.secondary_bsi_answers(x), dplyr::join_by("event_key")) |>
-    dplyr::mutate(
-      event_type_key = factor(
-        as.character(.data$event_type_key),
-        levels = sec_bsi_events),
-      followed_up = .data$sec_bsi %in% c("1", "0"),
-      with_sec_bsi = .data$sec_bsi %in% "1" & .data$event_key %in% named) |>
-    dplyr::summarise(
-      total_n = dplyr::n(),
-      followup_n = sum(.data$followed_up),
-      n = sum(.data$with_sec_bsi),
-      .by = tidyselect::all_of(c(group_cols, "event_type_key")))
-
-  if(is.null(group_cols))
-    r <- tibble::tibble(
-      event_type_key = factor(sec_bsi_events, levels = sec_bsi_events)) |>
-    dplyr::left_join(r, dplyr::join_by("event_type_key")) |>
-    dplyr::mutate(
-      dplyr::across(
-        c("total_n", "followup_n", "n"),
-        \(v) dplyr::coalesce(v, 0L)))
-
-  r |>
-    dplyr::mutate(
-      event_type_key = as.character(.data$event_type_key),
-      rate = dplyr::if_else(
-        .data$followup_n == 0L, NA_real_, .data$n / .data$followup_n * 100),
-      followup_rate = dplyr::if_else(
-        .data$total_n == 0L, NA_real_, .data$followup_n / .data$total_n * 100)) |>
     cache(x, cache_key)
 }
 
