@@ -208,15 +208,19 @@ ssi_cell_class <- function(procedures, before = NULL) {
   # largest" and the pairs can leave different records outside. The residue is
   # then the smallest an admissible pair leaves: the clause withholds whenever
   # some pair of the tied sizes would withhold, and one frame decides alike in
-  # every row order. With no tie there is one pair and the minimum is it.
+  # every row order. With no tie there is one pair and the minimum is it. Every
+  # pair is tried once, a pair leaving the same residue either way round, and a
+  # residue of 0 is the least there is, so the loop stops there.
+  grid <- expand.grid(first = which(parts == top_size),
+                      second = which(parts == second_size))
+  if (second_size == top_size)
+    grid <- grid[grid$first < grid$second, ]
   rest <- Inf
-  for (i in which(parts == top_size)) {
-    for (j in which(parts == second_size)) {
-      if (i != j) {
-        rest <- min(rest, .records_outside_departments(
-          patient_key, department_key, dept_levels[c(i, j)]))
-      }
-    }
+  for (k in seq_len(nrow(grid))) {
+    rest <- min(rest, .records_outside_departments(
+      patient_key, department_key, dept_levels[c(grid$first[k], grid$second[k])]))
+    if (rest == 0)
+      break
   }
   rest * 10 >= max(parts)
 }

@@ -1855,10 +1855,9 @@ test_that("the record form needs 2 distinct records of 2 others to remain", {
   # Patients 1 and 2 each carry stays in two departments: patient 1 in departments
   # 1 and 2, patient 2 in departments 3 and 4. Four departments are spanned and,
   # leaving any one department's records out, a record lies in 2 others — but only
-  # one record remains, the one patient who never had a stay there. The rule leaves
-  # the records of 2 others, and one record shared by 2 departments is not that: it
-  # can be one patient, whose open stay in either of the two departments alone
-  # would open the span of a region of two patients.
+  # one record remains. A record in 2 departments is one patient, so leaving a
+  # department out leaves a single patient's record here, not the records of 2
+  # others that the rule leaves.
   pk <- c(1, 1, 2, 2)
   dk <- c(1, 2, 3, 4)
   expect_false(neoipcr:::.records_span_3_departments(pk, dk))
@@ -1898,6 +1897,23 @@ test_that("the record form decides a tied pair by the smallest residue", {
   for (idx in list(1:7, 7:1, c(4, 5, 6, 7, 1, 2, 3))) {
     expect_true(neoipcr:::.passes_record_department_test(pk[idx], dk[idx]))
   }
+})
+
+test_that("the record form takes the smallest residue over a tie for the second largest", {
+  # Department 1 is the unique largest with records 1 to 11; departments 2 and 3
+  # tie for the second largest at 10 records each. Pair {1, 2} leaves record 22
+  # outside, one record; pair {1, 3} leaves records 20 and 21, two. The 10%
+  # boundary set by the largest part of 11 is two records, so pair {1, 2}
+  # withholds and pair {1, 3} publishes: the verdict rides on which tied pair the
+  # residue counts, and only the smallest residue decides alike in every row
+  # order. A build that resolves just a tie at the top takes the second largest
+  # as the row order hands it, and one row order of this frame turns it into a
+  # publish.
+  pk <- c(1:11, 12:21, 22, 12:19, 1)
+  dk <- c(rep(1, 11), rep(2, 10), 3, rep(3, 8), 3)
+  expect_false(neoipcr:::.passes_record_department_test(pk, dk))
+  n <- length(pk)
+  expect_false(neoipcr:::.passes_record_department_test(pk[n:1], dk[n:1]))
 })
 
 test_that("the record form counts a department's part by its distinct records", {

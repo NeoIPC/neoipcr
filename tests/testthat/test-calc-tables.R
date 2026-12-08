@@ -204,15 +204,15 @@ test_that("a bin holding one record in three departments does not keep a mark ex
       848, \(v) neoipcr:::bw50(v, as_factor = FALSE), passes)),
     850)
 
-  # The same rule read the other way: a bin with three records' rows but only 2
-  # departments. Patient 1 lies in departments 1 and 2, patient 2 in department 1,
-  # both at 850 g. Counting the rows or the records gives 3, so a build that let
-  # the bin's record count stand for its spread would keep the mark 848 exact; the
-  # rule counts departments, and this bin has 2, so the mark rounds.
+  # The same rule read the other way: a bin of 3 records in only 2 departments.
+  # All four rows lie at 850 g: patient 1 in department 1, patient 2 in
+  # departments 1 and 2, and patient 3 in department 2. A rule counting records
+  # sees 3 and would keep the mark 848 exact; the rule counts departments, and
+  # this bin has 2, so the mark rounds.
   records_rows <- tibble::tibble(
-    value = c(850, 850, 850, 700),
-    patient_key = c(1, 1, 2, 3),
-    enrollment_department_key = c(1L, 2L, 1L, 4L))
+    value = c(850, 850, 850, 850, 700),
+    patient_key = c(1, 2, 2, 3, 4),
+    enrollment_department_key = c(1L, 1L, 2L, 2L, 4L))
   per_bin_rows <- neoipcr:::.department_records_per_bin(
     records_rows, \(v) neoipcr:::bw50(v, as_factor = FALSE))
   expect_false(per_bin_rows$passes[per_bin_rows$bin == 850])
@@ -240,7 +240,7 @@ test_that("a reference curve is stored only between its trim points, where each 
   # departments 2 and 3, three departments with department 1 at half; the next lower
   # edge, 825 g, drops the 850 g record, so only departments 1 and 2 remain and the
   # tail fails. The upper point is 1225 g: the records at or above it lie in
-  # departments 10, 11 and 12, while at 1275 g only departments 10 and 12 remain. So
+  # departments 10, 11, and 12, while at 1275 g only departments 10 and 12 remain. So
   # the curve spans 875 to 1225 g. The grid need not land exactly on a bin edge, so the
   # bounds are pinned to the bin, not a gram: a curve trimmed one bin too far either
   # side would breach these.
@@ -306,11 +306,9 @@ test_that("a reference curve keeps the 50 g bandwidth floor below bw.nrd0", {
     dept = c(3L, 1L, 2L, 2L, 1L, 2L, 3L, 1L, 2L, 1L, 1L, 3L))
   curve <- neoipcr:::get_birthweight_figure_data(floor_ds, reference = TRUE)$density
   # The Silverman bandwidth is below the floor, so the test exercises the floor, not the
-  # rule: the binned weights would otherwise sit at 40.86 g.
-  binned <- as.integer(c(650L, 900L, 900L, 1000L, 600L, 750L, 900L, 1000L, 850L,
-                         1000L, 850L, 850L))
-  binned <- (binned %/% 50L) * 50L + 25L
-  expect_lt(stats::bw.nrd0(binned), 50)
+  # rule: without the floor, the bandwidth of the weights at their bw50 bins is 40.86 g.
+  weights <- c(650, 900, 900, 1000, 600, 750, 900, 1000, 850, 1000, 850, 850)
+  expect_lt(stats::bw.nrd0(neoipcr:::bw50(weights, as_factor = FALSE)), 50)
   # The stored curve peaks at the floor's 50 g bandwidth: the same binned weights
   # under a wider kernel would stand lower and broader, so this peak holds the
   # bandwidth the floor set.
@@ -358,7 +356,7 @@ test_that("a reference gestational-age curve is drawn from completed weeks, not 
     base)
 
   # A record moved into another week changes the curve: day 245 is in week 35 (middle
-  # 248.5) and day 252 in week 36 (middle 255.5), so the highest week, its edge and the
+  # 248.5) and day 252 in week 36 (middle 255.5), so the highest week, its edge, and the
   # axis shift. The curve is thus governed by the week, not the day.
   other_week <- ga
   other_week[11] <- 252L
@@ -373,9 +371,10 @@ test_that("a reference gestational-age mark rounds to its week under 3 departmen
   # days. A reference mark keeps its exact value only where its completed week holds
   # records from at least 3 departments, else it takes that week's middle. The exact
   # quartiles here are Q₁ = 202.5, median = 206, Q₃ = 216.5 days, and the mean = 210.8:
-  # the median sits at the middle of week 29 (203..209), whose records span 3
-  # departments, so it keeps 206; the other three marks round to the middles of their
-  # weeks (199.5, 213.5, and 213.5), each week holding records from under 3 departments.
+  # the median is 206 days, which lies in week 29 (203..209, middle 206.5), whose
+  # records span 3 departments, so it keeps its exact value and not the week's middle;
+  # the other three marks round to the middles of their weeks (199.5, 213.5, and
+  # 213.5), each week holding records from under 3 departments.
   ga <- c(192L, 199L, 199L, 206L, 206L, 206L, 213L, 213L, 220L, 220L, 245L)
   dep <- c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 1L)
   lp <- neoipcr:::get_gestational_age_figure_data(

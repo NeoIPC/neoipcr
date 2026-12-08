@@ -2384,8 +2384,9 @@ An openly published cell that holds procedures holds at least 16 of them from at
 more than half of them, and the departments beyond the 2 largest together contributing at least 10% of the largest one's
 procedures (where the cell counts patient records rather than procedures, the case-mix figures and the per-class reports
 of §13.11: a record with a stay in more than one department counts in each such department's part, but once toward the
-distinct total and once toward the records beyond the 2 largest, so a lone record in 3 departments spans 3 yet is 1 and
-opens nothing on its own), the p% rule of statistical disclosure control at p = 10 (Hundepool A, Domingo-Ferrer J, Franconi L, et al.
+distinct total, and the records beyond the 2 largest are those with no stay in either of them, so a lone record in
+3 departments spans 3 yet is 1 and opens nothing on its own), the p% rule of statistical disclosure control at p = 10
+(Hundepool A, Domingo-Ferrer J, Franconi L, et al.
 *Statistical Disclosure Control*. Wiley; 2012. doi:10.1002/9781118348239), so that the cell's SSIs come from enough
 departments that neither of the 2 largest can attribute the others' SSIs to 1 department. The SSI rate alone holds its
 cells to a minimum, where the overall report's other rates flag a small figure (§13.1.2), since its cells are small by
@@ -2462,8 +2463,8 @@ the reference, a patient registered by 2 departments counts twice. Where these r
 department test (§13.10.4), the test reads them as sets: a record with a stay in more than one department is in each
 such department's part but stands once in the distinct total, and where the rule leaves a department the records of 2
 others, leaving its own records out must leave at least 2 records lying in the 2 other departments — a single record
-with stays in both is one patient, not the records of 2. Where parts tie for the 2 largest, the records beyond them are
-those the tied pair leaving fewest outside leaves.
+with stays in both is one patient, not the records of 2. Records beyond the 2 largest are those with no stay in either
+of them; where parts tie for the 2 largest, the residue is the fewest any tied pair leaves outside.
 
 A 50 g bin is centred on a multiple of 50 g, so that the 1500 g bin holds 1475 to 1524 g: recorded birth weights heap at
 the class boundaries that reimbursement draws, an infant being recorded on the side of a boundary that pays more, and
