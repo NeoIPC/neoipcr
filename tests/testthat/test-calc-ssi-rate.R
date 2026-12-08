@@ -1747,3 +1747,123 @@ test_that("an open remainder is withheld beside an open stratum when another str
   expect_equal(out$status[out$row == "rem"], "withheld")
   expect_false(out$shows_footnote[out$row == "rem"])
 })
+
+# The department test on records as sets (§13.11.1): records of several stays are
+# tested as sets, since one record lying in 3 departments must not open a span on its
+# own. A record and its stay department go in as one row per (record, stay department),
+# so a record in 3 departments is three rows. The test reads the records as sets: a
+# department's part is its distinct records, the total the distinct records, and after
+# leaving any one department's records out, the records of at least 2 others must remain.
+
+test_that("the record form never opens a span from one record in several departments", {
+  # One record, patient 1, with stays in departments 1, 2, and 3: it is a single
+  # record, so removing any one of its departments leaves no record for 2 others.
+  expect_false(neoipcr:::.records_span_3_departments(c(1, 1, 1), c(1, 2, 3)))
+  expect_false(neoipcr:::.passes_record_department_test(c(1, 1, 1), c(1, 2, 3)))
+})
+
+test_that("the record form needs records of 2 other departments, not one shared one", {
+  # Patient 1 lies in departments 1 and 2, patient 2 in department 1, patient 3 in
+  # department 3. Leaving department 1's records out removes patients 1 and 2, leaving
+  # only patient 3 in department 3: the records of one other department, not the two
+  # the rule needs, so the span never opens.
+  expect_false(neoipcr:::.records_span_3_departments(c(1, 1, 2, 3), c(1, 2, 1, 3)))
+  expect_false(neoipcr:::.passes_record_department_test(c(1, 1, 2, 3), c(1, 2, 1, 3)))
+})
+
+test_that("the record form counts the total in distinct records, not rows", {
+  # Five records, three of them in department 1, with patient 3 carrying a second stay
+  # in department 2. Department 1 holds 3 of the 5 distinct records, more than half, so
+  # the full test fails on the half clause. The span clause alone still holds: leaving
+  # any one department's records out keeps records of 2 others. Reading the records as
+  # rows would count patient 3 twice, inflating the total to 6 and making department 1's
+  # 3 look like exactly half, which passes the half clause the 5 distinct records fail.
+  pk <- c(1, 2, 3, 3, 4, 5)
+  dk <- c(1, 1, 1, 2, 2, 3)
+  expect_true(neoipcr:::.records_span_3_departments(pk, dk))
+  expect_false(neoipcr:::.passes_record_department_test(pk, dk))
+})
+
+test_that("the record form picks the two largest departments when records appear out of order", {
+  # The two-largest choice must read the parts in the same department order the
+  # counts are keyed by. Here the records arrive with department 5 first, so the
+  # first-appearance order of departments is 5, 1, 2, 3, 4, while their record parts,
+  # in table order, are 1:3, 2:3, 3:1, 4:1, 5:1. Indexing the sorted parts against the
+  # appearance order would name {5, 1} as the two largest and reach the 10% clause
+  # through the wrong residue. The true two largest are departments 1 and 2, and every
+  # record lies in one of them, so the records beyond the two largest is 0 and the test
+  # withholds. A build that keyed the parts wrongly returns TRUE here.
+  pk <- c("a1", "a1", "a2", "a3", "b1", "b2", "b3", "b1", "a1")
+  dk <- c("5", "1", "1", "1", "2", "2", "2", "3", "4")
+  expect_true(neoipcr:::.records_span_3_departments(pk, dk))
+  expect_false(neoipcr:::.passes_record_department_test(pk, dk))
+
+  # The same with the departments arriving so the leading one is a large part, not a
+  # small one: parts 1:3, 2:3, 3:2, 4:1, with department 3 seen first. Indexing the
+  # sorted parts against appearance would name {3, 1} and read the residue as 3, a
+  # publish; the true two largest are departments 1 and 2 and the residue is 0, so
+  # this withholds too.
+  pk2 <- c(1, 2, 3, 4, 5, 6, 1, 2, 3)
+  dk2 <- c(3, 3, 1, 1, 2, 2, 1, 2, 4)
+  expect_false(neoipcr:::.passes_record_department_test(pk2, dk2))
+})
+
+test_that("the record form passes on records that genuinely spread over departments", {
+  expect_true(neoipcr:::.records_span_3_departments(c(1, 2, 3, 4), c(1, 2, 3, 4)))
+  expect_true(neoipcr:::.passes_record_department_test(c(1, 2, 3, 4), c(1, 2, 3, 4)))
+
+  # With one department per record the record form is the counts form: department 1
+  # holds records 1 to 5, department 2 records 6 to 8, department 3 records 9 and 10,
+  # which is the counts (5, 3, 2) that §13.10.4 opens.
+  expect_true(neoipcr:::.passes_record_department_test(
+    1:10, c(1, 1, 1, 1, 1, 2, 2, 2, 3, 3)))
+  expect_equal(
+    neoipcr:::.passes_record_department_test(1:10, c(1, 1, 1, 1, 1, 2, 2, 2, 3, 3)),
+    neoipcr:::.passes_department_test(c(5, 3, 2)))
+})
+
+test_that("the record form refuses a missing record or stay department", {
+  expect_error(
+    neoipcr:::.passes_record_department_test(c(1, 2, 3), c(1, NA, 3)),
+    class = "neoipcr_department_test_count")
+  expect_error(
+    neoipcr:::.passes_record_department_test(c(1, NA, 3), c(1, 2, 3)),
+    class = "neoipcr_department_test_count")
+  expect_error(
+    neoipcr:::.records_span_3_departments(c(1, 2, 3), c(1, NA, 3)),
+    class = "neoipcr_department_test_count")
+})
+
+test_that("the record form treats no records as not passing", {
+  expect_false(neoipcr:::.records_span_3_departments(integer(0), integer(0)))
+  expect_false(neoipcr:::.passes_record_department_test(integer(0), integer(0)))
+})
+
+# The counts form refuses a count it cannot read (§13.10.4), so a malformed tally is
+# named rather than turned into a bare NA where a logical is expected. It runs in
+# doubles, so it has no integer range to refuse: a large count simply decides.
+
+test_that("the counts form refuses a count vector it cannot read", {
+  expect_error(neoipcr:::.passes_department_test(c(10, 10, NA)),
+               class = "neoipcr_department_test_count")
+  expect_error(neoipcr:::.passes_department_test(c(10, 10, -1)),
+               class = "neoipcr_department_test_count")
+  expect_error(neoipcr:::.passes_department_test(c(10, 10, 1.5)),
+               class = "neoipcr_department_test_count")
+  # A logical is neither a count of 1 nor a count of 0; an infinite or
+  # character-valued tally names a broken upstream.
+  expect_error(neoipcr:::.passes_department_test(c(TRUE, TRUE, TRUE)),
+               class = "neoipcr_department_test_count")
+  expect_error(neoipcr:::.passes_department_test(c(10, 10, Inf)),
+               class = "neoipcr_department_test_count")
+  expect_error(neoipcr:::.passes_department_test(c("10", "10", "10")),
+               class = "neoipcr_department_test_count")
+})
+
+test_that("the counts form decides large counts in double arithmetic", {
+  # A whole count beyond the integer range decides like any other whole count:
+  # (2.15e8, 2.15e8, 1e7) fails the 10% clause (1e7 is under 10% of 2.15e8), and three
+  # equal large counts pass.
+  expect_false(neoipcr:::.passes_department_test(c(2.15e8, 2.15e8, 1e7)))
+  expect_true(neoipcr:::.passes_department_test(c(2.15e8, 2.15e8, 2.15e8)))
+})

@@ -77,10 +77,10 @@ get_birthweight_figure_data <- function(x, reference = FALSE) {
   # exact value only where the bin it falls in holds records of at least 3
   # departments, else it takes that bin's centre.
   if (reference && length(birth_weight) > 0L) {
-    n_dep <- .department_counts_per_bin(ref_records, \(v) bw50(v, as_factor = FALSE))
-    n_dep <- stats::setNames(n_dep$n_departments, as.character(n_dep$bin))
+    passes <- .department_records_per_bin(ref_records, \(v) bw50(v, as_factor = FALSE))
+    passes <- stats::setNames(passes$passes, as.character(passes$bin))
     bw_q <- unname(c(bw_quartiles[2], bw_quartiles[3], bw_quartiles[4], bw_mean))
-    bw_q <- unname(.reference_mark_or_bin(bw_q, \(v) bw50(v, as_factor = FALSE), n_dep))
+    bw_q <- unname(.reference_mark_or_bin(bw_q, \(v) bw50(v, as_factor = FALSE), passes))
   } else {
     bw_q <- unname(c(bw_quartiles[2], bw_quartiles[3], bw_quartiles[4], bw_mean))
   }
@@ -202,10 +202,10 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
   # exact value only where the bin it falls in holds records of at least 3
   # departments, else it takes its completed week's middle.
   if (reference && length(total_gestation_days) > 0L) {
-    n_dep <- .department_counts_per_bin(ref_records, \(v) ga7(v))
-    n_dep <- stats::setNames(n_dep$n_departments, as.character(n_dep$bin))
+    passes <- .department_records_per_bin(ref_records, \(v) ga7(v))
+    passes <- stats::setNames(passes$passes, as.character(passes$bin))
     ga_q <- unname(c(ga_quartiles[2], ga_quartiles[3], ga_quartiles[4], ga_mean))
-    ga_q <- unname(.reference_mark_or_bin(ga_q, \(v) ga7(v), n_dep))
+    ga_q <- unname(.reference_mark_or_bin(ga_q, \(v) ga7(v), passes))
   } else {
     ga_q <- unname(c(ga_quartiles[2], ga_quartiles[3], ga_quartiles[4], ga_mean))
   }
@@ -238,16 +238,16 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
 }
 
 # The reference marks (API-DESIGN §13.11.1): Q₁, the median, Q₃ and
-# the mean keep their exact value where the bin they fall in holds records of at
-# least 3 departments, and otherwise take the bin's value. A department's own
+# the mean keep their exact value where the bin they fall in holds records that span
+# at least 3 departments, and otherwise take the bin's value. A department's own
 # marks are the exact quartiles, unchanged. `bin_of` maps a value to the centre of
-# its bin; `n_departments` is the number of departments with a record in each bin,
-# keyed by the bin value, from `.department_counts_per_bin`.
-.reference_mark_or_bin <- function(marks, bin_of, n_departments) {
+# its bin; `passes` says, keyed by the bin value, whether each bin's records span at
+# least 3 departments, from `.department_records_per_bin`.
+.reference_mark_or_bin <- function(marks, bin_of, passes) {
   bins <- bin_of(marks)
-  n_dep <- n_departments[as.character(bins)]
-  n_dep[is.na(n_dep)] <- 0L
-  ifelse(n_dep >= 3L, marks, bins)
+  ok <- passes[as.character(bins)]
+  ok[is.na(ok)] <- FALSE
+  ifelse(ok, marks, bins)
 }
 
 # A reference figure's patient records joined to their stay departments: one row
@@ -275,67 +275,35 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
       dplyr::join_by("patient_key"))
 }
 
-# The number of departments contributing patient records to each bin of a
-# reference figure: a record counts for each of its stay departments, so a record
-# whose stays lie in two departments counts for both. One row per bin; the count
-# is the distinct departments that have a record in the bin.
-.department_counts_per_bin <- function(records, bin_fn) {
+# Whether the records in each bin of a reference figure span at least 3 departments,
+# read as records in sets (the §13.11.1 marks rule, a department leaving out its own
+# records there still has those of 2 others left): one row per bin with a `passes` flag.
+# A record is tested by its distinct stay departments, so a single record lying in 3
+# departments does not open its bin, as counting departments would wrongly let it.
+.department_records_per_bin <- function(records, bin_fn) {
   if (nrow(records) == 0L) {
-    return(tibble::tibble(bin = double(), n_departments = integer()))
+    return(tibble::tibble(bin = double(), passes = logical()))
   }
   records |>
     dplyr::mutate(bin = bin_fn(.data$value)) |>
-    dplyr::distinct(.data$bin, .data$enrollment_department_key) |>
-    dplyr::count(.data$bin, name = "n_departments")
-}
-
-# The department test of the minimum cell (API-DESIGN.md §13.10.4): whether a
-# region's counts spread over enough departments to publish openly. It takes a
-# vector of the counts per contributing department and leaves the zeros out, since
-# a department at zero contributes nothing and is not a contributor. It passes
-# where at least 3 departments remain, none holds more than half of the total, and
-# the departments beyond the two largest together reach at least 10% of the largest
-# one's count — the p% rule of statistical disclosure control at p = 10
-# (Hundepool A, Domingo-Ferrer J, Franconi L, et al. Statistical Disclosure
-# Control. Wiley; 2012. doi:10.1002/9781118348239). The 10% test is exact integer
-# arithmetic, `10 * rest >= largest`, with no rounding: 11, 10, and 1 fails, since
-# 1 is less than 10% of 11, and is the smallest cell the test withholds; 10, 10,
-# and 1 passes, since 1 is exactly 10% of 10.
-.passes_department_test <- function(counts) {
-  # The range test reads the counts as doubles against the integer bounds, never
-  # coercing them first: `as.integer()` of a value beyond that range is NA, whose
-  # comparison turns the `||` chain to NA and raises a coercion warning. The upper
-  # bound is the largest count the test below can multiply by 10 without integer
-  # overflow, since `10 * rest >= largest` and `2 * largest` are exact integer
-  # arithmetic on a count that reaches at most `.Machine$integer.max %/% 10`.
-  if (anyNA(counts) || !all(counts >= 0L & counts <= .Machine$integer.max %/% 10L) ||
-      any(counts != as.integer(counts))) {
-    rlang::abort(
-      "The department test needs a count of records per department.",
-      class = "neoipcr_department_test_count",
-      .internal = TRUE)
-  }
-  counts <- as.integer(counts[counts > 0L])
-  if (length(counts) < 3L) {
-    return(FALSE)
-  }
-  total <- sum(counts)
-  largest <- sort(counts, decreasing = TRUE)
-  rest_beyond_two <- max(total - largest[1L] - largest[2L], 0L)
-  2L * largest[1L] <= total && 10L * rest_beyond_two >= largest[1L]
+    dplyr::distinct(.data$bin, .data$patient_key, .data$enrollment_department_key) |>
+    dplyr::group_by(.data$bin) |>
+    dplyr::summarise(
+      passes = .records_span_3_departments(.data$patient_key,
+                                           .data$enrollment_department_key),
+      .groups = "drop")
 }
 
 # Whether a region's records spread over enough departments to publish openly,
-# counted by the stay's department: each department holds the number of the
-# region's distinct patient records, so a record whose stays lie in two departments
-# adds one to each and a record with several stays in one department is counted
-# once. Those per-department counts go to the department test above.
+# read as distinct records in sets (§13.10.4): the records span at least 3 departments,
+# no department holds more than half of the distinct records, and the records beyond
+# the two largest together reach at least 10% of the largest. The set form is canonical
+# (calc-ssi-rate.R); a record whose stays lie in two departments counts toward each, so
+# a record cannot pass on its own by lying in three departments.
 .tail_department_test <- function(records_in_region) {
   if (nrow(records_in_region) == 0L) return(FALSE)
-  counts <- records_in_region |>
-    dplyr::group_by(.data$enrollment_department_key) |>
-    dplyr::summarise(n = dplyr::n_distinct(.data$patient_key), .groups = "drop")
-  .passes_department_test(counts$n)
+  .passes_record_department_test(
+    records_in_region$patient_key, records_in_region$enrollment_department_key)
 }
 
 # The reference curve's stored span: the two points nearest its ends at which each

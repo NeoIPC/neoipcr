@@ -24,11 +24,25 @@ ssi_min_procedures <- 16L
 #' p = 10 — and FALSE otherwise. `department_counts` is the positive counts, the
 #' zero departments already left out. It runs in double: doubling the largest and
 #' scaling the rest beyond the two largest by ten can pass the integer maximum,
-#' where integer overflow yields NA where a logical is needed; double holds every
-#' such product exactly, so the comparison is exact. The caller's minimum on the
-#' total is its own concern, not part of this test.
+#' where integer overflow yields NA where a logical is needed. Doubling is always
+#' exact, and every whole count below 2^53, where double still holds all integers,
+#' decides exactly — far above any tally of records a caller can build. The
+#' caller's minimum on the total is its own concern, not part of this test.
 #' @noRd
 .passes_department_test <- function(department_counts) {
+  # Read the counts as doubles against whole values, never coercing first: a whole
+  # count is a legitimate count whether or not it fits the integer range (which the
+  # test no longer needs for its arithmetic), while NA, a negative, or a fraction
+  # names a malformed tally upstream and is refused, not turned into a bare NA where
+  # a logical is expected.
+  if (!is.numeric(department_counts) || is.logical(department_counts) ||
+      anyNA(department_counts) || !all(is.finite(department_counts)) ||
+      any(department_counts < 0) || any(department_counts != floor(department_counts))) {
+    rlang::abort(
+      "The department test needs a count of records per department.",
+      class = "neoipcr_department_test_count",
+      .internal = TRUE)
+  }
   if (length(department_counts) < 3L) {
     return(FALSE)
   }
@@ -92,6 +106,98 @@ ssi_cell_class <- function(procedures, before = NULL) {
   } else {
     "below"
   }
+}
+
+#' Refuse a record-and-department frame the record form cannot read: a record or a stay
+#' department that is missing, the two vectors of unequal length, or a type that is neither
+#' an identifier nor a number. Refused as the counts form refuses a count, so a malformed
+#' join upstream is named, not read as a department with fewer records than it has.
+#' @noRd
+.assert_department_ids <- function(patient_key, department_key) {
+  if (length(patient_key) != length(department_key) ||
+      anyNA(patient_key) || anyNA(department_key) ||
+      !(is.numeric(patient_key) || is.character(patient_key)) ||
+      !(is.numeric(department_key) || is.character(department_key))) {
+    rlang::abort(
+      "The department test needs a record and a stay department per row.",
+      class = "neoipcr_department_test_count",
+      .internal = TRUE)
+  }
+  invisible(TRUE)
+}
+
+#' The §13.10.4 department test over patient records read as sets, where a record can
+#' lie in more than one department. The counts form above tests independent counts; here
+#' a record with stays in 2 or 3 departments would otherwise count toward each, so a
+#' single record lying in 3 departments would pass on its own. `patient_key` and
+#' `department_key` are two vectors of equal length, one entry per record-and-stay
+#' department, so a record with stays in 3 departments stands in 3 of those entries. The
+#' records span at least 3 departments only where, leaving the records of any one
+#' department out, the records of at least 2 other departments remain: that is the reason
+#' the rule gives (§13.11.1), that a department leaving out its own records there still
+#' has those of 2 others left. With one department per record this is exactly
+#' `length >= 3`, the counts form's first condition.
+#' @noRd
+.records_span_3_departments <- function(patient_key, department_key) {
+  if (length(patient_key) == 0L) {
+    return(FALSE)
+  }
+  .assert_department_ids(patient_key, department_key)
+  departments <- unique(department_key)
+  if (length(departments) < 3L) {
+    return(FALSE)
+  }
+  all_records <- unique(patient_key)
+  for (d in departments) {
+    # The records this department contributes leave entirely; the records that remain
+    # must lie in at least 2 departments, and those are never this one.
+    remaining <- setdiff(all_records, patient_key[department_key == d])
+    if (length(unique(department_key[patient_key %in% remaining])) < 2L) {
+      return(FALSE)
+    }
+  }
+  TRUE
+}
+
+#' The distinct records that lie outside all of `excluded_departments`, the residue the
+#' 10% clause of §13.10.4 counts "beyond the 2 largest."
+#' @noRd
+.records_outside_departments <- function(patient_key, department_key,
+                                         excluded_departments) {
+  inside <- patient_key[department_key %in% excluded_departments]
+  length(setdiff(unique(patient_key), inside))
+}
+
+#' Whether a region's records spread over enough distinct records to publish openly
+#' (§13.10.4, read as sets): the records span at least 3 departments, no department holds
+#' more than half of the distinct records, and the records beyond the 2 largest departments
+#' together reach at least 10% of the largest department's records. A department's part is
+#' its distinct records, so a record with stays in 2 of them counts in both parts but once
+#' toward the distinct total, which is why the part beyond the 2 largest is the records
+#' outside those departments and not their counts subtracted from the total. Runs in double.
+#' @noRd
+.passes_record_department_test <- function(patient_key, department_key) {
+  if (length(patient_key) == 0L) {
+    return(FALSE)
+  }
+  if (!.records_span_3_departments(patient_key, department_key)) {
+    return(FALSE)
+  }
+  pairs <- unique(data.frame(patient_key = patient_key, department_key = department_key))
+  # Count each department's records in the department's first-appearance order, so
+  # `parts` and the department labels stand in the same order and `by_size` indexes
+  # both alike: a sorted `table()` would put `parts` in a different order than the
+  # labels it is applied to below, and the two largest would be the wrong pair.
+  dept_levels <- unique(pairs$department_key)
+  parts <- as.numeric(table(factor(pairs$department_key, levels = dept_levels)))
+  total <- length(unique(patient_key))
+  if (2 * max(parts) > total) {
+    return(FALSE)
+  }
+  by_size <- order(parts, decreasing = TRUE)
+  two_largest <- dept_levels[by_size[1:2]]
+  rest <- .records_outside_departments(patient_key, department_key, two_largest)
+  rest * 10 >= max(parts)
 }
 
 #' The union of several cells as one cell — "meet the minimum together," and a

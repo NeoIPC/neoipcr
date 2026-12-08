@@ -7,7 +7,7 @@ calc_ds <- make_calc_test_ds()
 # department dept[i], with one enrolment per patient. Departments are given
 # explicitly so several patients can share one, which is what a concentrated
 # (failing) tail needs.
-make_fig_trim_ds <- function(bw, dept = seq_along(bw)) {
+make_fig_trim_ds <- function(bw, dept = seq_along(bw), ga = NULL) {
   n <- length(bw)
   n_dep <- max(dept)
   md <- read_test_metadata(
@@ -19,9 +19,13 @@ make_fig_trim_ds <- function(bw, dept = seq_along(bw)) {
   md$countries        <- make_test_metadata_countries(n)
   md$worldBankClasses <- make_test_metadata_wb_classes(n)
   md$eventTypes       <- make_test_metadata_event_types()
+  ga_arg <- if (is.null(ga)) list() else
+    list(total_gestation_days = ga,
+         gest_age = paste0(as.integer(ga) %/% 7L, "+0"))
   make_test_ds(
     metadata = md,
-    patients = make_test_patients(n, department_key = dept, birth_weight = bw),
+    patients = do.call(make_test_patients, c(
+      list(n, department_key = dept, birth_weight = bw), ga_arg)),
     enrollments = make_test_enrollments(n,
       patient_keys = seq_len(n), department_key = dept,
       enrolledAt = rep(as.Date("2024-01-01"), n)))
@@ -151,6 +155,55 @@ test_that("a reference mark rounds to its bin when that bin holds under 3 depart
     neoipcr:::get_birthweight_figure_data(ds_exact, reference = TRUE)$location_parameters$q2, 801)
 })
 
+test_that("a reference quartile and mean round to their bin under 3 departments and keep above", {
+  # make_fig_trim_ds(bw): patient i in department i, with the given birth weights.
+  # Nine records, one department each. Q₁ lands on the 800 bin, which holds the 776,
+  # 800, 802 and 810 g records in four departments, so it keeps its value 802. The
+  # median, 851, is in the 850 bin with only the 851 and 855 g records in two
+  # departments, and the mean, 1043.78 g, is in the empty 1050 bin, so both round to
+  # their centres.
+  ds <- make_fig_trim_ds(c(776L, 800L, 802L, 810L, 851L, 855L, 1500L, 1500L, 1500L))
+  lp <- neoipcr:::get_birthweight_figure_data(ds, reference = TRUE)$location_parameters
+  expect_equal(lp$q1, 802)
+  expect_equal(lp$q2, 850)
+  expect_equal(lp$q3, 1500)
+  expect_equal(lp$mean, 1050)
+
+  # A second sample whose median, 801, sits in the 800 bin with three departments
+  # (patients 3, 4 and 5 at 800, 800 and 801 g) keeps that median exact, while Q₃ (848,
+  # in the 850 bin holding 840 and 848 g in two departments) and the mean (957.67 g,
+  # the empty 950 bin) round to their centres.
+  ds_keep <- make_fig_trim_ds(c(760L, 770L, 800L, 800L, 801L, 840L, 848L, 1500L, 1500L))
+  lp_keep <- neoipcr:::get_birthweight_figure_data(ds_keep, reference = TRUE)$location_parameters
+  expect_equal(lp_keep$q1, 800)
+  expect_equal(lp_keep$q2, 801)
+  expect_equal(lp_keep$q3, 850)
+  expect_equal(lp_keep$mean, 950)
+})
+
+test_that("a bin holding one record in three departments does not keep a mark exact", {
+  # The builder's marks path end to end: `.department_records_per_bin` decides
+  # per bin whether the records span 3 departments and `.reference_mark_or_bin`
+  # keeps a mark exact only where the bin passes. The 850 bin here holds one
+  # patient's three stay departments and nothing else: counted as departments
+  # that is 3, but read as records the bin fails, since leaving any one of the
+  # departments out leaves no record of 2 others behind. The mark 848 therefore
+  # rounds to the bin's value 850; a build that let the record stand for three
+  # departments would keep 848 exact.
+  records <- tibble::tibble(
+    value = c(850, 850, 850, 700),
+    patient_key = c(1, 1, 1, 2),
+    enrollment_department_key = c(1L, 2L, 3L, 4L))
+  per_bin <- neoipcr:::.department_records_per_bin(
+    records, \(v) neoipcr:::bw50(v, as_factor = FALSE))
+  expect_false(per_bin$passes[per_bin$bin == 850])
+  passes <- stats::setNames(per_bin$passes, as.character(per_bin$bin))
+  expect_equal(
+    unname(neoipcr:::.reference_mark_or_bin(
+      848, \(v) neoipcr:::bw50(v, as_factor = FALSE), passes)),
+    850)
+})
+
 test_that("a reference curve is stored only between its trim points, where each tail passes", {
   # A wide core from 800 to 1300 g, one record in each of departments 2 to 12,
   # with a low pair of 500 g records in department 1 and a high pair of 1500 g
@@ -221,6 +274,105 @@ test_that("a reference curve whose trim points cross stores no curve", {
   expect_equal(length(equal$x), 0L)
 })
 
+test_that("a reference curve keeps the 50 g bandwidth floor below bw.nrd0", {
+  # make_fig_trim_ds(bw, dept): patient i in department dept[i]. A tight weight cluster
+  # spread over four departments passes the trim on both tails, so a curve is stored,
+  # yet its binned weights are concentrated enough that Silverman's rule gives a
+  # bandwidth of 40.86 g, below the 50 g floor. The floor then sets the bandwidth, and
+  # with it the curve's shape: a wider kernel makes a lower, broader peak. The peak
+  # density pins that bandwidth, and the trim points (set by the records, not the
+  # bandwidth) fix its place.
+  floor_ds <- make_fig_trim_ds(
+    c(650L, 900L, 900L, 1000L, 600L, 750L, 900L, 1000L, 850L, 1000L, 850L, 850L),
+    dept = c(3L, 1L, 2L, 2L, 1L, 2L, 3L, 1L, 2L, 1L, 1L, 3L))
+  curve <- neoipcr:::get_birthweight_figure_data(floor_ds, reference = TRUE)$density
+  # The Silverman bandwidth is below the floor, so the test exercises the floor, not the
+  # rule: the binned weights would otherwise sit at 40.86 g.
+  binned <- as.integer(c(650L, 900L, 900L, 1000L, 600L, 750L, 900L, 1000L, 850L,
+                         1000L, 850L, 850L))
+  binned <- (binned %/% 50L) * 50L + 25L
+  expect_lt(stats::bw.nrd0(binned), 50)
+  # The stored curve peaks at the floor's 50 g bandwidth: the same binned weights
+  # under a wider kernel would stand lower and broader, so this peak holds the
+  # bandwidth the floor set.
+  expect_equal(max(curve$density), 0.012407, tolerance = 1e-3)
+})
+
+test_that("a reference gestational-age curve is drawn from completed weeks, not exact days", {
+  # make_fig_trim_ds(g, dept, ga = g): patient i in department dept[i], born at g[i]
+  # completed days. A reference curve is computed from the gestational ages at their
+  # completed week's middle (ga7), so two ages in one completed week sit at the same
+  # week middle and draw the same curve. The gestational ages span weeks 27 to 35 and
+  # spread over four departments, passing the trim on both tails, so a curve is stored.
+  ga <- c(192L, 199L, 199L, 206L, 206L, 206L, 213L, 213L, 220L, 220L, 245L)
+  dep <- c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 1L)
+  base <- neoipcr:::get_gestational_age_figure_data(
+    make_fig_trim_ds(ga, dep, ga = ga), reference = TRUE)$density
+  expect_gt(nrow(base), 0L)
+
+  # Days 196 and 199 both fall in the 28th completed week (196..202, middle 199.5), so
+  # moving a record within its own week leaves the curve unchanged. A curve drawn from
+  # the exact days would move with this change.
+  same_week <- ga
+  same_week[2] <- 196L
+  expect_equal(
+    neoipcr:::get_gestational_age_figure_data(
+      make_fig_trim_ds(same_week, dep, ga = same_week), reference = TRUE)$density,
+    base)
+
+  # A record moved into another week changes the curve: day 245 is in week 35 (middle
+  # 248.5) and day 252 in week 36 (middle 252.5), so the highest week, its edge and the
+  # axis shift. The curve is thus governed by the week, not the day.
+  other_week <- ga
+  other_week[11] <- 252L
+  expect_false(isTRUE(all.equal(
+    neoipcr:::get_gestational_age_figure_data(
+      make_fig_trim_ds(other_week, dep, ga = other_week), reference = TRUE)$density,
+    base)))
+})
+
+test_that("a reference gestational-age mark rounds to its week under 3 departments", {
+  # make_fig_trim_ds(g, dept, ga = g): patient i in department dept[i], born at g[i]
+  # days. A reference mark keeps its exact value only where its completed week holds
+  # records from at least 3 departments, else it takes that week's middle. The exact
+  # quartiles here are Q₁ = 202.5, median = 206, Q₃ = 216.5 days and the mean = 210.8:
+  # the median sits at the middle of week 29 (203..209), whose records span 3
+  # departments, so it keeps 206; the other three marks round to the middles of their
+  # weeks (199.5, 213.5 and 213.5), each week holding records from under 3 departments.
+  ga <- c(192L, 199L, 199L, 206L, 206L, 206L, 213L, 213L, 220L, 220L, 245L)
+  dep <- c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 1L)
+  lp <- neoipcr:::get_gestational_age_figure_data(
+    make_fig_trim_ds(ga, dep, ga = ga), reference = TRUE)$location_parameters
+  expect_equal(lp$q1, 199.5)
+  expect_equal(lp$q2, 206)
+  expect_equal(lp$q3, 213.5)
+  expect_equal(lp$mean, 213.5)
+})
+
+test_that("a reference gestational-age curve is stored only between its trim points", {
+  # make_fig_trim_ds(g, dept, ga = g): a wide core over the weeks 32 to 37, one record
+  # in each of departments 2 to 7, with a low pair of 210-day records in department 1
+  # and a high pair of 273-day records in department 1. A bare concentrated pair lies in
+  # a single department and fails, but a trimmed tail takes in the core records on its
+  # side; the narrowest tail spreading over three departments passes, so the core is kept
+  # and the 210- and 273-day runs, whose only department would hold more than half,
+  # drop out. The trim reads the tails as records in sets, the same test the birth-weight
+  # curve uses, so a record lying in two departments cannot open a tail on its own.
+  ga <- c(210L, 210L, 224L, 231L, 238L, 245L, 252L, 259L, 266L, 273L, 273L)
+  dep <- c(1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 2L, 1L, 1L)
+  curve <- neoipcr:::get_gestational_age_figure_data(
+    make_fig_trim_ds(ga, dep, ga = ga), reference = TRUE)$density
+  # The curve lies within the core weeks, between the dropped 210-day (week 30, middle
+  # 213.5) and 273-day (week 39, middle 276.5) runs. Bounds pinned to a week, not a day,
+  # since the grid need not land on a week edge: a curve trimmed one week too far either
+  # side would breach these.
+  expect_gt(nrow(curve), 0L)
+  expect_gte(min(curve$gestational_age), 234.5)
+  expect_lt(min(curve$gestational_age), 241.5)
+  expect_lte(max(curve$gestational_age), 262.5)
+  expect_gt(max(curve$gestational_age), 255.5)
+})
+
 test_that("a record sitting on a bin's edge counts in the upper tail, not the lower", {
   # A 50 g bin holds its first gram, so a record on a bin's edge belongs to the
   # upper tail (value >= edge). Three records at the 825 g edge spread over three
@@ -235,37 +387,41 @@ test_that("a record sitting on a bin's edge counts in the upper tail, not the lo
   expect_equal(tp$upper, 825)
 })
 
-test_that("a record whose stays lie in two departments counts in the tail test for both", {
-  # The join of `.figure_record_departments` yields one row per record-and-stay
-  # pair; the tail test reads the stay departments from those rows. Patient 1 lies
-  # in departments 1 and 2, patient 2 in department 1, patient 3 in department 3.
-  # Its second stay in department 2 is what opens the third department, so the
-  # tail passes with three. Without it the records spread over only departments 1
-  # and 3, below the three the test requires.
+test_that("a record lying in two departments does not open the tail test on its own", {
+  # The join of `.figure_record_departments` yields one row per record-and-stay pair.
+  # Patient 1 lies in departments 1 and 2, patient 2 in department 1, patient 3 in
+  # department 3. Read as sets, patient 1 is one record lying in two departments; leaving
+  # department 1's records (patients 1 and 2) out leaves only patient 3 in department 3,
+  # the records of one other department, not the two the rule needs. The second stay adds
+  # department 2 to patient 1's set but adds no record that stands apart from it, so the
+  # tail fails: the rule counts records, and a stay only speaks for its own record.
   records <- tibble::tibble(
     patient_key = c(1L, 1L, 2L, 3L),
     value = c(700, 800, 800, 800),
     enrollment_department_key = c(1L, 2L, 1L, 3L))
-  expect_true(neoipcr:::.tail_department_test(records))
+  expect_false(neoipcr:::.tail_department_test(records))
 
+  # Without the second stay the records lie in departments 1 and 3 alone, two departments,
+  # which fails as well.
   one_stay <- records[!(records$patient_key == 1L & records$enrollment_department_key == 2L), ]
   expect_false(neoipcr:::.tail_department_test(one_stay))
 })
 
-test_that("a second stay in another department reaches the reference trim through the builder", {
-  # Three 500 g records sit in department 1 and one in department 2, over a
-  # well-spread core. The tail below the core is concentrated: department 1 holds
-  # three of its records, more than half, so it fails and the curve starts above it.
-  # Patient 1's record carries a second stay in department 3; reading the stay
-  # departments through the builder's own join moves that record out of department
-  # 1, the tail spreads over three departments, and the curve reaches it.
+test_that("a second stay in another department does not pull a record out of its department", {
+  # Three 500 g records sit in department 1 and one in department 2, over a well-spread
+  # core. The tail below the core is concentrated: department 1 holds 3 of its 4 distinct
+  # records, more than half, so it fails and the curve starts above it. Patient 1 carries
+  # a second stay in department 3. Read as sets that stay adds department 3 to patient 1's
+  # record but leaves that record in department 1, so department 1 still holds 3 of the
+  # records below the core, more than half, and the 500 g tail stays trimmed: the curve
+  # read through the builder is the same as with the single stay.
   bw <- c(500L, 500L, 500L, 500L, 800L, 850L, 900L, 950L, 1000L, 1050L, 1100L, 1150L, 1500L)
   dept <- c(1L, 1L, 1L, 2L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L)
   base_ds <- make_fig_trim_ds(bw, dept)
 
   single <- neoipcr:::get_birthweight_figure_data(base_ds, reference = TRUE)$density
-  # The well-spread core survives the trim, so the curve is non-empty and its
-  # lower edge is compared against a real value, not `min(numeric(0))`.
+  # The well-spread core survives the trim, so the curve is non-empty and its lower edge
+  # is compared against a real value, not `min(numeric(0))`.
   expect_gt(nrow(single), 0L)
   expect_gte(min(single$birth_weight), 850)
 
@@ -276,7 +432,9 @@ test_that("a second stay in another department reaches the reference trim throug
       dplyr::mutate(enrollment_key = 14L, department_key = 3L))
   lower <- neoipcr:::get_birthweight_figure_data(two_stay, reference = TRUE)$density
   expect_gt(nrow(lower), 0L)
-  expect_lt(min(lower$birth_weight), min(single$birth_weight))
+  # The second stay does not move the record out of department 1, so the 500 g tail is
+  # still trimmed and the lower edge is unchanged: it does not reach toward the 500 g run.
+  expect_equal(min(lower$birth_weight), min(single$birth_weight))
 })
 
 # The joined record-and-stay frame is the builder's own view of the data: it drops
@@ -304,55 +462,8 @@ test_that(".figure_record_departments joins records to their stay departments", 
   expect_equal(sum(joined3$patient_key == 1L), 2L)
 })
 
-test_that(".passes_department_test is the exact p% = 10 rule at p = 10", {
-  # At least 3 departments once the zeros are left out.
-  expect_false(neoipcr:::.passes_department_test(c(10, 0, 10)))   # 2 departments
-  expect_false(neoipcr:::.passes_department_test(c(5, 5)))          # 2 departments
-  expect_false(neoipcr:::.passes_department_test(c(5, 5, 0)))       # 2 once zero out
-
-  # None may hold more than half.
-  expect_true(neoipcr:::.passes_department_test(c(10, 5, 5)))       # exactly half
-  expect_false(neoipcr:::.passes_department_test(c(11, 5, 4)))      # more than half
-
-  # The departments beyond the two largest together reach at least 10% of the
-  # largest one's count: the exact integer test 10 * rest >= largest.
-  expect_true(neoipcr:::.passes_department_test(c(10, 10, 1)))      # exactly 10% of 10
-  expect_false(neoipcr:::.passes_department_test(c(11, 10, 1)))     # 1 < 10% of 11
-  expect_true(neoipcr:::.passes_department_test(c(11, 10, 2)))      # 2 >= 10% of 11
-})
-
-test_that(".passes_department_test reads the counts as given, not as a tally", {
-  expect_true(neoipcr:::.passes_department_test(c(4, 4, 3)))
-  expect_true(neoipcr:::.passes_department_test(c(100, 100, 10)))   # exactly 10% of 100
-  expect_false(neoipcr:::.passes_department_test(c(100, 100, 9)))   # 9 < 10% of 100
-})
-
-test_that(".passes_department_test refuses a count vector it cannot read", {
-  expect_error(neoipcr:::.passes_department_test(c(10, 10, NA)),
-               class = "neoipcr_department_test_count")
-  expect_error(neoipcr:::.passes_department_test(c(10, 10, -1)),
-               class = "neoipcr_department_test_count")
-  expect_error(neoipcr:::.passes_department_test(c(10, 10, 1.5)),
-               class = "neoipcr_department_test_count")
-  # A count beyond the integer range is unreadable too. It must abort as the same
-  # class: coercing it first would raise NA and trip R's own "missing value where
-  # TRUE/FALSE needed" in the guard, which the guard's range test avoids.
-  expect_error(neoipcr:::.passes_department_test(c(10, 10, 1e18)),
-               class = "neoipcr_department_test_count")
-  # A count inside the integer range but beyond the largest the 10%-test can
-  # multiply is unreadable for the same reason: `10 *` it overflows to NA, so the
-  # guard rejects it at the same upper bound the arithmetic needs.
-  expect_error(neoipcr:::.passes_department_test(c(2.15e8, 2.15e8, 2.15e8)),
-               class = "neoipcr_department_test_count")
-})
-
-test_that(".passes_department_test reads counts up to the bound its arithmetic needs", {
-  # Just below the bound: the p% = 10 rule runs in exact integer arithmetic with
-  # no coercion or multiplication overflow. A department of a quarter-billion
-  # records is beyond any real surveillance count, but the test must read it.
-  cap <- .Machine$integer.max %/% 10L
-  expect_true(neoipcr:::.passes_department_test(c(cap, cap, cap)))
-})
+# The counts form `.passes_department_test` and the record form are tested together in
+# `test-calc-ssi-rate.R`, the file of §13.10.4's one department test.
 
 # --- Rate tables: each must return a non-empty tibble ---
 
