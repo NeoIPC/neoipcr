@@ -262,6 +262,26 @@ test_that("filter_patients gestational_age_to keeps the whole completed week", {
   expect_true(all(result$total_gestation_days < 224L))
 })
 
+test_that("filter_patients keeps every infant under an absurd gestational_age_to", {
+  # The week bound times seven days fits a double exactly for every bound
+  # exercised here, up to `.Machine$integer.max` inclusive: the bound then
+  # filters as the day count it is. Integer arithmetic would turn the product
+  # into `NA_integer_` behind an integer-overflow warning, and every row
+  # comparing `NA` would drop out, emptying the cohort silently.
+  patients <- make_test_patients(3,
+    birth_weight = c(800L, 1200L, 2500L),
+    total_gestation_days = c(175L, 210L, 280L))
+  expect_no_warning(
+    result <- neoipcr:::filter_patients(patients,
+      gestational_age_to = 306783851L, include_ineligible_patients = TRUE))
+  expect_equal(nrow(result), 3L)
+  expect_no_warning(
+    result_max <- neoipcr:::filter_patients(patients,
+      gestational_age_to = .Machine$integer.max,
+      include_ineligible_patients = TRUE))
+  expect_equal(nrow(result_max), 3L)
+})
+
 test_that("filter_patients combines birth_weight and gestation filters", {
   patients <- make_test_patients(4,
     birth_weight = c(800L, 1200L, 2500L, 1600L),

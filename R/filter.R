@@ -206,9 +206,18 @@ filter_patients <- function(
       dplyr::filter((!!gestation_days) >= (gestational_age_from * 7))
   # `gestational_age_to` is a completed week, so the bound covers the whole
   # week: `to = 31` keeps 31+0 through 31+6 (days 217 to 223) and drops 32+0.
+  # The arithmetic stays in double, with no `1L` or `7L`. Integer arithmetic
+  # overflows from week 306783378 up, turning the bound into `NA_integer_` and
+  # emptying the cohort behind an integer-overflow warning. A double holds the
+  # product exactly for every bound that can move a comparison: the option
+  # validator takes whole numbers up to 2^52, and past week 1286742750677283
+  # its double product exceeds 2^53 and can round by a day, but that cutoff
+  # already stands past the largest day count the integer-class
+  # `total_gestation_days` can hold, so such a bound keeps the whole cohort and
+  # the rounding drops no row.
   if(!is.null(gestational_age_to))
     patients <- patients |>
-      dplyr::filter((!!gestation_days) < ((gestational_age_to + 1L) * 7L))
+      dplyr::filter((!!gestation_days) < ((gestational_age_to + 1) * 7))
   # The protocol admits an infant with a birth weight below 1500 g or a
   # gestational age below 32 weeks (224 days); either criterion suffices. A
   # patient whose one recorded criterion fails while the other is missing is
