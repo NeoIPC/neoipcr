@@ -14,6 +14,10 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* The upper bound of a gestational-age range now filters as the day count it is,
+  even for an absurd week: the completed week is multiplied by seven in double,
+  whose day count never overflows to the `NA` that integer arithmetic produced
+  near its ceiling, which emptied the cohort behind an integer-overflow warning.
 * The incidence-density table now carries the sepsis/BSI and the NEC by kind.
   The rows `bsi_recognized`, `bsi_commensal`, and `bsi_clinical` divide the
   sepsis by its blood culture and by the infectious agent its own slots name:
