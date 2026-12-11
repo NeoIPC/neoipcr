@@ -527,6 +527,24 @@ section above it for the next changes.
 * `calculate_department_data()` and `calculate_reference_data()` take about a third less time: the
   resistance tables find the node of the bundled tree each infectious agent is recorded at, and every
   reader and assertion builds a tibble's shape from its schema, at a fraction of the earlier cost.
+* `calculate_reference_data()` reports one birth-weight class or gestational-age range on its
+  `edition` argument, and such an edition's report now counts its own part in the validation and
+  reconciliation summaries. The whole-range import keeps, beside the public tables, what that
+  recount reads from: `validationExempted` (the exempted findings, trimmed to the rule and the
+  three key columns), `editionClassValues` (the birth weight, the total gestation days, and the
+  gestational-age text of every patient a finding names, the pass-removed patients included,
+  holding only the columns the returned patients table carries), and `reconciliationLog` (the
+  per-record reconciliation log, trimmed to reconciliation, action, and keys) — each present
+  exactly where the summary it feeds is populated, none of them landing in a calculated or
+  published dataset, and `assert_data_protection()` refusing a kept slot that carries a column
+  beyond these shapes. When an `edition` narrows the import to a birth-weight class or a
+  gestational-age range, the narrowing judges each finding's patient by the bounds and eligibility
+  the bounded import's own read applies — a missing stored total by the gestational-age text — and
+  rebuilds the `validationSummary` and the `reconciliationSummary` on the import's own gates, so
+  an edition reads as an import at its bounds. A dataset missing a slot its populated summary
+  recounts from, or carrying one in a shape the import does not write, is refused for an edition
+  (`neoipcr_edition_needs_kept_slots`); it reads unchanged for a run without one, and re-importing
+  at the whole range is the way to an edition over it.
 
 # neoipcr 0.0.0.9008
 

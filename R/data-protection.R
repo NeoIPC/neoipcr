@@ -5,7 +5,7 @@
 #' the readers own every tibble's shape, so this function's job is to
 #' **assert invariants** -- not to scrub columns.
 #'
-#' Scope is currently narrow: four invariant families are asserted here
+#' Scope is currently narrow: five invariant families are asserted here
 #' as a final net.
 #'
 #' 1. **Hierarchy keys** under `include_<level> == "no"` -- the key
@@ -24,6 +24,13 @@
 #' 4. **Trials** -- `trials` must be empty unless the caller opted into
 #'    trials (`include_trials`), and `departmentTrials` also unless
 #'    departments are present.
+#' 5. **Edition recount slots** -- `validationExempted`,
+#'    `editionClassValues`, and `reconciliationLog`, the content beside
+#'    the public tables an edition's recount reads from, must hold no
+#'    column beyond what the import keeps there: exempted findings without
+#'    the value their exception is taken on, class values only as the
+#'    returned patients table carries them, and the log without repaired
+#'    values or audit fields.
 #'
 #' Everything else (per-entity id / link / patient narrowing, factor
 #' levels, metadata-tibble nulling) is owned by the schemas + readers
@@ -78,9 +85,9 @@ assert_data_protection <- function(x, dataset_options)
     fact_targets     = fact_tables,
     metadata_targets = c("countries", "hospitals", "departments"))
 
-  # (Former `eventDetails` scrub removed in phase-b-event-details --
-  # the sidecar tibble was merged into `events`, and the `event` id on
-  # events itself is now schema-gated via `events_cols`.)
+  # There is no `eventDetails` sidecar to scrub: the tibble was merged
+  # into `events`, and the `event` id on events itself is schema-gated
+  # via `events_cols`.
 
   # Metadata tibbles are curated by the NeoIPC team, not by partner-site
   # data entry, so they must never carry per-row author/timestamp
@@ -106,6 +113,11 @@ assert_data_protection <- function(x, dataset_options)
   # A department's trials narrow down which department a pseudonymized key
   # stands for, so they travel only on the caller's explicit opt-in.
   .assert_trials_absent(x, dataset_options)
+
+  # The content an edition's recount reads from beside the public tables
+  # is trimmed precisely because the trimmed-away columns are the ones
+  # the public tables deliberately lose.
+  .assert_recount_slots_trimmed(x)
 
   x
 }
@@ -312,4 +324,51 @@ assert_serializable_dataset_options <- function(opts, allow_department_filter)
         ), .internal = TRUE)
     }
   }
+}
+
+
+#' Assert that the edition recount slots carry no column beyond what the
+#' import keeps there.
+#'
+#' The three slots beside the public tables exist so an edition's recount
+#' can rebuild the summaries from content no public table holds: findings
+#' the public findings lost, patients the pass removed, repairs counted
+#' away. Each is kept trimmed — the exempted findings to rule and keys,
+#' because an exempted record's context holds the malformed value its
+#' exception is taken on; `editionClassValues` to the columns the returned
+#' patients table carries, because a class value of an attribute the
+#' caller did not select is the attribute the caller opted out of; the log
+#' to reconciliation, action, and keys, because a repaired value or an
+#' audit field beside a pseudonymized key describes what the dataset no
+#' longer states. The recount's own gate refuses a wrongly shaped slot for
+#' an edition; this guardian refuses the dataset, so no run reads it first.
+#'
+#' @noRd
+.assert_recount_slots_trimmed <- function(x) {
+  allowed <- list(
+    validationExempted = c("rule_id", "patient_key", "enrollment_key",
+                           "event_key"),
+    editionClassValues = c("patient_key", names(x$patients)),
+    reconciliationLog  = c("reconciliation_id", "action", "patient_key",
+                           "enrollment_key", "event_key"))
+  leaks <- character()
+  for (slot in names(allowed)) {
+    kept <- x[[slot]]
+    if (is.null(kept))
+      next
+    extra <- setdiff(names(kept), allowed[[slot]])
+    if (length(extra) > 0L)
+      leaks <- c(leaks, sprintf("`x$%s` (`%s`)", slot,
+                                paste(extra, collapse = "`, `")))
+  }
+  if (length(leaks) == 0L)
+    return(invisible(NULL))
+  rlang::abort(c(
+    "Data-protection violation: an edition recount slot carries columns beyond the shape the import keeps there.",
+    "x" = paste(leaks, collapse = ", "),
+    "i" = paste0("The recount reads keys and judge columns only; the ",
+                 "trimmed-away values are what the trimming was written to ",
+                 "remove. Fix the writer that emits them -- this guardian ",
+                 "asserts, it does not scrub.")
+  ), .internal = TRUE)
 }

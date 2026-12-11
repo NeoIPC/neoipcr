@@ -356,10 +356,18 @@ dhis2_dataset_options <- function(
   if(is.character(gestational_age_from)) gestational_age_from <- as.integer(gestational_age_from)
   if(is.character(gestational_age_to)) gestational_age_to <- as.integer(gestational_age_to)
 
-  check_number_whole(birth_weight_from, allow_null = TRUE)
-  check_number_whole(birth_weight_to, allow_null = TRUE)
-  check_number_whole(gestational_age_from, allow_null = TRUE)
-  check_number_whole(gestational_age_to, allow_null = TRUE)
+  check_number_whole(birth_weight_from, min = 0, allow_null = TRUE)
+  check_number_whole(birth_weight_to, min = 0, allow_null = TRUE)
+  check_number_whole(gestational_age_from, min = 0, allow_null = TRUE)
+  check_number_whole(gestational_age_to, min = 0, allow_null = TRUE)
+  # A `from` above its `to` bounds no patient yet reads like a real range, so it
+  # is refused; equal bounds stand, one gram or one completed week wide.
+  if (!is.null(birth_weight_from) && !is.null(birth_weight_to) &&
+      birth_weight_from > birth_weight_to)
+    rlang::abort(gettext("`birth_weight_from` must not be above `birth_weight_to`."))
+  if (!is.null(gestational_age_from) && !is.null(gestational_age_to) &&
+      gestational_age_from > gestational_age_to)
+    rlang::abort(gettext("`gestational_age_from` must not be above `gestational_age_to`."))
   check_character(country_filter, allow_null = TRUE)
   check_character(department_filter, allow_null = TRUE)
   # A missing code would match a trial group that carries no code.

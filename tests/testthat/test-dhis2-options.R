@@ -56,3 +56,33 @@ test_that("include_custom_attributes rejects an entity it does not know", {
   expect_error(dhis2_dataset_options(include_custom_attributes = "countries"))
   expect_error(dhis2_dataset_options(include_custom_attributes = "users"))
 })
+
+test_that("a range option refuses a negative bound and refuses an inverted pair", {
+  # The ranges narrow the cohort by a lower and an upper bound; a negative gram
+  # or week names nothing, and a `from` above its `to` would select no patient
+  # while reading like a range. Equal bounds stand: one gram, one completed week.
+  # The matches pin the refusal reasons — the lower bound and the order of the
+  # pair — not just the argument any unrelated error naming it could carry.
+  expect_error(dhis2_dataset_options(birth_weight_from = -1),
+               "birth_weight_from.*larger than or equal to 0")
+  expect_error(dhis2_dataset_options(birth_weight_to = -2),
+               "birth_weight_to.*larger than or equal to 0")
+  expect_error(dhis2_dataset_options(gestational_age_from = -1),
+               "gestational_age_from.*larger than or equal to 0")
+  expect_error(dhis2_dataset_options(gestational_age_to = -2),
+               "gestational_age_to.*larger than or equal to 0")
+  expect_error(
+    dhis2_dataset_options(birth_weight_from = 1499, birth_weight_to = 1000),
+    "birth_weight_from.*must not be above")
+  expect_error(
+    dhis2_dataset_options(gestational_age_from = 30, gestational_age_to = 25),
+    "gestational_age_from.*must not be above")
+  # The constructor keeps a numeric bound as entered, converting only a string.
+  opts <- dhis2_dataset_options(
+    birth_weight_from = 1000, birth_weight_to = 1000,
+    gestational_age_from = 27, gestational_age_to = 27)
+  expect_equal(opts$birth_weight_from, 1000)
+  expect_equal(opts$birth_weight_to, 1000)
+  expect_equal(opts$gestational_age_from, 27)
+  expect_equal(opts$gestational_age_to, 27)
+})

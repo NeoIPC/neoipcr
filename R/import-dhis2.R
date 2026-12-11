@@ -69,6 +69,24 @@
 #'  `"no"`. The slot is 0×0 when the import reconciles nothing:
 #'  under `reconcile = FALSE`, or without patients.
 #'  [reconciliation_details()] lists the records themselves.
+#'
+#'  Beside the public tables the dataset keeps what an edition's recount of
+#'  the two summaries reads from: `validationExempted`, the findings the
+#'  exception list exempted, trimmed to `rule_id` and the three key columns
+#'  because a finding's context carries the malformed value the exception is
+#'  taken on; `editionClassValues`, the birth weight, total gestation days,
+#'  and gestational-age text of every patient a finding names — the patients
+#'  the pass removed included, whom no public table holds — judged as the
+#'  pass judged them, the text alone standing for a patient whose stored
+#'  total is missing; and `reconciliationLog`, the per-record log the
+#'  reconciliation summary counts from, trimmed to reconciliation, action,
+#'  and keys. The class values hold only the columns the returned patients
+#'  table carries, shadowing the caller's selection rather than keeping an
+#'  attribute the dataset dropped; `assert_data_protection()` guards all
+#'  three slots against carrying more than these columns. Each is present
+#'  exactly where the summary it feeds is populated; they ride on the raw
+#'  dataset, and the reference- and department-report datasets, which carry
+#'  the summaries, hold none of them.
 #' @export
 import_dhis2 <- function(
     connection_options = dhis2_connection_options(),
@@ -642,10 +660,9 @@ import_dhis2 <- function(
     # The full tiers this pass requires give every rule its columns, so a
     # rule that could not run means the dataset is not what the pass needs;
     # the import refuses it rather than storing a pass that reads as
-    # complete. The dataset keeps the findings, not the run's
-    # bookkeeping: the exempted findings are counted in the summary and not
-    # stored, since their contexts would keep the patient attributes the
-    # masking below removes from the findings.
+    # complete. An exempted finding leaves the public findings, whose
+    # context would carry the malformed value the exception is taken on,
+    # and returns below as `validationExempted`, trimmed to rule and keys.
     .assert_no_rule_skipped(v_wide)
     exempted_wide <- attr(v_wide, "findings_exempted")
 
@@ -797,6 +814,27 @@ import_dhis2 <- function(
     r$validationSummary <- .validation_summary(
       errors, exempted, v[warned, ],
       patient_rules = setdiff(validation_rule_ids(), .infection_removal_rules))
+    # What an edition's recount of these summaries reads from, kept beside
+    # the public tables: the exempted findings trimmed to rule and keys —
+    # their context carries the malformed value the exception is taken on,
+    # which is why they left the public findings — and the bound's class
+    # values of every patient a finding names, the patients about to be
+    # removed included, whom no public table will hold. The values are the
+    # ones this pass judged the records by: the reconciled ones, before the
+    # schema narrowing below and before these removals; only the columns
+    # the returned patients table keeps stand in the end, with that
+    # narrowing.
+    r$validationExempted <- exempted |>
+      dplyr::select("rule_id", "patient_key", "enrollment_key", "event_key")
+    named_patients <- unique(c(v$patient_key, exempted$patient_key))
+    class_values <- r$patients |>
+      dplyr::filter(.data$patient_key %in% named_patients) |>
+      dplyr::select("patient_key", "birth_weight", "total_gestation_days",
+                    "gest_age")
+    # Not a patient table: it sheds the class `r$patients` carries, so a
+    # class predicate cannot mistake the four judge columns for one.
+    class(class_values) <- c("tbl_df", "tbl", "data.frame")
+    r$editionClassValues <- class_values
     r$events <- r$events |>
       dplyr::anti_join(infection_errors, dplyr::join_by("event_key"))
     r$patients <- r$patients |>
@@ -811,6 +849,16 @@ import_dhis2 <- function(
     narrowed <- finalize_to_schema(r$patients, patients_cols, dataset_options)
     class(narrowed) <- c("neoipcr_pat", setdiff(class(narrowed), "neoipcr_pat"))
     r$patients <- narrowed
+    # The kept class values hold no attribute the returned patients table
+    # does not: a shadow of the caller's selection, not a third source of
+    # the attributes the masking below removes from the findings. Judge
+    # values stand as this pass read them; this drops columns, never a value.
+    # `all_of()` on the intersection, not `any_of()` over the patients'
+    # names: the slot keeps its own column order, which the recount's
+    # shape gate names.
+    keep <- intersect(names(r$editionClassValues), names(r$patients))
+    r$editionClassValues <- r$editionClassValues |>
+      dplyr::select(tidyselect::all_of(keep))
     r$validationResults <- .mask_unreturned_patient_context(
       r$validationResults, r$patients)
   }
@@ -820,9 +868,15 @@ import_dhis2 <- function(
 
   # The reconciliations count the records the dataset holds now, after the
   # reporting period, the filters, the pass and the orphan removal.
-  if (.reconciliation_runs(dataset_options))
+  if (.reconciliation_runs(dataset_options)) {
     r$reconciliationSummary <- .reconciliation_summary(
       r$metadata$.reconciliation_log, r)
+    # The log the same summary is counted from, kept beside the public
+    # tables for an edition's recount: the summary itself discards it, and
+    # it carries reconciliation, action, and keys only — no repaired value
+    # and none of the audit fields, which describe the stored value.
+    r$reconciliationLog <- r$metadata$.reconciliation_log
+  }
 
   # Strip orchestrator-internal lookups — they are not part of the
   # public `neoipcr_metadata` shape. Must happen after
