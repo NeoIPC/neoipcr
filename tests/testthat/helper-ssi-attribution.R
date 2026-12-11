@@ -1,6 +1,8 @@
-# Fixture builders for the SSI attribution core (R/ssi-attribution.R) and
-# the validation rules that rest on it: used by test-ssi-attribution.R and
-# by the tests of warnings 70 to 72 in test-validation-rules-surgical.R.
+# Fixture builders for the SSI attribution core (R/ssi-attribution.R), the
+# validation rules that rest on it, and the SSI rate table: used by
+# test-ssi-attribution.R, the tests of warnings 70 to 72 in
+# test-validation-rules-surgical.R, and the SSI rate table's numerator,
+# exclusions, and cancelled-stay tests (test-calc-*-ssi*.R).
 
 attrib_ssi_type <- function(x)
   factor(x, levels = c("1", "2", "3"))

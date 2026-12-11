@@ -3,7 +3,7 @@
 
 # --- Versions of the rate definitions and the benchmark's guard ------------
 
-test_that("both calculation functions stamp every table with the version of its rate definitions and the digests of what it reads from the infectious-agent list and the substance metadata", {
+test_that("both calculation functions stamp every table they carry with the version of its rate definitions and the digests of what it reads from the infectious-agent list and the substance metadata", {
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
@@ -73,8 +73,24 @@ test_that("both calculation functions stamp every table with the version of its 
       ifelse(stamps$table == "antibiotic_utilization_table",
              antimicrobials$atc5, NA_character_))
   }
-  expect_identical(own$metadata$rate_definitions,
-                   ref$metadata$rate_definitions)
+  # The two stamps agree on every table both results carry; the reference
+  # alone carries `ssi_rate_table` and stamps it alone.
+  own_stamps <- own$metadata$rate_definitions
+  ref_stamps <- ref$metadata$rate_definitions
+  expect_setequal(setdiff(ref_stamps$table, own_stamps$table), "ssi_rate_table")
+  expect_identical(own_stamps, ref_stamps[ref_stamps$table != "ssi_rate_table",
+                                          , drop = FALSE])
+  ssi_row <- ref_stamps[ref_stamps$table == "ssi_rate_table", , drop = FALSE]
+  expect_equal(nrow(ssi_row), 1L)
+  expect_identical(ssi_row$version, 1L)
+  expect_true(all(is.na(ssi_row$common_commensal_digest) &&
+                    is.na(ssi_row$concept_mapping_digest) &&
+                    is.na(ssi_row$groups_tree_digest) &&
+                    is.na(ssi_row$ontology_tree_digest) &&
+                    is.na(ssi_row$layout) &&
+                    is.na(ssi_row$applicability_digest) &&
+                    is.na(ssi_row$aware_category_digest) &&
+                    is.na(ssi_row$atc5_group_digest)))
 })
 
 test_that("both calculation functions warn once where the findings hold codes the infectious-agent list lacks", {
@@ -507,4 +523,38 @@ test_that("get_benchmark_data reads a stamp a dataset lacks as missing, so that 
     expect_match(conditionMessage(r$warnings[[1]]), predates, fixed = TRUE,
                  label = column)
   }
+})
+
+test_that("the stamping stamps each table the result carries and nothing else, so that a reference-only table is stamped on the reference side alone", {
+  # A table carried by only one calculation function is stamped only where it
+  # is carried, and never stamped where it is absent (R/calc-api.R, "Versions
+  # of the rate definitions"). The reference-only `ssi_rate_table` is the
+  # table this holds for.
+  ds <- make_calc_test_ds()
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+
+  expect_true("ssi_rate_table" %in% ref$metadata$rate_definitions$table)
+  expect_false("ssi_rate_table" %in% own$metadata$rate_definitions$table)
+  for (calculated in list(own, ref))
+    expect_setequal(calculated$metadata$rate_definitions$table,
+                    calculated_tables(calculated))
+})
+
+test_that("get_benchmark_data reads a table present on one side only as absent on the other, so that it joins nothing for it and raises no not-comparable warning", {
+  ds <- make_calc_test_ds()
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+
+  b <- expect_no_warning(
+    get_benchmark_data(own = own, ref = ref),
+    class = "neoipcr_tables_not_comparable")
+  expect_false("ssi_rate_table" %in% b$not_comparable$table)
+  # The reference carries the table and the department does not: it is joined
+  # for neither side, and the benchmark holds no such table.
+  expect_null(b$ssi_rate_table)
+  # A table both sides carry still joins both, so the reference's extra stamp
+  # of a table the department lacks reaches no comparable table.
+  surgery <- b$surgery_rate_table
+  expect_true(all(c("n_patients_own", "n_patients_ref") %in% names(surgery)))
 })

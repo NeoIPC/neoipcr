@@ -98,6 +98,142 @@ get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
     cache(x, cache_key)
 }
 
+# Every surgical procedure of a dataset as the SSI rate table sees it: one
+# row per surgical procedure — those whose codes no group takes left out as in
+# get_surgery_counts() — each placed in its group and its infection-risk
+# stratum, and on the stay leg whose department counts it. The SSI rate
+# divides the SSIs attributed to a procedure by these procedures, so a
+# procedure and the SSI attributed to it must fall in the same cell, in the
+# department of the stay holding the procedure (§13.10.1); the stratum and the
+# class I procedures that fall in none, the group's remainder, decide which
+# rows the rate prints (§13.10.2). The department is the cell's own third
+# dimension: the dataset edition sums this grid over departments, the
+# per-department edition reads it, so it is carried here for both. A procedure
+# on the date of a death form and one to which an SSI present at surgery is
+# attributed still stand here: the rate builder removes them with the SSI, so
+# they leave no empty cell behind.
+.surgery_procedure_cells <- function(x, use_cache = TRUE) {
+  v <- paste0(".v", .surgical_definitions_version())
+  cache_key <- paste0("surgery_procedure_cells", v)
+  if (use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+
+  surgeryData <- .surgery_code_columns(x$surgeryData) |>
+    dplyr::mutate(
+      pro_cat = get_procedure_group(
+        .data$main_procedure_code, .data$side_procedure_code_1,
+        .data$side_procedure_code_2)) |>
+    dplyr::filter(as.character(.data$pro_cat) %in% .procedure_group_levels) |>
+    dplyr::mutate(
+      pro_stratum = .procedure_risk_stratum(
+        .data$main_procedure_code, .data$side_procedure_code_1,
+        .data$side_procedure_code_2, .data$wound_class, .data$implant,
+        .data$primary_closure)) |>
+    dplyr::select(
+      "event_key", "pro_cat", "pro_stratum",
+      "main_procedure_code", "side_procedure_code_1",
+      "side_procedure_code_2", "wound_class", "implant", "primary_closure")
+
+  # As get_surgery_counts(): the events table already carries the stay-leg
+  # department, and the enrolments join brings the patient key it lacks. Unlike
+  # get_surgery_counts(), this reads only the stays a cancellation did not
+  # end: §13.10.1 holds a period's numerator and denominator to the same
+  # procedures, and the attribution the numerator rests on already skips a
+  # cancelled stay's procedure, so the denominator must not count it.
+  stays <- x$events |>
+    dplyr::filter(.data$enrollment_key %in% .non_cancelled_enrolment_keys(x)) |>
+    dplyr::inner_join(surgeryData, dplyr::join_by("event_key"))
+  enrollments <- .enrollment_hierarchy_cols(x$enrollments)
+  stays |>
+    dplyr::inner_join(
+      enrollments |>
+        dplyr::select(
+          c("enrollment_key", !tidyselect::any_of(names(stays)))),
+      dplyr::join_by("enrollment_key")) |>
+    dplyr::select(
+      "event_key", "patient_key", "pro_cat", "pro_stratum",
+      department_key = "enrollment_department_key") |>
+    dplyr::relocate("department_key", .after = "patient_key") |>
+    cache(x, cache_key)
+}
+
+# For each SSI of `attribution` (a subset of `.ssi_attribution()`'s output), the
+# rows its same-date candidates let it reach (§13.10.1, §13.10.2): the shared
+# group NA where a candidate lies outside it, the shared stratum NA where any
+# candidate falls in no stratum or the candidates split across strata, and the
+# `all_in_remainder` flag set where the candidates share a group and all stand
+# in no stratum (the group's remainder). `cat_of` and `stratum_of` name each
+# procedure's group and stratum by its event key. A cross-group SSI thus shares
+# no group and rides the overall row alone; one split across a stratum and no
+# stratum shares no stratum and rides its group's total alone, not the
+# remainder. The rate table reads these for its eligible SSIs (below) and for
+# the SSIs present at surgery, so both place their counts by one rule.
+.ssi_shared_levels <- function(attribution, cat_of, stratum_of) {
+  shared_group_chr <- vapply(attribution$same_date_keys, function(keys) {
+    # A candidate no group takes (its death-date pair includes it) shares no
+    # group, as two different groups do; either leaves the shared group NA.
+    cats <- cat_of[as.character(keys)]
+    if (length(cats) > 0L && !anyNA(cats) && all(cats == cats[[1]])) {
+      cats[[1]]
+    } else {
+      NA_character_
+    }
+  }, character(1))
+  shared_stratum_chr <- vapply(seq_len(nrow(attribution)), function(i) {
+    if (is.na(shared_group_chr[[i]])) return(NA_character_)
+    strat <- stratum_of[as.character(attribution$same_date_keys[[i]])]
+    if (all(!is.na(strat)) && all(strat == strat[[1]])) strat[[1]] else NA_character_
+  }, character(1))
+  all_in_remainder <- vapply(seq_len(nrow(attribution)), function(i) {
+    if (is.na(shared_group_chr[[i]])) return(FALSE)
+    all(is.na(stratum_of[as.character(attribution$same_date_keys[[i]])]))
+  }, logical(1))
+  tibble::tibble(
+    event_key = attribution$event_key,
+    shared_group = factor(shared_group_chr, levels = .procedure_group_levels),
+    shared_stratum = factor(
+      shared_stratum_chr,
+      levels = c("clean", "clean_with_implant", "clean_contaminated",
+                 "contaminated_or_dirty")),
+    all_in_remainder = all_in_remainder)
+}
+
+# The eligible SSIs of a dataset, each on the row it can reach: one row per
+# SSI `.ssi_attribution()` finds eligible, in its attributed procedure's
+# department (§13.10.1), the cell's department the per-department edition reads
+# and this dataset edition sums over, with the group and stratum its same-date
+# candidates share (`.ssi_shared_levels()`). The ineligible (voided, punctured,
+# ungrouped, and the death-date pair, decision 5 of the attribution) leave here
+# and count in the other SSI tables, not the rate (§13.10.1).
+.ssi_numerator_cells <- function(x, use_cache = TRUE) {
+  cache_key <- paste0(".v", .surgical_definitions_version())
+  cache_key <- paste0("ssi_numerator_cells", cache_key)
+  if (use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+
+  attribution <- .ssi_attribution(x) |>
+    dplyr::filter(.data$eligible)
+  cells <- .surgery_procedure_cells(x, use_cache = use_cache)
+  cat_of <- stats::setNames(as.character(cells$pro_cat), cells$event_key)
+  stratum_of <- stats::setNames(as.character(cells$pro_stratum), cells$event_key)
+
+  attributed <- cells |>
+    dplyr::select("event_key", "department_key")
+  dplyr::left_join(
+    tibble::tibble(
+      event_key = attribution$event_key,
+      patient_key = attribution$patient_key,
+      attributed_key = attribution$attributed_key,
+      infection_type = attribution$infection_type),
+    .ssi_shared_levels(attribution, cat_of, stratum_of),
+    by = "event_key") |>
+    dplyr::left_join(attributed, by = c("attributed_key" = "event_key")) |>
+    dplyr::select(
+      "event_key", "patient_key", "department_key", "infection_type",
+      "shared_group", "shared_stratum", "all_in_remainder") |>
+    cache(x, cache_key)
+}
+
 # The surveillance-end forms with their substance-day categories' days: one
 # row per form, since a stay without an antimicrobial-substance entry is at
 # risk like the others. The aware days reach the form through a left join:

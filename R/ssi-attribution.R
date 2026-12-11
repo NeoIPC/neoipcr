@@ -252,9 +252,12 @@
   voided_by <- NA_integer_
   if (takes_pair) {
     # The death-date procedures all stand on one date; the finding names
-    # the one with the lower key.
+    # the one with the lower key. The pair carries all the placed procedures of
+    # that date as its same-date set, so the rate places its present-at-surgery
+    # count by the same shared levels an eligible SSI follows, not only overall.
     attributed_key <- min(pro$event_key[deaths_here])
     attributed_date <- date
+    same_date <- sort(pro$event_key[deaths_here])
     death_taken <- TRUE
   } else if (length(holders) > 0L) {
     first <- holders[[1]]

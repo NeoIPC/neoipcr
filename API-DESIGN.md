@@ -113,6 +113,8 @@ Where a row's return-class slug is scheduled for rename by task 1.2 (the class-s
 | 42 | `get_procedure_group` | [R/calc-procedure-categories.R](R/calc-procedure-categories.R) | `(main, side1 = NA_character_, side2 = NA_character_)` | factor (the 8 groups in their fixed order, `not_surgery`, `no_group`) | internal-stable | experimental | — | The classifier of §13.9.2: the group of a surgical procedure from its main code and its two side codes, every code counting, approach codes giving way, and the two held pending codes holding their whole procedure out. The surgical counts, the surgery table and warning 66 group through it, so a report groups its procedures as the package does. A factor level, never prose; `NA` for a procedure with no code. |
 | 43 | `withhold_cells` | [R/calc-api.R](R/calc-api.R) | `(ds, table, part = "", keys = character())` | the dataset, with the cell's figures blanked | internal-stable | experimental | — | Withholds one figure, row, or count of a calculated dataset: blanking the cell's measures to `NA` and recording its coordinate in `withheld` (never its value), so a suppressed figure cannot leave a stored or serialized dataset. `keys` may name a row by a subset of the slot's key columns, which blanks every row carrying those values. Refuses a coordinate that names no row, a key that is not character, a part or slot that cannot be blanked, and a stale mark over a value that survived the blanking (§4.2 invariant); `get_benchmark_data()` keeps a withheld reference row figureless. |
 | 44 | `get_patients_exposed_table` | [R/calc-tables.R](R/calc-tables.R) | `(x, use_cache, include_quartiles)` | `neoipcr_tbl_pe` / `_pe_ref` | internal-stable | stable | — | The patients exposed to each of the eight exposure factors and their days: the share of exposed patients and the mean days per exposed patient, one row per factor and measure; this table gives the mean days no interval, so their `ci_lower` and `ci_upper` and the intervals of their quartiles are `NA`. The pooled figures count each patient once also under a pseudonymized patients table, where a patient with stays in two departments gives two rows of the per-department figures. |
+| 45 | `get_ssi_rate_table` | [R/calc-tables.R](R/calc-tables.R) | `(x, use_cache)` | `neoipcr_tbl_ssi` | internal-stable | experimental | — | The surgical site infection rate of §13.10 for one dataset, unsuppressed: the SSIs attributed to a row's procedures over the row's surgical procedures per 100, with its gamma interval and the flag for an effective count of SSIs below 16. Rows in §13.10.2's order: the overall row, its three infection-type depths, and every procedure group in fixed order, the empty ones at 0 procedures and no rate; a group that held a procedure before the exclusions carries the strata it held, and the procedures in no stratum (its remainder), beneath it. The key columns are `row_kind`, `level`, and `parent_group` (the remainder keyed by its `parent_group`); the internal `key` joins the measures and is dropped on return. A procedure on the date a surveillance end records death, and one to which an SSI present at surgery is attributed, leave the rate with their SSI (§13.10.1); the SSIs present at surgery the rows lose stand in `n_present_at_surgery` (§13.10.3). The interval rests on the design effect of the row's SSIs clustering in the patients with a positive denominator of the row, falling back to a design effect of 1 (§13.1.4 item 4). |
+| 46 | `get_ref_ssi_rate_table` | [R/calc-tables.R](R/calc-tables.R) | `(ref, use_cache)` | `neoipcr_tbl_ssi` | internal-stable | experimental | — | The reference edition of `get_ssi_rate_table()` (§13.10) for the whole network: the same rows and measures, with the CR2 design effect each row's interval rests on added in `design_effect` and last (§13.1.4 item 4); it is the number by which the row's counts are divided to build that interval, `NA` where the row holds no procedures, `1` where it holds procedures but no effect can be estimated, and the estimated effect (at least 1) elsewhere. The disclosure control of §13.10.4 is not carried in this table; its machinery stands in [R/calc-ssi-rate.R](R/calc-ssi-rate.R), unsuppressed. For a dataset, the table is built and cached, a cached one returned when `use_cache`; for a reference dataset, its stored `ssi_rate_table`, and a reference dataset that predates this table is refused by class (`neoipcr_table_not_in_dataset`), naming its recalculation. |
 
 ### §3.1. Naming patterns and inconsistencies (A1 findings, feed into §9)
 
@@ -2261,18 +2263,36 @@ counts SSIs found after discharge, where this rate counts every surgical procedu
 not closed primarily included, and only the SSIs seen in hospital (§13.10.1), which the methods texts say. No report
 gives it today; both reports print it, on by default, its overall row and depths alone unless a parameter adds the
 groups and strata (§13.10.2).
-`get_ssi_rate_table()` builds it for a dataset, and `get_ref_ssi_rate_table()` adds the reference's quartiles and
-suppression; `calculate_reference_data()` carries it as `ssi_rate_table`, its cells suppressed within the dataset as the
-minimum cell (§13.10.4) requires, and `calculate_department_data()` carries the department's own counts and rates,
-unsuppressed, which the Partner Report compares with the reference's. The per-class reports print no SSI table
+`get_ssi_rate_table()` builds it for a dataset unsuppressed, and `get_ref_ssi_rate_table()` builds the same rows and
+measures for the whole network with the design effect of §13.1.4 item 4 added; `calculate_reference_data()` carries the
+reference's table as `ssi_rate_table`, unsuppressed as built. The reference's quartiles and the minimum-cell suppression
+of §13.10.4 are added elsewhere, and `calculate_department_data()`'s carriage of the department's own counts and rates,
+which the Partner Report compares with the reference's, is not yet built. The per-class reports print no SSI table
 (§13.11.2).
+
+The table's parts stand as follows; a part marked not built names a function or a carriage the prose above describes
+and the code does not yet hold.
+
+| Part | State |
+| --- | --- |
+| The dataset edition, `get_ssi_rate_table()` | Built |
+| §13.10.1 to §13.10.3, the numerator, denominator, rows, and measure | Built into `get_ssi_rate_table()` |
+| §13.10.4, the minimum cell | Not built into the table; its disclosure-control machinery stands in [R/calc-ssi-rate.R](R/calc-ssi-rate.R), unsuppressed, no rate yet carries it |
+| The reference edition, `get_ref_ssi_rate_table()` | Built; its rows, measures, and `design_effect`, the reference's quartiles and the minimum-cell suppression added elsewhere |
+| The carriage through `calculate_reference_data()` | Built, unsuppressed as calculated; the carriage through `calculate_department_data()` is not built |
+| The slot registered in `.withheld_key_columns` for the data protection | Registered; nothing blanked yet, the §13.10.4 suppression not yet run |
+| The per-department edition, on the network's design effect and a design effect of 1 without a reference (§13.1.4 item 4) | Not built |
+| The reports' print parameter for the groups and strata (§13.10.2) | The reports' to add, not this table's code |
 
 #### §13.10.1. Numerator, Denominator, and Attribution
 
 - **Counted:** the SSIs attributed to a surgical procedure of the row, each counting. An SSI already present at the time
   of surgery (`NEOIPC_SSI_INFECTION_PRESENT`) leaves the rate together with its procedure, since the procedure did not
   cause it, and any other SSI attributed to that procedure leaves with it; where 2 or more candidate procedures of one
-  date take the SSI (below), all of them leave, with every SSI attributed to any of them. A column beside the rate gives
+  date take the SSI (below), all of them leave, with every SSI attributed to any of them. Once any candidate of an SSI
+  the rate counts leaves the rate, every candidate of that SSI leaves with it, present at surgery or not, since the form
+  names no one of the same-date candidates the shared SSI belongs to; an SSI the attribution voids is not one the rate
+  counts, so it lets no candidate into the removal. A column beside the rate gives
   the number of SSIs present at surgery. The protocol's formula keeps such an SSI and its procedure; §13 leaves both
   out, as the standardized infection ratios of NHSN's 2015 and 2022 baselines do (NHSN Patient Safety Component Manual,
   ch. 9, January 2026, p. 9-29), although NHSN's crude SSI rate per 100 procedures keeps them (p. 9-28).
@@ -2343,7 +2363,11 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
 
 1. **Overall.**
 2. **By depth, overall only:** superficial incisional, deep incisional, and organ/space SSI, by the SSI form's infection
-   type (`NEOIPC_SSI_INFECTION_TYPE`), each over the overall row's procedures, adding up to the overall rate. The groups
+   type (`NEOIPC_SSI_INFECTION_TYPE`), each over the overall row's procedures, the 3 adding up to the overall rate among
+   fully completed forms. A completed
+   SSI form carries its infection type, which its stage requires on completion, so every eligible SSI stands in exactly 1
+   depth; an SSI without a type, which only an import that bypassed that completion validation could carry, stands in the
+   overall row and in no depth. The groups
    show their total only. By default the reports print rows 1 and 2 alone; rows 3 and 4 are built, tested, and stored
    and print on a parameter, as the tables of §13.8.5 to §13.8.7 do, since while the network's SSIs are few they would
    flag every row and leave most groups and strata pooled or withheld.
