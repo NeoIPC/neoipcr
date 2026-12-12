@@ -394,6 +394,21 @@ test_that("filter_dataset(opts) with a period leaves out the stays outside it an
   expect_equal(nrow(neoipcr::validate(result, rules = 1L)), 0L)
 })
 
+test_that("filter_dataset() keeps every enrolment of the interval golden fixture", {
+  # The golden fixture carries one country per department, so every enrolment's
+  # country lies in `metadata$countries`. Nothing in the default options
+  # narrows this fixture: an admission form stands on every stay, every stay's
+  # department is in `metadata$departments`, and no admission exceeds the age
+  # the eligibility filter takes out, so the country-filter propagation is the
+  # only piece of the post-filter that could reach these enrolments.
+  ds <- make_cluster_interval_test_ds()
+  result <- neoipcr:::filter_dataset(ds, dhis2_dataset_options(),
+                                     remove_orphans = TRUE)
+  expect_equal(nrow(result$enrollments), nrow(ds$enrollments))
+  expect_setequal(result$enrollments$enrollment_key,
+                  ds$enrollments$enrollment_key)
+})
+
 test_that("a set period leaves no open stay standing, and every surviving stay keeps its risk time", {
   # With both bounds set, an enrolment without a surveillance-end event
   # holds no date that falls in the window: the stay whose end event and

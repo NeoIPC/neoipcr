@@ -2,7 +2,7 @@
 % Please edit documentation in R/ci.R
 \name{bootstrap_quantile_ci}
 \alias{bootstrap_quantile_ci}
-\title{Two-level parametric bootstrap CI for benchmark quartiles}
+\title{Two-level parametric bootstrap CI for the quartiles of department rates}
 \usage{
 bootstrap_quantile_ci(
   events,
@@ -45,10 +45,11 @@ A one-row tibble with six columns:
 }
 \description{
 Computes confidence intervals for the departmental quartiles (Q1, Q2, Q3)
-of a surveillance metric. This is the only CI method in the pipeline that
+of a surveillance metric. This is the only CI method in the package that
 uses simulation, because no closed-form solution exists for the two-layer
 uncertainty structure: within-department sampling noise and cross-department
-quantile estimation uncertainty.
+quantile estimation uncertainty. No table builder calls it: every reference
+table's quartiles take the order-statistic interval of §13.1.4.
 }
 \details{
 Uses Jeffreys non-informative priors to propagate parameter uncertainty even

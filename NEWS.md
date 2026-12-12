@@ -177,14 +177,18 @@ section above it for the next changes.
   its figures no interval at a pooled 0, a share of 100 per cent, a figure to which fewer than two
   departments contribute patient-days, or a figure whose design effect is not estimable, while a
   department's own figure keeps its interval there. In a benchmark, a substance one dataset recorded and the
-  other did not is now a rate of 0 over the second dataset's own patient-days, not an empty cell, where that
-  dataset is passed with a name: a department's backfilled 0 takes its row's own method on the department's
-  Kish effective number of its patients, Clopper-Pearson for a substance and the gamma interval for a group,
-  and a reference's stands without one; where that number is absent, the exact Poisson interval over the raw
-  patient-days stands; where that dataset has no patient-days of its own, the rate and its bounds stay empty;
-  a dataset passed without a name keeps its backfilled rate and bounds empty, while its counts and its share
-  fill. The backfill is shared, so the rate of 0 also reaches the usage-density and
-  incidence-density tables. The surgery table's zero of the infants
+  other did not is now a rate of 0 over the second dataset's own patient-days, not an empty cell: a
+  department's backfilled 0 takes its row's own method on the department's Kish effective number of its
+  patients, Clopper-Pearson for a substance and the gamma interval for a group, and a reference's stands
+  without one; where that Kish number is absent, the exact Poisson interval over the raw patient-days stands;
+  where that dataset has no patient-days of its own, the rate and its bounds stay empty. A side fills whether
+  its dataset was passed with a name or not. A backfilled 0 of the antibiotic table's share row reads as a
+  genuine zero share on its side: its effective value is that side's patients given any antibiotic, its
+  degrees of freedom are none (a share counts each patient once), its sparse flag compares that
+  count with the threshold, and `few_patients` is FALSE; on a reference's side it stands
+  without an interval and is flagged sparse, storing no contributing count. The backfill is
+  shared, so the rate of 0 also reaches the usage-density and incidence-density tables. The
+  surgery table's zero of the infants
   operated on fills on every side, the unnamed one included, since a zero with a denominator takes
   its row's upper limit on no other condition (§13.1.3): the backfilled row's share stands at 0, it
   states the side's patients as its denominator, and the department side takes Clopper-Pearson's
@@ -234,10 +238,13 @@ section above it for the next changes.
 * `get_patients_exposed_table()` is a new export: one row per exposure factor — central venous
   catheter, peripheral venous catheter, invasive and non-invasive ventilation, any antibiotic,
   human milk, probiotics, and kangaroo care — and measure, giving the share of exposed patients
-  and the factor's days over those patients. The share carries the exact Clopper-Pearson interval,
-  empty where the dataset has no patients. The mean days carry no interval: a Poisson interval on
-  the exposed patients as exposures treats every day of one patient's stay as an independent
-  event, so the mean days' `ci_lower` and `ci_upper` and their quartiles' intervals are `NA`.
+  and the factor's days over those patients. The share carries the exact Clopper-Pearson interval on
+  the effective denominator, printing none where the dataset has no patients, no patient is exposed,
+  the share reaches its whole, fewer than two departments contribute, or its design effect is not
+  estimable. The mean days carry no pooled interval — a Poisson interval on the exposed patients as
+  exposures treats every day of one patient's stay as an independent event — so their `ci_lower` and
+  `ci_upper` are `NA`, while their departments' quartiles carry the order-statistic intervals §13.1.4
+  gives, as every other row's do.
 * Both calculated datasets carry the new `patients_exposed_table` slot with the stamp of its
   rate definitions; datasets calculated before it lack the slot, and `get_benchmark_data()`
   joins the table on `factor` and `measure`, taking the rows of the datasets that hold it.
@@ -291,7 +298,7 @@ section above it for the next changes.
   where at least 5 departments enter and their median denominator exceeds the number of infections
   in which the pooled share gives 1 infection, and gives the number of departments that enter them,
   shown or not, as `quartile_departments`, and for the share tested as
-  `tested_quartile_departments`, beside `tested_q1` to `tested_q3` and their bootstrap intervals.
+  `tested_quartile_departments`, beside `tested_q1` to `tested_q3` and their intervals.
 * `get_infectious_agent_detection_rate_per_agent_table()` takes its rows from the released NeoIPC
   infectious-agent list and its reporting classification, by the new argument `rows`: `"groups"`,
   the default, over the reporting groups, below a summary block of the bacteria by Gram reaction and
@@ -306,11 +313,11 @@ section above it for the next changes.
   International Committee on Taxonomy of Viruses (ICTV) is the identifier that links its taxon
   across the releases of the ICTV Master Species List rather than its node in one release. Each row
   other than the Total is the share of the confirmed infections with an infectious agent in the
-  tree in which one at or beneath the row's node was found, with a Wilson interval, so a parent's
+  tree in which one at or beneath the row's node was found, with the engine's interval, so a parent's
   share need not be the sum of its children's; an infectious agent counts once per infection, a
   synonym as its concept, and only in a slot the form asks for. The Total gives the infectious
   agents per 100 confirmed infections, "Not listed", "Unidentifiable", and the codes the list lacks
-  included, with an exact Poisson interval and their number as `n_total_only`. The columns are
+  included, with the engine's exact gamma interval and their number as `n_total_only`. The columns are
   `level`, `rank`, `node_id`, `parent_id`, `group`, `n`, `total`, `pooled`, `ci_lower`, and
   `ci_upper`, a column of each measure per infection type (`n_bsi`, `total_bsi`, `pooled_bsi`, and
   so on), and in a reference dataset the quartiles with `quartile_departments`, by the rule of the
@@ -338,8 +345,9 @@ section above it for the next changes.
   in place of shares of the infections with an infectious agent: per category a Total, the
   infections with any infectious agent recorded resistant, "Not listed", "Unidentifiable", and the
   codes the list lacks included, `n_total_only` giving those of them that no row of the block
-  counts, then its rows, with exact Poisson intervals and the patient-days as `total`. A department
-  enters a row's quartiles with at least 50 patient-days, at 0 without the row's infections, unless
+  counts, then its rows, with the engine's exact gamma intervals, the patient-days as
+  `total`. A department enters a row's quartiles with at least 50 patient-days, at 0
+  without the row's infections, unless
   it detected infectious agents of the row's node to which the list applies the category and none
   of them has a result for it, in which case it leaves the row's pooled density, interval, and
   count as well; a Total tests all of the department's detections to which the list applies the
@@ -384,8 +392,16 @@ section above it for the next changes.
   at a design effect of 1 in a department's own table, the reference's dividing the counts by the CR2
   design effect of the patients clustering in the departments and standing empty where that effect is
   not estimable), and the departments' quartiles of that share (`q1_share` to `q3_share`), which a
-  department enters with at least 5 of its patients given any antibiotic. A patient receives a substance
-  where an entry records it, whether or not the entry records that substance's days.
+  department enters with at least 5 of its patients given any antibiotic. The share's figure carries the
+  interval engine's measures beside its bounds, under the same suffix — `effective_value_share`, the patients
+  given any antibiotic divided by the effect the interval takes (the effective denominator its sparse flag
+  tests), `ci_df_share`, and the flags `no_interval_share`,
+   `sparse_data_share`, `df_low_share`, `few_patients_share`, and `n_contributing_patients_share` — and its
+  quartiles carry order-statistic intervals (`q1_ci_lower_share` to `q3_ci_upper_share`) with their open sides
+  (`q1_ci_lower_open_share` to `q3_ci_upper_open_share`), their zero note and department counts
+  (`q1_zero_note_share`, `zero_departments_share`, and `entering_departments_share`), and their entering
+  count (`quartile_departments_share`).
+  A patient receives a substance where an entry records it, whether or not the entry records that substance's days.
 * The usage-density table gains the Access share row: the Access substance-days over all substance-days, Not
   classified included, as a per cent with its Clopper-Pearson interval on the effective days, that
   interval of a department's own figure on Kish's effective number of its patients where no design
@@ -514,8 +530,58 @@ section above it for the next changes.
   the clustering of episodes within patients and within departments, on counts, on a share, and on
   a mean; Kish's effective number of a department's patients; and the sparse-data,
   low-degrees-of-freedom, and few-patients flags beside the measure minima that cut a
-  lower limit. None of it is exported, and the quartile figures take the bootstrap
-  interval.
+  lower limit. None of it is exported.
+* The report's rate tables now compute their figures' intervals with this engine:
+  `get_usage_density_rate_table()`, `get_antibiotic_utilization_table()`,
+  `get_incidence_density_rate_table()`, `get_surgery_rate_table()` and
+  `get_ref_surgery_rate_table()`, `get_dev_ass_incidence_density_rate_table()`,
+  `get_secondary_bsi_rate_table()`, and the five infectious-agent tables —
+  `get_infectious_agent_detection_rate_per_inf_type_table()`,
+  `get_infectious_agent_detection_rate_per_agent_table()`,
+  `get_infectious_agent_resistance_rate_table()`, `get_abr_infection_rate_table()`, and
+  `get_resistance_test_rate_table()` — store, beside each figure, the interval's
+  limits, its degrees of freedom, the effective count the
+  sparse-data flag tests, the sparse-data, low-degrees-of-freedom, and few-patients flags, and, for
+  a department's own figure, the number of its patients that contribute a positive denominator of
+  the row. The infectious-agent tables carry these columns for their per-type figures too, under
+  the type's suffix, and for the tested shares, under their `tested_` prefix. A rate of counts
+  per patients, patient-days, or device-days takes the exact Poisson (gamma) interval on the
+  effective count over the effective exposure; a share takes the exact binomial
+  (Clopper-Pearson) interval on effective counts, so no limit passes its whole.
+  `include_quartiles` now selects the clustering the figures take: `TRUE` builds the
+  reference table, pooling its figures over the departments and resting the department quartiles on
+  them, and `FALSE` builds a department's own table, whose intervals correct for the clustering of
+  the department's episodes within its patients. A share of patient-days — a device, a ventilatory
+  support, any antibiotic, a protective factor, a single substance — takes the exact binomial
+  (Clopper-Pearson) interval on an effective number of days, with the binomial design effect, so no
+  limit passes the measure's whole; a row that counts days per measure, an AWaRe category or an
+  ATC5 group header, takes the exact Poisson (gamma) interval on effective days, which can pass it.
+  A rate whose numerator counts events takes a design effect of 1 where it has none of its own to
+  rest on, so its 0 keeps the exact Poisson interval over its raw exposure.
+  A pooled 0, a full pooled share, a share whose days exceed their denominator, and a pool of fewer
+  than two departments store no limits, say so with `no_interval`, and are always flagged. A stay
+  whose patient-days are unknown now leaves every table that divides by days, and with it its known
+  other days and its events: neither the figure nor the counts printed beside it carry such a stay,
+  where such a stay formerly left those tables' sums unknown; a validated import holds none, the
+  validation pass reporting it as an error and the import removing the flagged patient. A row
+  whose day count is missing stores no figure and a flag instead of stopping the calculation. A
+  cluster whose denominator of the row is zero enters neither the figure nor the count printed
+  beside it. A benchmark table's backfilled rows stand by
+  their side's role: a reference's backfilled 0 stores no limits, flags itself, and states its
+  quartiles open, while a department's keeps its interval. The row a dataset lacks prints a `pooled`
+  0 wherever its side holds the figure's denominator and `NA` where it holds none: the day-dividing
+  usage, antibiotic, and incidence-density tables over the side's patient-days, the infectious-agent
+  detection tables and the ABR densities over the denominator their rows share, and surgery's share
+  of patients operated over the side's patients each print a `pooled` 0; the surgery operations
+  figure, a resistance table's row, and a row on a side that reports none of its infection type rest
+  on no denominator and stay `NA`.
+* The department quartiles of these tables take the order-statistic interval: between the rates of
+  two of the departments that enter the row, at the innermost ranks whose binomial tails hold at
+  most two and a half per cent each. A side whose rank does not exist, or would rest on the lowest
+  or highest rank alone, is stored open: its limit is `NA` and its flag — `q1_ci_lower_open` and
+  its siblings — says so; a reader that gated on `!is.na(q1_ci_lower)` for all three quartiles at
+  once must read the per-side flags now. `q1_zero_note`, `zero_departments`, and
+  `entering_departments` say what an interval of [0, 0] covers.
 * The new rule 73, a warning the validation pass keeps the patient for, flags a patient with a
   recorded gestational age and no recorded birth weight. The registration form of a site outside the
   NeoDeco trial asks for a birth weight only where the gestational age is missing, so such a record

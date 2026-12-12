@@ -18,23 +18,33 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, clustered by patient, without those columns. FALSE is what
+a department-level report asks for.}
 }
 \value{
 A table containing device associated incidence density rates of the
-infections with device associated risks, one row per device: \code{n}, the
-infections; \code{pooled}, the rate per 1000 device-days, and its Poisson
-interval (\code{ci_lower}, \code{ci_upper}). With \code{include_quartiles}, the
-departments' quartiles (\code{q1}, \code{q2}, \code{q3}) and their bootstrap intervals
-(\code{q1_ci_lower} to \code{q3_ci_upper}): a department enters a device's
-quartiles with at least 50 of its own days of that device, at 0 where it
-held none of the device's infections, and leaves without so many days of
-the device; the quartiles are shown where at least five departments
+infections with device associated risks: \code{n}, the device-associated
+infections counted, and the wired figure for the row's role - \code{pooled},
+the infections per 1000 device-days, its exact interval \code{ci_lower} and
+\code{ci_upper}, \code{effective_value}, \code{ci_df}, and the flags \code{no_interval},
+\code{sparse_data}, and \code{df_low}, with \code{few_patients} and
+\code{n_contributing_patients} only
+meaningful in a department's own table - \code{FALSE} and \code{NA} in a
+reference's. With \code{include_quartiles}, the departments' quartiles of
+the rate per 1000 device-days (\code{q1}, \code{q2}, \code{q3}) and their
+order-statistic intervals (\code{q1_ci_lower} to \code{q3_ci_upper}, an open side
+\code{NA} with its flag among \code{q1_ci_lower_open} to \code{q3_ci_upper_open}
+TRUE), the \code{q1_zero_note}, and \code{quartile_departments}, which counts
+the departments that enter the row's quartiles whether or not they are
+shown: a department enters a device's quartiles with at least 50 of
+its own days of that device, at 0 where it held none of the device's
+infections; the quartiles are shown where at least five departments
 enter, the device's infections number above 0, and the entering
 departments' median device-days exceed the device-days in which the
-pooled rate gives one infection; \code{quartile_departments} gives that
-number whether or not the quartiles are shown.
+pooled rate gives one infection.
 }
 \description{
 Get the table with device associated incidence density rates of the

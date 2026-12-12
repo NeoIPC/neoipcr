@@ -13,18 +13,29 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, pooled over its stays and clustered by patient, without those
+columns. FALSE is what a department-level report asks for.}
 }
 \value{
 A table with \code{factor}, \code{measure}, the row's count \code{n}, its
-pooled figure \code{pooled} with its interval \code{ci_lower} and \code{ci_upper} — a
-share's is the exact Clopper-Pearson interval, empty where the dataset has
-no patients — and, in a reference table, the departments' quartiles \code{q1}
-to \code{q3} with their intervals and the number of departments that enter them
-\code{quartile_departments}. A department enters a share's quartiles with at
-least 5 patients and the mean days' with at least 5 exposed patients.
-The mean days' rows carry no interval, theirs included.
+pooled figure \code{pooled} with its interval \code{ci_lower} and \code{ci_upper} and the
+engine's columns of §13.1.4 beside them. In a reference table a share's
+interval is the exact Clopper-Pearson interval on the effective
+denominator, the patients' clustering across the departments (§13.1.2)
+dividing the counts before it is taken, and it prints no interval where the
+dataset has no patients, no patient is exposed, the share reaches its whole,
+the pool holds fewer than two departments, or its design effect is not
+estimable; a department's own share stands at the raw counts, its patients
+their own clusters at a design effect of 1. A reference table also carries
+the departments' quartiles \code{q1} to \code{q3} with their intervals and the number
+of departments that enter them \code{quartile_departments}. A department enters a
+share's quartiles with at least 5 patients and the mean days' with at least
+5 exposed patients. The mean days' rows carry no pooled interval, their flag
+resting on the effective number of exposed patients (§13.1.2); their
+quartiles carry the order-statistic intervals §13.1.4 gives.
 }
 \description{
 One row per exposure factor — central venous catheter (CVC), peripheral
@@ -36,10 +47,12 @@ factor's days over those exposed patients. The days per 100 patient-days of
 \code{\link[=get_usage_density_rate_table]{get_usage_density_rate_table()}} cannot tell breadth apart from duration;
 these two measures can. Durations are skewed, so a few long exposures raise
 the mean above the typical patient's days. This table gives the mean days
-no interval — a Poisson interval on the exposed patients as exposures
-treats every day of one patient's stay as an independent event — so the
-mean days' \code{ci_lower} and \code{ci_upper} and their quartiles' intervals are
-\code{NA}. A blank day count adds no days to its stay: the eight
+no pooled interval — a Poisson interval on the exposed patients as
+exposures treats every day of one patient's stay as an independent event,
+and their §13.1.2 design effect stands reserved to the sparse flag — so the
+mean days' \code{ci_lower} and \code{ci_upper} are \code{NA}, while their quartiles carry
+the order-statistic intervals §13.1.4 gives, as every other row's do. A
+blank day count adds no days to its stay: the eight
 day counts are compulsory on a completed surveillance-end form, so a
 patient whose count of a factor is blank on every form counts as not
 exposed and stays in the denominator.

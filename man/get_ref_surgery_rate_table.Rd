@@ -13,15 +13,26 @@ neoipcr_ds object}
 \item{use_cache}{Use the cache. Ignored if ref is a neoipcr_ref_ds object}
 }
 \value{
-A table containing the reference's surgery measures and, per
+A table containing the reference's surgery measures with the §13.1.2
+flag and effective-number columns of both - the pooled figure's degrees of
+freedom (\code{ci_df_share}, \code{ci_df_operations}, \code{NA} where no design effect lies
+behind it), its effective number (\code{effective_value_share},
+\code{effective_value_operations}), whether it prints no interval, and the flags
+\code{sparse_data}, \code{df_low}, \code{few_patients} (never for a reference), and
+\code{n_contributing_patients} (which a pooled figure does not store) - and, per
 measure, the departments' quartiles \code{q1_share} to \code{q3_share} and
 \code{q1_operations} to \code{q3_operations} with their intervals
 \code{q1_ci_lower_share} to \code{q3_ci_upper_share} and
-\code{q1_ci_lower_operations} to \code{q3_ci_upper_operations}, which stand
-empty where a row shows no quartiles, and the number of entering
-departments \code{quartile_departments_share} and
-\code{quartile_departments_operations}, which a row states whether its
-quartiles show or not.
+\code{q1_ci_lower_operations} to \code{q3_ci_upper_operations}, each open side \code{NA}
+with its flag among \code{q1_ci_lower_open_share} to
+\code{q3_ci_upper_open_operations} standing \code{TRUE}; the zero notes
+\code{q1_zero_note_share} and \code{q1_zero_note_operations}, which stand \code{FALSE}
+where a row shows no quartiles; and the department counts the note names,
+\code{quartile_departments_share} and its \code{..._operations} counterpart, which a
+row states whether its quartiles show or not, and
+\code{entering_departments_share}, \code{zero_departments_share}, and their
+\code{..._operations} counterparts, which it states only where its quartiles
+show.
 }
 \description{
 The dataset table of \code{\link[=get_surgery_rate_table]{get_surgery_rate_table()}} with the reference's

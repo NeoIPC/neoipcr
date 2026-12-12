@@ -17,8 +17,11 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include the quartile columns of both shares in the
-output. Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns of both shares rest on them; FALSE builds a department's
+own table, clustered by patient, without those columns. FALSE is what
+a department-level report asks for.}
 }
 \value{
 A table with a row for each of \code{"bsi"}, \code{"hap"}, and \code{"ssi"}
@@ -26,17 +29,21 @@ A table with a row for each of \code{"bsi"}, \code{"hap"}, and \code{"ssi"}
 \itemize{
 \item the positive share: \code{n}, the positive infections; \code{tested}, its
 denominator, the tested infections, every episode for \code{"bsi"};
-\code{pooled}, the share, \code{NA} without a denominator; \code{ci_lower} and
-\code{ci_upper}, its Wilson interval; and with \code{include_quartiles} the
-departments' quartiles (\code{q1}, \code{q2}, \code{q3}), their bootstrap intervals
-(\code{q1_ci_lower} to \code{q3_ci_upper}), and \code{quartile_departments}, the
-number of departments that enter them, given whether or not the
-quartiles are shown;
+\code{pooled}, the wired share, \code{NA} without a denominator; its exact
+Clopper-Pearson interval \code{ci_lower} and \code{ci_upper}, \code{effective_value},
+\code{ci_df}, and the flags \code{no_interval}, \code{sparse_data}, and \code{df_low},
+with \code{few_patients} and \code{n_contributing_patients} only meaningful in a
+department's own table; and with \code{include_quartiles} the departments'
+quartiles (\code{q1}, \code{q2}, and \code{q3}), their order-statistic intervals
+(\code{q1_ci_lower} to
+\code{q3_ci_upper}, an open side \code{NA} with its flag among
+\code{q1_ci_lower_open} to \code{q3_ci_upper_open} TRUE), the \code{q1_zero_note},
+the department counts \code{zero_departments} and \code{entering_departments},
+and \code{quartile_departments}, the number of departments that enter the
+quartiles, given whether or not the quartiles are shown;
 \item the tested share: \code{total}, every infection of the type, its
-denominator; \code{tested_pooled}, the share; \code{tested_ci_lower} and
-\code{tested_ci_upper}, its Wilson interval; and with \code{include_quartiles} the
-departments' quartiles (\code{tested_q1}, \code{tested_q2}, \code{tested_q3}), their
-bootstrap intervals (\code{tested_q1_ci_lower} to \code{tested_q3_ci_upper}), and
+denominator; \code{tested_pooled}, the wired share, with the same wired
+columns under its \code{tested_} prefix, the quartiles among them; and
 \code{tested_quartile_departments}. The share and all its columns but
 \code{total} are \code{NA} for \code{"bsi"}, whose \code{total} counts every episode.
 }
@@ -78,6 +85,6 @@ A department enters a share's quartiles where at least 5 infections are in
 its denominator of the share, at 0 where none of them is in its numerator.
 A share shows its quartiles where at least 5 departments enter and their
 median denominator exceeds the number of infections in which the pooled
-share gives 1 infection; the bootstrap of their intervals takes the same
-departments.
+share gives 1 infection; the order statistics of their intervals take the
+same departments.
 }
