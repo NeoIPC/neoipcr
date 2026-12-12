@@ -596,3 +596,137 @@ test_that("type none gives a shown row its point quartiles and NA intervals", {
   expect_true(all(is.na(r[c("q1_ci_lower", "q1_ci_upper", "q2_ci_lower",
                             "q2_ci_upper", "q3_ci_lower", "q3_ci_upper")])))
 })
+
+# --- SSI rows of the stored attribution --------------------------------------
+
+test_that("the infection counts hold the stored attribution's carried SSI", {
+  # The SSI's own event is not in the dataset; its slot row stands on the
+  # procedure it was attributed to, and counts as an infection in that
+  # stay's department.
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- attrib_slot_row(event_key = 2L, day = 15L,
+                                       attributed_key = 1L)
+
+  by_type <- neoipcr:::get_infection_counts(
+    ds, group_cols = "event_type_key", use_cache = FALSE)
+  expect_equal(by_type$n[by_type$event_type_key == "ssi"], 1L)
+  by_dept <- neoipcr:::get_infection_counts(
+    ds, group_cols = c("event_type_key", "enrollment_department_key"),
+    use_cache = FALSE)
+  expect_equal(by_dept$n[by_dept$event_type_key == "ssi"], 1L)
+  expect_equal(by_dept$enrollment_department_key[
+    by_dept$event_type_key == "ssi"], 1L)
+})
+
+test_that("the secondary-BSI answers and the infectious-agent reading follow the stored attribution", {
+  # The carried SSI answers the follow-up Yes and its form recorded a
+  # positive culture and an agent in its own slot. The secondary-BSI slot's
+  # own agent is not in the dataset — the SSI's findings left with its stay —
+  # so no secondary BSI counts, while the answer itself and the culture
+  # result do.
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- attrib_slot_row(
+    event_key = 2L, day = 15L, attributed_key = 1L,
+    sec_bsi = "1", organisms_superf = "1",
+    named_agent = TRUE, named_own_agent = TRUE)
+
+  answers <- neoipcr:::.secondary_bsi_answers(ds)
+  expect_equal(answers$sec_bsi[answers$event_key == 2L], "1")
+
+  sec <- neoipcr:::get_secondary_bsi_rates(ds, use_cache = FALSE)
+  expect_equal(sec$total_n[sec$event_type_key == "ssi"], 1L)
+  expect_equal(sec$followup_n[sec$event_type_key == "ssi"], 1L)
+  expect_equal(sec$n[sec$event_type_key == "ssi"], 0L)
+
+  recording <- neoipcr:::.infectious_agent_recording(ds)
+  expect_true(recording$primary_counts[recording$event_key == 2L])
+  expect_true(recording$secondary_counts[recording$event_key == 2L])
+  expect_true(recording$tested[recording$event_key == 2L])
+  expect_true(recording$positive[recording$event_key == 2L])
+})
+
+test_that("a flagged stored attribution row counts in no SSI figure", {
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- dplyr::bind_rows(
+    attrib_slot_row(
+      event_key = 2L, day = 15L, attributed_key = 1L,
+      sec_bsi = "1", organisms_superf = "1", flagged = 61L),
+    # The plain row beside the flagged one: every figure below holds it and
+    # only it, so the flagged row's absence discriminates.
+    attrib_slot_row(
+      event_key = 4L, day = 30L, attributed_key = 1L,
+      sec_bsi = "1", organisms_superf = "1"))
+
+  by_type <- neoipcr:::get_infection_counts(
+    ds, group_cols = "event_type_key", use_cache = FALSE)
+  expect_equal(by_type$n[by_type$event_type_key == "ssi"], 1L)
+  answers <- neoipcr:::.secondary_bsi_answers(ds)
+  expect_equal(answers$event_key, 4L)
+  recording <- neoipcr:::.infectious_agent_recording(ds)
+  expect_equal(recording$event_key, 4L)
+})
+
+test_that("a carried SSI naming an infectious agent counts in that agent's detection rows", {
+  # The SSI of a readmission outside the period names Escherichia coli (1807)
+  # in its own slot. Neither the form nor its findings are in the dataset:
+  # only the slot's row holds the code, so the agent's rows must read it
+  # from there and hold the detection exactly as an in-period finding's would.
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- attrib_slot_row(
+    event_key = 2L, day = 15L, attributed_key = 1L,
+    organisms_superf = "1",
+    named_agent = TRUE, named_own_agent = TRUE,
+    named_agent_keys = 1807L, named_agent_secondary = FALSE)
+
+  closure <- neoipcr:::internal_infectious_agent_closure
+  path <- closure$node_id[closure$version == "ontology" &
+                          closure$input_id == 1807L]
+  r <- neoipcr:::get_infectious_agent_detection_rates(
+    ds, rows = "ontology", use_cache = FALSE)
+  own <- r$rows[r$rows$node_id %in% path, ]
+  expect_equal(nrow(own), length(path))
+  expect_setequal(own$node_id, path)
+  expect_equal(own$n, rep(1L, length(path)))
+  expect_equal(own$event_type_key, rep("ssi", length(path)))
+  expect_equal(own$department_key, rep(1L, length(path)))
+  expect_equal(r$total$n, 1L)
+  expect_equal(r$total$total, 1L)
+})
+
+test_that("a carried SSI's slots are detections of the concepts their stored codes name, untested where no result was stored", {
+  # The slot's row holds two codes: Klebsiella pneumoniae (390) from the
+  # form's own slot and Escherichia coli (1807) from its secondary-BSI slot.
+  # The findings' susceptibility results left with the stay and the slot
+  # stores none, so both detections read as untested in every category —
+  # as an in-period finding without results would.
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- attrib_slot_row(
+    event_key = 2L, day = 15L, attributed_key = 1L,
+    sec_bsi = "1", organisms_superf = "1",
+    named_agent = TRUE, named_own_agent = TRUE, named_sec_agent = TRUE,
+    named_agent_keys = c(390L, 1807L),
+    named_agent_secondary = c(FALSE, TRUE))
+
+  d <- neoipcr:::get_infectious_agent_detections(ds, use_cache = FALSE) |>
+    dplyr::arrange(.data$concept_key)
+  expect_equal(d$event_key, c(2L, 2L))
+  expect_equal(d$department_key, c(1L, 1L))
+  expect_equal(d$concept_key, c(390L, 1807L))
+  expect_equal(d$in_tree, c(TRUE, TRUE))
+  cats <- neoipcr:::infectious_agent_resistance_categories
+  expect_false(any(unlist(d[paste0("tested_", cats)])))
+  expect_false(any(unlist(d[paste0("resistant_", cats)])))
+})
+
+test_that("a carried SSI naming no infectious agent adds no row to the infectious-agent tables", {
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- attrib_slot_row(
+    event_key = 2L, day = 15L, attributed_key = 1L,
+    organisms_superf = "1")
+
+  r <- neoipcr:::get_infectious_agent_detection_rates(ds, use_cache = FALSE)
+  expect_equal(nrow(r$rows), 0L)
+  expect_equal(nrow(r$total), 0L)
+  expect_equal(nrow(neoipcr:::get_infectious_agent_detections(
+    ds, use_cache = FALSE)), 0L)
+})

@@ -368,3 +368,20 @@ test_that("assert_serializable_dataset_options refuses a data frame and, for ref
   expect_invisible(neoipcr:::assert_serializable_dataset_options(
     marked, allow_department_filter = FALSE))
 })
+
+# --- The stored SSI attribution slot ----------------------------------------
+
+test_that("assert_data_protection passes a dataset without the SSI attribution slot", {
+  # Datasets persisted before the slot stay valid: the guardian reads the
+  # slot where one is present and demands nothing where none is.
+  expect_null(base_ds$ssiAttribution)
+  expect_no_error(guard_with())
+})
+
+test_that("assert_data_protection aborts when the SSI attribution slot carries an unselected column", {
+  ds <- base_ds
+  ds$ssiAttribution <- attrib_slot_row(event_key = 91L, day = 15L,
+                                       attributed_key = 1L)
+  ds$ssiAttribution$birth_weight <- 1200
+  expect_error(guard_with(ds = ds), "ssiAttribution")
+})

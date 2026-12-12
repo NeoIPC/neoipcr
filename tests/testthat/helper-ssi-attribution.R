@@ -1,6 +1,8 @@
-# Fixture builders for the SSI attribution core (R/ssi-attribution.R) and
-# the validation rules that rest on it: used by test-ssi-attribution.R and
-# by the tests of warnings 70 to 72 in test-validation-rules-surgical.R.
+# Fixture builders for the SSI attribution core (R/ssi-attribution.R), the
+# validation rules that rest on it, and the SSI rate table: used by
+# test-ssi-attribution.R, the tests of warnings 70 to 72 in
+# test-validation-rules-surgical.R, and the SSI rate table's numerator,
+# exclusions, and cancelled-stay tests (test-calc-*-ssi*.R).
 
 attrib_ssi_type <- function(x)
   factor(x, levels = c("1", "2", "3"))
@@ -91,4 +93,60 @@ attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
         reason = factor(rep("2", n_end), levels = c("1", "2")))
       else
         make_test_surveillance_end_data(integer(0)))
+}
+
+# One row of the stored SSI attribution slot, as the import writes it, for a
+# dataset assembled by hand. The slot is part of the persisted dataset format,
+# so a test may build it as an input the way it builds any other stored
+# member. `day` and `attributed_day` are the SSI's and the attributed
+# procedure's offsets from the same 2024-01-01 origin `attrib_ds()` uses;
+# `flagged` holds the rule ids the import found against the SSI form; the
+# form fields and the named-agent flags stand where the form recorded them,
+# and `named_agent_keys` holds the infectious-agent codes of the form's
+# findings with `named_agent_secondary` saying, per code, whether the finding
+# stood in the form's secondary-BSI slot — both parallel to one another.
+attrib_slot_row <- function(event_key, day, attributed_key,
+                            attributed_day = day, patient_key = 1L,
+                            type = "1", present = FALSE,
+                            sec_bsi = NULL, organisms_superf = NULL,
+                            named_agent = FALSE, named_own_agent = FALSE,
+                            named_sec_agent = FALSE,
+                            named_agent_keys = NULL,
+                            named_agent_secondary = NULL,
+                            eligible = TRUE, flagged = integer(),
+                            voided = FALSE,
+                            from_other_period = TRUE) {
+  # A blank item is `NA`, not no rows: an empty factor here would make the
+  # one row shrink to none, as the size-1 columns recycle down to it.
+  yes_no <- \(v) factor(if (is.null(v)) NA_character_ else as.character(v),
+                        levels = c("1", "0", "-1"))
+  date <- as.Date("2024-01-01") + day
+  tibble::tibble(
+    patient_key = as.integer(patient_key),
+    event_key = as.integer(event_key),
+    occurredAt = date,
+    infection_type = attrib_ssi_type(type),
+    infection_present = present,
+    sec_bsi = yes_no(sec_bsi),
+    organisms_superf = yes_no(organisms_superf),
+    organisms_deep = yes_no(NULL),
+    organisms_organ = yes_no(NULL),
+    named_agent = named_agent,
+    named_own_agent = named_own_agent,
+    named_sec_agent = named_sec_agent,
+    named_agent_keys = list(as.integer(named_agent_keys)),
+    named_agent_secondary = list(as.logical(named_agent_secondary)),
+    held_by_form = TRUE,
+    form_holder_keys = list(as.integer(attributed_key)),
+    holder_keys = list(as.integer(attributed_key)),
+    attributed_key = as.integer(attributed_key),
+    attributed_date = as.Date("2024-01-01") + attributed_day,
+    same_date_keys = list(as.integer(attributed_key)),
+    other_holder_keys = list(integer(0)),
+    voided = voided,
+    voided_by_key = NA_integer_,
+    eligible = eligible,
+    attributed_is_death_procedure = FALSE,
+    flagged_rule_ids = list(as.integer(flagged)),
+    from_other_period = from_other_period)
 }

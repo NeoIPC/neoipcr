@@ -322,8 +322,16 @@ get_infectious_agent_detection_rates <- function(
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
-  agents <- x$events |>
-    dplyr::filter(.data$event_type_key %in% infectious_agent_infection_types) |>
+  # The stored carried SSIs ride on the row of the procedure they are
+  # attributed to (`.ssi_carry_events()`), so an agent of theirs counts in
+  # the stay's department like one found within it.
+  inf <- x$events |>
+    dplyr::filter(.data$event_type_key %in% infectious_agent_infection_types)
+  carry <- .ssi_carry_events(x)
+  if (!is.null(carry) && nrow(carry))
+    inf <- dplyr::bind_rows(inf, carry)
+
+  agents <- inf |>
     # An infection counts for its stay's department; the internal column
     # keeps the plain name these tables and their joins carry.
     dplyr::select(
@@ -411,8 +419,17 @@ get_infection_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
     rep(c("event_", "enrollment_"), each = length(.hierarchy_key_names)),
     rep(.hierarchy_key_names, 2))
 
+  # The stored carried SSIs ride on the row of the procedure they are
+  # attributed to (`.ssi_carry_events()`), so their counts stand in that
+  # procedure's stay and department like those of an infection recorded
+  # within it. Their findings left with the form's stay, so the flag the slot
+  # stored answers for the infectious-agent join below.
   inf <- x$events |>
-    dplyr::filter(.data$event_type_key %in% inf_events) |>
+    dplyr::filter(.data$event_type_key %in% inf_events)
+  carry <- .ssi_carry_events(x)
+  if (!is.null(carry) && nrow(carry))
+    inf <- dplyr::bind_rows(inf, carry)
+  inf <- inf |>
     dplyr::mutate(
       event_type_key = factor(
         as.character(.data$event_type_key),
@@ -420,6 +437,9 @@ get_infection_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
       ),
       with_pathogen = .data$event_key %in%
         .findings_naming_infectious_agent(x$infectiousAgentFindings)$event_key)
+  if ("named_agent" %in% names(inf))
+    inf$with_pathogen <- inf$with_pathogen |
+      tidyr::replace_na(inf$named_agent, FALSE)
 
   # A plain key counts for the unit of the stay, whose value the event
   # carries under the stay-leg name.
@@ -544,11 +564,21 @@ get_infectious_agent_detection_rates_per_inf_type <- function(
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
-  x$events |>
+  ev <- x$events |>
     dplyr::filter(.data$event_type_key %in% testing_infection_types) |>
     dplyr::select(
       "event_key", "event_type_key",
-      department_key = "enrollment_department_key") |>
+      department_key = "enrollment_department_key")
+  # The carried SSIs count in their attributed procedure's department.
+  carry <- .ssi_carry_events(x)
+  if (!is.null(carry) && nrow(carry))
+    ev <- dplyr::bind_rows(
+      ev,
+      dplyr::select(
+        carry, "event_key", "event_type_key",
+        department_key = "enrollment_department_key"))
+
+  ev |>
     dplyr::inner_join(.infectious_agent_recording(x), dplyr::join_by("event_key")) |>
     dplyr::mutate(event_type_key = as.character(.data$event_type_key)) |>
     dplyr::summarise(
@@ -604,8 +634,16 @@ get_infectious_agent_detections <- function(x, use_cache = TRUE) {
         \(value) as.character(value) %in% "yes",
         .names = "resistant_{.col}"))
 
-  x$events |>
-    dplyr::filter(.data$event_type_key %in% infectious_agent_infection_types) |>
+  # The stored carried SSIs enter as in `.ssi_carry_events()`'s callers:
+  # each on the row of the procedure it is attributed to, its detections
+  # counted in that stay's department.
+  inf <- x$events |>
+    dplyr::filter(.data$event_type_key %in% infectious_agent_infection_types)
+  carry <- .ssi_carry_events(x)
+  if (!is.null(carry) && nrow(carry))
+    inf <- dplyr::bind_rows(inf, carry)
+
+  inf |>
     dplyr::select("event_key", department_key = "enrollment_department_key") |>
     dplyr::inner_join(slots, dplyr::join_by("event_key")) |>
     dplyr::summarise(
@@ -785,12 +823,26 @@ get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
     dplyr::select(
       "event_key", "event_type_key", tidyselect::all_of(group_cols)) |>
     dplyr::left_join(.secondary_bsi_answers(x), dplyr::join_by("event_key")) |>
+    dplyr::mutate(named_sec = .data$event_key %in% named)
+  # A carried SSI's follow-up answer and named secondary-BSI agent stand on
+  # its slot row, the form and findings having left with the stay: the carry
+  # rows bring both, on the attributed procedure's stay.
+  carry <- .ssi_carry_events(x)
+  if (!is.null(carry) && nrow(carry))
+    r <- dplyr::bind_rows(
+      r,
+      carry |>
+        dplyr::select(
+          "event_key", "event_type_key", "sec_bsi",
+          named_sec = "named_sec_agent",
+          tidyselect::all_of(group_cols)))
+  r <- r |>
     dplyr::mutate(
       event_type_key = factor(
         as.character(.data$event_type_key),
         levels = sec_bsi_events),
       followed_up = .data$sec_bsi %in% c("1", "0"),
-      with_sec_bsi = .data$sec_bsi %in% "1" & .data$event_key %in% named) |>
+      with_sec_bsi = .data$sec_bsi %in% "1" & .data$named_sec) |>
     dplyr::summarise(
       total_n = dplyr::n(),
       followup_n = sum(.data$followed_up),
@@ -931,8 +983,11 @@ get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
 
 # The secondary-BSI item of the NEC, pneumonia, and SSI forms by event
 # (`event_key`, `sec_bsi`), as the stored option code: "1" Yes, "0" No, "-1"
-# No follow-up.
-.secondary_bsi_answers <- function(x)
+# No follow-up. Where the dataset stores the SSI attribution, the carried
+# SSI's own answer stands here too, as its form left the dataset with its
+# stay; a key of a real event is never among them.
+.secondary_bsi_answers <- function(x) {
+  carry <- .ssi_carry_events(x)
   dplyr::bind_rows(
     tibble::tibble(event_key = integer(), sec_bsi = character()),
     purrr::map(
@@ -940,7 +995,10 @@ get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
       \(d) if ("sec_bsi" %in% names(d))
         tibble::tibble(
           event_key = d$event_key,
-          sec_bsi = as.character(d$sec_bsi))))
+          sec_bsi = as.character(d$sec_bsi))),
+    if (!is.null(carry) && nrow(carry))
+      tibble::tibble(event_key = carry$event_key, sec_bsi = carry$sec_bsi))
+}
 
 # How each infection of `x` records its infectious agents, by `event_key`,
 # from one reading of its form: whether the form asks for its own slots
@@ -1022,6 +1080,15 @@ get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
   named <- .findings_naming_infectious_agent(x$infectiousAgentFindings)
   own <- named$event_key[named$secondary_bsi %in% FALSE]
 
+  # A carried SSI's own-slot answer stands on its stored attribution row,
+  # its findings having left with the form's stay; its form fields enter the
+  # table below with it, so its culture and answer read as the form recorded
+  # them.
+  rows <- .ssi_attrib_rows(x)
+  carry <- if (is.null(rows)) NULL else rows[rows$from_other_period, ]
+  if (!is.null(carry) && nrow(carry))
+    own <- c(own, carry$event_key[carry$named_own_agent])
+
   form_items <- function(d, items)
     tibble::as_tibble(d)[c("event_key", intersect(items, names(d)))] |>
     dplyr::mutate(dplyr::across(tidyselect::where(is.factor), as.character))
@@ -1042,11 +1109,27 @@ get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
     form_items(
       x$ssiData,
       c("sec_bsi", "infection_type", "organisms_superf", "organisms_deep",
-        "organisms_organ")))
+        "organisms_organ")),
+    if (!is.null(carry) && nrow(carry))
+      tibble::tibble(
+        event_key = carry$event_key,
+        sec_bsi = as.character(carry$sec_bsi),
+        infection_type = as.character(carry$infection_type),
+        organisms_superf = as.character(carry$organisms_superf),
+        organisms_deep = as.character(carry$organisms_deep),
+        organisms_organ = as.character(carry$organisms_organ)))
 
-  x$events |>
+  ev <- x$events |>
     dplyr::filter(.data$event_type_key %in% c("bsi","nec","hap","ssi")) |>
-    dplyr::select("event_key", "event_type_key") |>
+    dplyr::select("event_key", "event_type_key")
+  if (!is.null(carry) && nrow(carry))
+    ev <- dplyr::bind_rows(
+      ev,
+      tibble::tibble(
+        event_key = carry$event_key,
+        event_type_key = factor(
+          "ssi", levels = levels(x$events$event_type_key))))
+  ev |>
     dplyr::left_join(forms, dplyr::join_by("event_key")) |>
     dplyr::mutate(
       type = as.character(.data$event_type_key),
@@ -1080,19 +1163,25 @@ get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
 # The findings of `x` that the infectious-agent tables count: those that name
 # an infectious agent in a slot the form asks for (see
 # `.infectious_agent_recording()`), classified by
-# `classify_infectious_agent_findings()`, one row per slot. Two slots of one
-# infection may name one infectious agent; the tables count it once per
-# infection, by its `concept_key`.
-.counted_infectious_agent_findings <- function(x)
-  classify_infectious_agent_findings(x$infectiousAgentFindings) |>
-  dplyr::inner_join(
-    .infectious_agent_recording(x) |>
-      dplyr::select("event_key", "primary_counts", "secondary_counts"),
-    dplyr::join_by("event_key")) |>
-  dplyr::filter(
-    (.data$secondary_bsi %in% FALSE & .data$primary_counts) |
-      (.data$secondary_bsi %in% TRUE & .data$secondary_counts)) |>
-  dplyr::select(!c("primary_counts", "secondary_counts"))
+# `classify_infectious_agent_findings()`, one row per slot, and the findings
+# the stored attribution carries (`.ssi_carried_findings()`), which take the
+# same path from here. Two slots of one infection may name one infectious
+# agent; the tables count it once per infection, by its `concept_key`.
+.counted_infectious_agent_findings <- function(x) {
+  findings <- x$infectiousAgentFindings
+  carry <- .ssi_carried_findings(x)
+  if (!is.null(carry) && nrow(carry))
+    findings <- dplyr::bind_rows(findings, carry)
+  classify_infectious_agent_findings(findings) |>
+    dplyr::inner_join(
+      .infectious_agent_recording(x) |>
+        dplyr::select("event_key", "primary_counts", "secondary_counts"),
+      dplyr::join_by("event_key")) |>
+    dplyr::filter(
+      (.data$secondary_bsi %in% FALSE & .data$primary_counts) |
+        (.data$secondary_bsi %in% TRUE & .data$secondary_counts)) |>
+    dplyr::select(!c("primary_counts", "secondary_counts"))
+}
 
 # The findings that name an infectious agent (see
 # `.findings_naming_infectious_agent()`), each with what the bundled

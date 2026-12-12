@@ -204,3 +204,23 @@ test_that("the benchmark serializes its withheld accounts as an empty array or a
   expect_equal(names(parsed$withheld), "own")
   expect_equal(parsed$withheld$own$table, "n_patients")
 })
+
+test_that("write_json serializes the stored SSI attribution of a dataset that carries one", {
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- attrib_slot_row(event_key = 2L, day = 15L,
+                                       attributed_key = 1L, sec_bsi = "1")
+
+  # The slot member as the dataset carries it: the fixture metadata holds the
+  # server's system identifier as a `UUID`, which `write_json()` has never
+  # serialized; the member's own shape is what the consumer binds.
+  json <- write_json(list(ssiAttribution = ds$ssiAttribution))
+  parsed <- jsonlite::fromJSON(as.character(json))$ssiAttribution
+  loose <- jsonlite::fromJSON(as.character(json), simplifyVector = FALSE)
+  row <- loose$ssiAttribution[[1L]]
+  expect_equal(names(row), names(ds$ssiAttribution), ignore_attr = TRUE)
+
+  expect_equal(nrow(parsed), 1L)
+  expect_equal(as.logical(parsed$from_other_period), TRUE)
+  expect_equal(as.character(parsed$occurredAt), "2024-01-16")
+  expect_equal(as.character(parsed$sec_bsi), "1")
+})

@@ -69,6 +69,28 @@
 #'  `"no"`. The slot is 0×0 when the import reconciles nothing:
 #'  under `reconcile = FALSE`, or without patients.
 #'  [reconciliation_details()] lists the records themselves.
+#'
+#'  Its `ssiAttribution` slot stores the wide read's attribution: one row
+#'  per completed, dated SSI attributed to a procedure the dataset keeps,
+#'  the SSIs recorded on a readmission outside the surveillance period among
+#'  them, so an SSI counts with the procedure it is attributed to even where
+#'  its form left the dataset with its stay (§13.10.1). The row holds the
+#'  attribution itself (the procedure the SSI falls to and its date, the
+#'  procedures sharing that date, and the voiding and eligibility the
+#'  attribution decided), the SSI form's fields the SSI figures read, and the
+#'  flags of the infectious agents the form's findings named, beside the
+#'  codes of those findings and the slot side each stood in
+#'  (`named_agent_keys` with `named_agent_secondary`), which left with them;
+#'  no susceptibility result is stored, so a carried finding reads as
+#'  untested: `flagged_rule_ids` lists
+#'  the rules that judged the form on the wide read — 19 and 49 of the pass,
+#'  61 of a run of its own — and a flagged row counts in no figure, like a
+#'  flagged infection everywhere else; `from_other_period` stands where the
+#'  form's own stay is no stay of the period. A row stands where the dataset
+#'  keeps its attributed procedure and its patient. The slot is 0×0 when the
+#'  pass does not run, and a dataset persisted before the slot carries no
+#'  member; both are attributed over the records they hold, as they always
+#'  were.
 #' @export
 import_dhis2 <- function(
     connection_options = dhis2_connection_options(),
@@ -595,6 +617,10 @@ import_dhis2 <- function(
       # final shape.
       reconciliationSummary = compile_schema(
         reconciliationSummary_cols, dataset_options),
+      # Likewise the stored SSI attribution, which the wide read below fills
+      # whenever the pass runs — its verdicts and attribution are what the
+      # pass's wide read computed, so the schema's entity gate is the pass.
+      ssiAttribution = compile_schema(ssiAttribution_cols, dataset_options),
       metadata = metadata,
       `.cache` = new.env(parent = emptyenv())),
     class = c("neoipcr_ds", "list"))
@@ -649,6 +675,19 @@ import_dhis2 <- function(
     .assert_no_rule_skipped(v_wide)
     exempted_wide <- attr(v_wide, "findings_exempted")
 
+    # Rule 61's case definition belongs to the forms the narrow pass below
+    # judges, where an SSI of a readmission outside the period is already
+    # gone. Run it over the wide copy for the stored SSI attribution alone:
+    # its findings decide which attribution rows count, they remove no
+    # record, and the dataset's validation report stays what the narrow pass
+    # answers for the forms it holds.
+    v_61_wide <- wide |> validate(rules = 61L, exceptions = exceptions)
+    .assert_no_rule_skipped(v_61_wide)
+    # The wide verdicts on SSI forms, read before the filter below narrows
+    # the findings to the returned dataset's events: a carried SSI's verdict
+    # names a form the dataset does not hold.
+    wide_ssi_flags <- v_wide[v_wide$rule_id %in% c(19L, 49L), ]
+
     # What the caller asked for of the wide read returns now: first the
     # records `include_incomplete` did not name, which were never the
     # period's to hold, then the period narrows to the stays that ended in
@@ -696,6 +735,11 @@ import_dhis2 <- function(
     r$patients    <- narrowed$patients
     r$enrollments <- narrowed$enrollments
     r$events      <- narrowed$events
+    # The period's events, before the pass removes any: a stored attribution
+    # row's own event is in this set exactly when the SSI form stands on a
+    # stay the period keeps, so the flag marks the carried SSIs whose forms
+    # stand on a stay the period dropped.
+    period_event_keys <- r$events$event_key
     for (slot in c("admissionData", "surveillanceEndData", "sepsisData",
                    "necData", "pneumoniaData", "surgeryData", "ssiData",
                    "infectiousAgentFindings", "substanceDays", "eventNotes"))
@@ -842,6 +886,16 @@ import_dhis2 <- function(
   r$metadata$.stays_read               <- NULL
   r$metadata$.events_internal_map      <- NULL
   r$metadata$.reconciliation_log       <- NULL
+
+  # The wide read's attribution, stored after the post-filter so that a row
+  # stands exactly where the returned dataset keeps its attributed procedure
+  # and patient. The verdicts come from `wide_ssi_flags` and `v_61_wide`,
+  # which hold the forms the period dropped — `v_wide` no longer does, having
+  # been narrowed to the returned dataset's events.
+  if (.validation_pass_runs(dataset_options))
+    r$ssiAttribution <- .ssi_attribution_slot(
+      wide, .ssi_attribution(wide), period_event_keys, r,
+      wide_ssi_flags, v_61_wide)
 
   r |>
     assert_data_protection(dataset_options)

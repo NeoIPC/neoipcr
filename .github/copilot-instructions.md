@@ -128,6 +128,7 @@ When adding or renaming an `R/*.R` file, update its line below and its [R code r
 - `schema-notes.R`: notes
 - `schema-validation.R`: validation slots
 - `schema-reconciliation.R`: reconciliation slot
+- `schema-ssi-attribution.R`: SSI attribution slot
 - `data-protection.R`: data-protection assertions
 - `filter.R`: filters, post-filter
 - `reconciliation.R`: reconciliations

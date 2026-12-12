@@ -457,6 +457,22 @@ apply_postfilter <- function(x)
     x$enrollment_notes <- x$enrollment_notes |>
       dplyr::semi_join(x$enrollments, dplyr::join_by("enrollment_key"))
 
+  # ssiAttribution ← events and patients. A stored row stands on its
+  # attributed procedure and its patient; where its SSI form stood on a stay
+  # this dataset holds — the `from_other_period` flag down — the form's own
+  # event leaves it with the rest of that event's children. The guard on the
+  # column, not the member: a dataset the pass did not run carries the slot
+  # as 0×0, which is shape, not rows to cascade.
+  if ("attributed_key" %in% names(x$ssiAttribution) &&
+      "event_key" %in% names(x$events) &&
+      "patient_key" %in% names(x$patients))
+    x$ssiAttribution <- x$ssiAttribution |>
+      dplyr::filter(
+        .data$attributed_key %in% x$events$event_key,
+        .data$patient_key %in% x$patients$patient_key,
+        .data$from_other_period |
+          .data$event_key %in% x$events$event_key)
+
   # Upward prune: enrollments with no surviving patient.
   if ("patient_key" %in% names(x$enrollments) &&
       "patient_key" %in% names(x$patients))
@@ -637,7 +653,7 @@ apply_postfilter <- function(x)
     "admissionData", "surveillanceEndData", "sepsisData", "necData",
     "pneumoniaData", "surgeryData", "ssiData",
     "infectiousAgentFindings", "unknownPathogenNames", "substanceDays",
-    "eventNotes", "enrollment_notes")
+    "eventNotes", "enrollment_notes", "ssiAttribution")
   md_tbls <- c("worldBankClasses", "countries", "hospitals", "departments")
 
   c(

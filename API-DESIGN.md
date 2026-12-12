@@ -68,7 +68,7 @@ Where a row's return-class slug is scheduled for rename by task 1.2 (the class-s
 
 | # | Symbol | File | Signature sketch | Returns class | Audience tier | Lifecycle | Rename proposal | Notes |
 |---|--------|------|------------------|---------------|---------------|-----------|-----------------|-------|
-| 1 | `import_dhis2` | [R/import-dhis2.R](R/import-dhis2.R) | `(connection_options, dataset_options)` | `neoipcr_ds` | external-stable | stable | — | Core entry point; invokes the 5-step auth chain. The dataset carries the validation pass's findings (`validationResults`, the five columns `validate()` returns, without its `rules_run`, `rules_skipped` and `findings_exempted` attributes) and their counts (`validationSummary`: per rule the distinct records removed, exempted, and warned of, at the rule's record kind, and a totals row per record kind; the pass removes what an error flags — the infection for rules 19, 29, 30, 33, 34, 37, 38, and 49, which keep the patient record, and the patient for every other error — and keeps what only a warning flags); both are 0×0 when the pass does not run, under `include_invalid_patients = TRUE` or without patients. It also carries the counts of the NeoIPC coordinating centre's reconciliation, which repairs before the filters and the pass the stored values Tracker Capture derives or hides and the partner never chooses (`reconciliationSummary`: per reconciliation the distinct records of the returned dataset repaired and reported, at the reconciliation's record kind, zero rows included, `NA` where the import could not read the records a reconciliation acts on, and no totals rows); it is 0×0 under `reconcile = FALSE` or without patients. It refuses metadata that place one substance in 2 groups of the `WHO_AWARE` or of the `ATC5` option group set, which each classification excludes (§13.1.7). |
+| 1 | `import_dhis2` | [R/import-dhis2.R](R/import-dhis2.R) | `(connection_options, dataset_options)` | `neoipcr_ds` | external-stable | stable | — | Core entry point; invokes the 5-step auth chain. The dataset carries the validation pass's findings (`validationResults`, the five columns `validate()` returns, without its `rules_run`, `rules_skipped` and `findings_exempted` attributes) and their counts (`validationSummary`: per rule the distinct records removed, exempted, and warned of, at the rule's record kind, and a totals row per record kind; the pass removes what an error flags — the infection for rules 19, 29, 30, 33, 34, 37, 38, and 49, which keep the patient record, and the patient for every other error — and keeps what only a warning flags); both are 0×0 when the pass does not run, under `include_invalid_patients = TRUE` or without patients. It also stores the wide read's attribution (`ssiAttribution`: one row per completed, dated SSI attributed to a procedure the dataset keeps, the SSIs recorded on a readmission outside the period among them, so an SSI counts with its attributed procedure even where its form left the dataset (§13.10.1); rows flagged by rules 19, 49, and 61 count in no figure; 0×0 when the pass does not run). It also carries the counts of the NeoIPC coordinating centre's reconciliation, which repairs before the filters and the pass the stored values Tracker Capture derives or hides and the partner never chooses (`reconciliationSummary`: per reconciliation the distinct records of the returned dataset repaired and reported, at the reconciliation's record kind, zero rows included, `NA` where the import could not read the records a reconciliation acts on, and no totals rows); it is 0×0 under `reconcile = FALSE` or without patients. It refuses metadata that place one substance in 2 groups of the `WHO_AWARE` or of the `ATC5` option group set, which each classification excludes (§13.1.7). |
 
 | 2 | `dhis2_connection_options` | [R/dhis2-connect.R](R/dhis2-connect.R) | `(token, username, session_id, scheme, hostname, port, path)` | `neoipcr_dhis2_conopt` (→ `neoipcr_dhis2_connection_options`) | external-stable | stable | — | Auth entry; documents auth fallback chain. |
 | 3 | `dhis2_dataset_options` | [R/dhis2-options.R](R/dhis2-options.R) | `(..., reconcile = TRUE, translate = TRUE, locale = NULL)` | `neoipcr_dhis2_dsopt` (→ `neoipcr_dhis2_dataset_options`) | external-stable | stable | — | Data-protection gates + locale entry point. `reconcile` switches the coordinating centre's reconciliation, on by default; `FALSE` keeps every value as stored, which a copy of the stored record under Article 15 of the GDPR and `reconciliation_details()` need. |
@@ -113,6 +113,7 @@ Where a row's return-class slug is scheduled for rename by task 1.2 (the class-s
 | 42 | `get_procedure_group` | [R/calc-procedure-categories.R](R/calc-procedure-categories.R) | `(main, side1 = NA_character_, side2 = NA_character_)` | factor (the 8 groups in their fixed order, `not_surgery`, `no_group`) | internal-stable | experimental | — | The classifier of §13.9.2: the group of a surgical procedure from its main code and its two side codes, every code counting, approach codes giving way, and the two held pending codes holding their whole procedure out. The surgical counts, the surgery table and warning 66 group through it, so a report groups its procedures as the package does. A factor level, never prose; `NA` for a procedure with no code. |
 | 43 | `withhold_cells` | [R/calc-api.R](R/calc-api.R) | `(ds, table, part = "", keys = character())` | the dataset, with the cell's figures blanked | internal-stable | experimental | — | Withholds one figure, row, or count of a calculated dataset: blanking the cell's measures to `NA` and recording its coordinate in `withheld` (never its value), so a suppressed figure cannot leave a stored or serialized dataset. `keys` may name a row by a subset of the slot's key columns, which blanks every row carrying those values. Refuses a coordinate that names no row, a key that is not character, a part or slot that cannot be blanked, and a stale mark over a value that survived the blanking (§4.2 invariant); `get_benchmark_data()` keeps a withheld reference row figureless. |
 | 44 | `get_patients_exposed_table` | [R/calc-tables.R](R/calc-tables.R) | `(x, use_cache, include_quartiles)` | `neoipcr_tbl_pe` / `_pe_ref` | internal-stable | stable | — | The patients exposed to each of the eight exposure factors and their days: the share of exposed patients and the mean days per exposed patient, one row per factor and measure; this table gives the mean days no interval, so their `ci_lower` and `ci_upper` and the intervals of their quartiles are `NA`. The pooled figures count each patient once also under a pseudonymized patients table, where a patient with stays in two departments gives two rows of the per-department figures. |
+| 45 | `get_ssi_rate_table` | [R/calc-tables.R](R/calc-tables.R) | `(x, use_cache)` | `neoipcr_tbl_ssi` | internal-stable | experimental | — | The surgical site infection rate of §13.10 for one dataset, unsuppressed: the SSIs attributed to a row's procedures over the row's surgical procedures per 100, with its gamma interval and the flag for an effective count of SSIs below 16. Rows in §13.10.2's order: the overall row, its three infection-type depths, and every procedure group in fixed order, the empty ones at 0 procedures and no rate; a group that held a procedure before the exclusions carries the strata it held, and the procedures in no stratum (its remainder), beneath it. The key columns are `row_kind`, `level`, and `parent_group` (the remainder keyed by its `parent_group`); the internal `key` joins the measures and is dropped on return. A procedure on the date a surveillance end records death, and one to which an SSI present at surgery is attributed, leave the rate with their SSI (§13.10.1); the SSIs present at surgery the rows lose stand in `n_present_at_surgery` (§13.10.3). The interval rests on the design effect of the row's SSIs clustering in the patients with a positive denominator of the row, falling back to a design effect of 1 (§13.1.4 item 4). |
 
 ### §3.1. Naming patterns and inconsistencies (A1 findings, feed into §9)
 
@@ -168,6 +169,7 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 | `validationResults` | *(unclassed tibble — the five columns `validate()` returns)* | — | [R/schema-validation.R](R/schema-validation.R) → `validationResults_cols` |
 | `validationSummary` | *(unclassed tibble — `rule_id`, `record_kind`, `n_removed`, `n_exempted`, `n_warned`)* | — | [R/schema-validation.R](R/schema-validation.R) → `validationSummary_cols` |
 | `reconciliationSummary` | *(unclassed tibble — `reconciliation_id`, `record_kind`, `n_repaired`, `n_reported`)* | — | [R/schema-reconciliation.R](R/schema-reconciliation.R) → `reconciliationSummary_cols` |
+| `ssiAttribution` | *(unclassed tibble — the attribution columns of `.ssi_attribution()` minus `enrollment_key`, beside the SSI form's fields the figures read, the `named_*` infectious-agent flags, the finding codes of `named_agent_keys` with `named_agent_secondary` naming each one's slot side, `flagged_rule_ids`, and `from_other_period`)* | — | [R/schema-ssi-attribution.R](R/schema-ssi-attribution.R) → `ssiAttribution_cols` |
 | `metadata` | `neoipcr_metadata` | `neoipcr_metadata` *(keep)* | [R/schema-orgunits.R](R/schema-orgunits.R) + [R/dhis2-metadata-reference.R](R/dhis2-metadata-reference.R) |
 | `.cache` | (environment) | — | [R/cache.R](R/cache.R) |
 
@@ -180,6 +182,7 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 - **Conditional companion gates**: user fields gate on `include_user`; timestamps gate on `include_timestamps`; deletion flag gates on `include_deleted`; DHIS2 IDs gate on `include_dhis2_ids`.
 - **Validation slots**: `validationResults` and `validationSummary` are populated exactly when the import's validation pass ran — patients imported and `include_invalid_patients` not `TRUE` — and 0×0 otherwise; an import whose pass could not run a rule aborts (`neoipcr_validation_rule_skipped`) rather than storing a pass that reads as complete. Shape documented on `?import_dhis2`.
 - **Reconciliation slot**: `reconciliationSummary` is populated exactly when the import reconciled — `reconcile = TRUE` and patients imported — and 0×0 otherwise. Its gate is deliberately not the validation pass's: an import with `include_invalid_patients = TRUE` runs no pass but reconciles, so a consumer that validates such a dataset validates reconciled data. An options object without `reconcile` predates the option and reads as not reconciled. The reconciliation reads the import's internal maps (links, dates, every finding's slot and concept), so it acts on the same records under every tier; the per-record log it keeps while the import runs is an internal metadata element, stripped with the internal maps before `assert_data_protection()`. The summary counts the records the returned dataset holds, after the period narrowing, the filters, the pass and `apply_postfilter()`, and passes `finalize_to_schema()` and `assert_schema()`. Shape documented on `?import_dhis2`; each reconciliation on `reconcile` in `?dhis2_dataset_options`, numbered as `reconciliation_ids()` lists it.
+- **SSI attribution slot**: `ssiAttribution` is populated exactly when the import's validation pass ran — its entity gate, since the verdicts and the attribution it stores are what the pass's wide read computed — and 0×0 otherwise. It stores the wide read's attribution of every completed, dated SSI the kept procedures hold, so an SSI recorded on a readmission outside the period counts with its attributed procedure (§13.10.1); a row flagged by rule 19, 49, or 61 counts in no figure, and `from_other_period` marks the rows whose own form stands on a stay the period dropped. Every SSI figure — the per-infectious-agent figures included, whose agents a carried row names in `named_agent_keys` and `named_agent_secondary` and which fold in as findings without results, the slot storing no susceptibility testing — reads the stored rows where the dataset carries them and recomputes the attribution over what it holds otherwise, which is the read path a persisted dataset from before the slot is owed (`NEOIPC-PERMANENT(dataset-format)`). `apply_postfilter()` cascades the rows with their attributed procedure, patient, and, flag down, their own event; `assert_data_protection()` refuses a row carrying a column the compiled schema lacks. Shape documented on `?import_dhis2`.
 
 **Predicates**: `is_neoipcr_ds()`, `check_neoipcr_ds()`, plus the compound guards `check_neoipcr_ds_or_rep_ds()`, `check_neoipcr_ds_or_ref_ds()` — all in [R/types-check.R](R/types-check.R).
 
@@ -2267,12 +2270,29 @@ minimum cell (§13.10.4) requires, and `calculate_department_data()` carries the
 unsuppressed, which the Partner Report compares with the reference's. The per-class reports print no SSI table
 (§13.11.2).
 
+The table's parts stand as follows; a part marked not built names a function or a carriage the prose above describes
+and the code does not yet hold.
+
+| Part | State |
+| --- | --- |
+| The dataset edition, `get_ssi_rate_table()` | Built |
+| §13.10.1 to §13.10.3, the numerator, denominator, rows, and measure | Built into `get_ssi_rate_table()` |
+| §13.10.4, the minimum cell | Not built into the table; its disclosure-control machinery stands in [R/calc-ssi-rate.R](R/calc-ssi-rate.R), unsuppressed, no rate yet carries it |
+| The reference edition, `get_ref_ssi_rate_table()` | Not built |
+| The carriage through `calculate_reference_data()` and `calculate_department_data()` | Not built |
+| The slot registered in `.withheld_key_columns` for the data protection | Not registered |
+| The per-department edition, on the network's design effect and a design effect of 1 without a reference (§13.1.4 item 4) | Not built |
+| The reports' print parameter for the groups and strata (§13.10.2) | The reports' to add, not this table's code |
+
 #### §13.10.1. Numerator, Denominator, and Attribution
 
 - **Counted:** the SSIs attributed to a surgical procedure of the row, each counting. An SSI already present at the time
   of surgery (`NEOIPC_SSI_INFECTION_PRESENT`) leaves the rate together with its procedure, since the procedure did not
   cause it, and any other SSI attributed to that procedure leaves with it; where 2 or more candidate procedures of one
-  date take the SSI (below), all of them leave, with every SSI attributed to any of them. A column beside the rate gives
+  date take the SSI (below), all of them leave, with every SSI attributed to any of them. Once any candidate of an SSI
+  the rate counts leaves the rate, every candidate of that SSI leaves with it, present at surgery or not, since the form
+  names no one of the same-date candidates the shared SSI belongs to; an SSI the attribution voids is not one the rate
+  counts, so it lets no candidate into the removal. A column beside the rate gives
   the number of SSIs present at surgery. The protocol's formula keeps such an SSI and its procedure; §13 leaves both
   out, as the standardized infection ratios of NHSN's 2015 and 2022 baselines do (NHSN Patient Safety Component Manual,
   ch. 9, January 2026, p. 9-29), although NHSN's crude SSI rate per 100 procedures keeps them (p. 9-28).
@@ -2327,7 +2347,11 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
   and no window there and a cancelled stay judges nothing, and the period narrows the dataset only after them, a
   finding of any of these rules and warnings removing no stay of any period. The import keeps a wide finding only where
   the event it flags stands in the returned dataset, before its removals; the context of warnings 70 to 72 can name a
-  procedure of a stay the dataset does not hold. The rest of the validation pass judges the period's
+  procedure of a stay the dataset does not hold. The import stores the wide read's attribution, its verdicts, the SSI
+  form's fields and the codes of the infectious agents its findings named, with the slot side each stood in, as the
+  dataset's `ssiAttribution`: every SSI figure, the SSI rows of the per-infectious-agent tables (§13.8) among them,
+  reads the stored rows, in which those codes fold in as findings without results, since the slot stores no
+  susceptibility testing. The rest of the validation pass judges the period's
   stays after the narrowing, on a copy from which every stay a cancellation ended is removed with its records, so that
   an error on a form of another period removes none of them.
   `validate()` judges these rules and warnings over the completed forms of the stays its dataset holds that no
@@ -2343,7 +2367,11 @@ unsuppressed, which the Partner Report compares with the reference's. The per-cl
 
 1. **Overall.**
 2. **By depth, overall only:** superficial incisional, deep incisional, and organ/space SSI, by the SSI form's infection
-   type (`NEOIPC_SSI_INFECTION_TYPE`), each over the overall row's procedures, adding up to the overall rate. The groups
+   type (`NEOIPC_SSI_INFECTION_TYPE`), each over the overall row's procedures, the 3 adding up to the overall rate among
+   fully completed forms. A completed
+   SSI form carries its infection type, which its stage requires on completion, so every eligible SSI stands in exactly 1
+   depth; an SSI without a type, which only an import that bypassed that completion validation could carry, stands in the
+   overall row and in no depth. The groups
    show their total only. By default the reports print rows 1 and 2 alone; rows 3 and 4 are built, tested, and stored
    and print on a parameter, as the tables of §13.8.5 to §13.8.7 do, since while the network's SSIs are few they would
    flag every row and leave most groups and strata pooled or withheld.

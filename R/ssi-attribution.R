@@ -252,9 +252,12 @@
   voided_by <- NA_integer_
   if (takes_pair) {
     # The death-date procedures all stand on one date; the finding names
-    # the one with the lower key.
+    # the one with the lower key. The pair carries all the placed procedures of
+    # that date as its same-date set, so the rate places its present-at-surgery
+    # count by the same shared levels an eligible SSI follows, not only overall.
     attributed_key <- min(pro$event_key[deaths_here])
     attributed_date <- date
+    same_date <- sort(pro$event_key[deaths_here])
     death_taken <- TRUE
   } else if (length(holders) > 0L) {
     first <- holders[[1]]
@@ -324,4 +327,161 @@
     eligible = logical(0),
     attributed_is_death_procedure = logical(0)
   )
+}
+
+# The stored SSI attribution slot: the wide read's attribution of every
+# completed, dated SSI the dataset's kept procedures take, the SSIs recorded
+# on a stay outside the period among them. The import's wide read attributes
+# over every stay of the patient records it fetched, so an SSI whose own form
+# stands on a readmission the period dropped still names the procedure it
+# falls to, exactly as it would were the whole record in view; storing that
+# attribution as a dataset member lets every SSI figure count the SSI with
+# its attributed procedure even though the form itself left the dataset with
+# its stay (§13.10.1).
+#
+# `.ssi_attribution_slot()` takes the wide copy, the attribution the wide
+# read yields, the period's events as the pass judged them, and the dataset
+# as the pass leaves it, and returns the slot. Beside the attribution's own
+# columns it attaches the SSI form's fields the figures read (`infection_type`
+# is already in the attribution; the three `organisms_*` depths,
+# `infection_present`, and `sec_bsi` join from the SSI form), the named-
+# infectious-agent flags, the codes of the findings, and the slot side each
+# code stood in — all a carried SSI would otherwise lose with its findings —
+# the wide verdicts of the rules that judge the form (rules 19 and 49 from
+# the wide pass findings, rule 61 from its own wide run), and the
+# `from_other_period` flag, which stands where the form's own event is no
+# event of the period. A row stands where the dataset keeps the procedure it
+# is attributed to and its patient, and where its own form either stands in
+# the dataset or came from another period: a form the pass removed with its
+# record leaves the slot with it, and the dataset then attributes it as it
+# never was.
+.ssi_attribution_slot <- function(wide, attribution, period_event_keys,
+                                  final, v_wide, v_61) {
+  named <- .findings_naming_infectious_agent(wide$infectiousAgentFindings)
+  own_agent_keys <- named$event_key[named$secondary_bsi %in% FALSE]
+  sec_agent_keys <- named$event_key[named$secondary_bsi %in% TRUE]
+  flagged <- dplyr::bind_rows(
+    v_wide[v_wide$rule_id %in% c(19L, 49L), c("event_key", "rule_id")],
+    v_61[v_61$rule_id == 61L, c("event_key", "rule_id")]) |>
+    dplyr::distinct()
+
+  ssi_items <- intersect(
+    c("infection_present", "sec_bsi", "organisms_superf", "organisms_deep",
+      "organisms_organ"),
+    names(wide$ssiData))
+
+  rows <- attribution |>
+    dplyr::left_join(
+      wide$ssiData |>
+        dplyr::select(dplyr::all_of(c("event_key", ssi_items))),
+      dplyr::join_by("event_key")) |>
+    dplyr::mutate(
+      named_agent = .data$event_key %in% named$event_key,
+      named_own_agent = .data$event_key %in% own_agent_keys,
+      named_sec_agent = .data$event_key %in% sec_agent_keys,
+      from_other_period = !(.data$event_key %in% period_event_keys))
+  rows$flagged_rule_ids <- lapply(
+    lapply(as.character(rows$event_key), function(key)
+      flagged$rule_id[as.character(flagged$event_key) == key]),
+    as.integer)
+
+  # The codes of the form's findings and the slot side each stood in, per
+  # row in the findings' own order: the per-agent readers fold a carried
+  # SSI's findings back in through these (`.ssi_carried_findings()`).
+  rows$named_agent_keys <- lapply(rows$event_key, function(key)
+    as.integer(named$pathogen_key[named$event_key == key]))
+  rows$named_agent_secondary <- lapply(rows$event_key, function(key)
+    as.logical(named$secondary_bsi[named$event_key == key]))
+
+  rows <- rows |>
+    dplyr::filter(
+      .data$attributed_key %in% final$events$event_key,
+      .data$patient_key %in% final$patients$patient_key,
+      .data$from_other_period |
+        .data$event_key %in% final$events$event_key)
+
+  finalize_to_schema(
+    dplyr::select(rows, -"enrollment_key"), ssiAttribution_cols,
+    final$metadata$dataset_options)
+}
+
+# The unflagged rows of a dataset's stored SSI attribution, or `NULL` where
+# the dataset stores none — its member absent, or 0×0 because no validation
+# pass wrote one. A flagged row stands only for a carried SSI: the pass
+# removes an in-period SSI it flags with rules 19 or 49 along with the
+# infection, removes the patient rule 61 flags, and an exempted form emits
+# no finding to flag at all, so only a record of an earlier stay can keep a
+# flagged row. Like every flagged infection it counts nowhere, so the
+# readers below never see it.
+.ssi_attrib_rows <- function(x) {
+  slot <- x$ssiAttribution
+  if (is.null(slot) || ncol(slot) == 0L)
+    return(NULL)
+  slot[vapply(slot$flagged_rule_ids, length, integer(1)) == 0L, ]
+}
+
+# The attribution the SSI figures read: the stored slot's rows where the
+# dataset carries one, the attribution re-computed over what it holds else.
+# NEOIPC-PERMANENT(dataset-format): a persisted dataset from before the slot
+# carries no member and is attributed as it always was; the slot outlives
+# every deployment because the rows it stores stand on stays no later read
+# fetches.
+.ssi_attribution_source <- function(x) {
+  rows <- .ssi_attrib_rows(x)
+  if (is.null(rows)) .ssi_attribution(x) else rows
+}
+
+# The event-shaped rows of the attribution's carried SSIs — the rows whose
+# own form stands on a stay the dataset does not hold, or `NULL` where the
+# dataset stores no slot or none is carried. Each row is the event row of
+# the procedure it is attributed to with the SSI's own key: the SSI stands
+# in that procedure's stay, whose legs, department, and enrolment every
+# figure groups it by. `event_type_key` reads SSI; `sec_bsi` is the form's
+# own answer; and the three `named_*` flags are appended, since the findings
+# a real event of this kind would carry left with its stay. Rows whose
+# attributed procedure the dataset no longer holds drop — with nothing to
+# stand on they count nowhere.
+.ssi_carry_events <- function(x) {
+  rows <- .ssi_attrib_rows(x)
+  if (is.null(rows))
+    return(NULL)
+  carry <- rows[rows$from_other_period, ]
+  if (!nrow(carry))
+    return(tibble::tibble())
+  attributed <- x$events[match(carry$attributed_key, x$events$event_key), ]
+  found <- !is.na(attributed$event_key)
+  carry <- carry[found, ]
+  attributed <- attributed[found, ]
+  if (!nrow(carry))
+    return(tibble::tibble())
+  attributed$event_key <- carry$event_key
+  attributed$event_type_key <-
+    factor("ssi", levels = levels(x$events$event_type_key))
+  attributed$sec_bsi <- as.character(carry$sec_bsi)
+  attributed$named_agent <- carry$named_agent
+  attributed$named_own_agent <- carry$named_own_agent
+  attributed$named_sec_agent <- carry$named_sec_agent
+  attributed
+}
+
+# The findings of the attribution's carried SSIs, shaped like rows of
+# `infectiousAgentFindings`: one row per stored code, under the SSI's own
+# event key and with the slot side the code stood in. Only the codes and
+# their sides were stored; what the findings' susceptibility testing showed
+# left with the form and stands nowhere, so a reader folds in a carried
+# finding as one without results — as it reads an in-period finding whose
+# culture returned none. Rows whose attributed procedure the dataset no
+# longer hold are left in: they join to no event-shaped row and count
+# nowhere, as the events of `.ssi_carry_events()` drop them.
+.ssi_carried_findings <- function(x) {
+  rows <- .ssi_attrib_rows(x)
+  if (is.null(rows))
+    return(NULL)
+  carry <- rows[rows$from_other_period, ]
+  if (!nrow(carry))
+    return(tibble::tibble())
+  tibble::tibble(
+    event_key = rep(carry$event_key, lengths(carry$named_agent_keys)),
+    pathogen_key = unlist(carry$named_agent_keys, use.names = FALSE),
+    secondary_bsi = unlist(carry$named_agent_secondary, use.names = FALSE))
 }
