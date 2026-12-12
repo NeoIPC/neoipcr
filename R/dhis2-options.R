@@ -40,16 +40,23 @@
 #'  enrolments to include: an enrolment is included when its surveillance-end
 #'  form is dated on or before it.
 #' @param birth_weight_from The lowest birth weight (in grams) of patient
-#'  records to include into the dataset.
+#'  records to include into the dataset. A bound is a whole number within R's
+#'  integer range and zero or above; a negative one is refused, and so is a
+#'  `birth_weight_from` above its `birth_weight_to`.
 #' @param birth_weight_to The highest birth weight (in grams) of patient
-#'  records to include into the dataset.
+#'  records to include into the dataset, in the same form as
+#'  `birth_weight_from`.
 #' @param gestational_age_from The lowest gestational age (in completed weeks)
 #'  of patient records to include into the dataset, judged by the total
-#'  gestation days as `include_ineligible_patients` describes.
+#'  gestation days as `include_ineligible_patients` describes. A bound is a
+#'  whole number within R's integer range and zero or above; a negative one is
+#'  refused, and so is a `gestational_age_from` above its `gestational_age_to`.
 #' @param gestational_age_to The highest gestational age (in completed weeks) of
 #'  patient records to include into the dataset, judged by the total
-#'  gestation days as `include_ineligible_patients` describes. The bound
-#'  covers the whole completed week: `31` keeps 31+0 through 31+6.
+#'  gestation days as `include_ineligible_patients` describes. A bound is a
+#'  whole number within R's integer range and zero or above; a negative one is
+#'  refused, and so is a `gestational_age_from` above it. The bound covers the
+#'  whole completed week: `31` keeps 31+0 through 31+6.
 #' @param country_filter ISO 3166 country codes	of the countries the enrolling
 #'  departments are located in to include into the dataset.
 #' @param department_filter NeoIPC department codes of the departments to
@@ -351,15 +358,62 @@ dhis2_dataset_options <- function(
     translate = TRUE,
     locale = NULL)
 {
-  if(is.character(birth_weight_from)) birth_weight_from <- as.integer(birth_weight_from)
-  if(is.character(birth_weight_to)) birth_weight_to <- as.integer(birth_weight_to)
-  if(is.character(gestational_age_from)) gestational_age_from <- as.integer(gestational_age_from)
-  if(is.character(gestational_age_to)) gestational_age_to <- as.integer(gestational_age_to)
+  # A string bound is read as a number, never truncated: `as.integer()` would
+  # turn "1000.7" into 1000 and "-0.5" into 0, and the edition route refuses
+  # those strings, so both do. A string naming a whole number within what
+  # `as.integer()` reads (exponent or hex notation included) becomes its
+  # integer; R's integers end at -2147483647, since -2^31 is only
+  # `NA_integer_`. A missing string is refused as missing, named as the numeric
+  # check names its NA kinds; any other string is refused where it is read, the
+  # option and the given string named.
+  whole_bound <- function(value, name, call = rlang::caller_env()) {
+    if (!is.character(value) || length(value) != 1L)
+      return(value)
+    if (is.na(value))
+      rlang::abort(
+        gettextf("`%s` must be a whole number or `NULL`, not a character `NA`.",
+                 name),
+        class = "neoipcr_invalid_range_options",
+        call = call)
+    parsed <- suppressWarnings(as.numeric(value))
+    if (is.na(parsed) || !is.finite(parsed) || parsed != floor(parsed) ||
+        parsed > .Machine$integer.max || parsed < -.Machine$integer.max)
+      rlang::abort(
+        gettextf("`%s` must be a whole number or `NULL`, not the string \"%s\".",
+                 name, value),
+        class = "neoipcr_invalid_range_options",
+        call = call)
+    as.integer(parsed)
+  }
+  birth_weight_from <- whole_bound(birth_weight_from, "birth_weight_from")
+  birth_weight_to <- whole_bound(birth_weight_to, "birth_weight_to")
+  gestational_age_from <- whole_bound(gestational_age_from, "gestational_age_from")
+  gestational_age_to <- whole_bound(gestational_age_to, "gestational_age_to")
 
-  check_number_whole(birth_weight_from, allow_null = TRUE)
-  check_number_whole(birth_weight_to, allow_null = TRUE)
-  check_number_whole(gestational_age_from, allow_null = TRUE)
-  check_number_whole(gestational_age_to, allow_null = TRUE)
+  # The upper limit is a double: the check reads `max` as a double.
+  max_bound <- as.double(.Machine$integer.max)
+  check_number_whole(birth_weight_from, min = 0, max = max_bound,
+                     allow_null = TRUE,
+                     class = "neoipcr_invalid_range_options")
+  check_number_whole(birth_weight_to, min = 0, max = max_bound,
+                     allow_null = TRUE,
+                     class = "neoipcr_invalid_range_options")
+  check_number_whole(gestational_age_from, min = 0, max = max_bound,
+                     allow_null = TRUE,
+                     class = "neoipcr_invalid_range_options")
+  check_number_whole(gestational_age_to, min = 0, max = max_bound,
+                     allow_null = TRUE,
+                     class = "neoipcr_invalid_range_options")
+  # A `from` above its `to` bounds no patient yet reads like a real range, so it
+  # is refused; equal bounds stand, one gram or one completed week wide.
+  if (!is.null(birth_weight_from) && !is.null(birth_weight_to) &&
+      birth_weight_from > birth_weight_to)
+    rlang::abort(gettext("`birth_weight_from` must not be above `birth_weight_to`."),
+                 class = "neoipcr_invalid_range_options")
+  if (!is.null(gestational_age_from) && !is.null(gestational_age_to) &&
+      gestational_age_from > gestational_age_to)
+    rlang::abort(gettext("`gestational_age_from` must not be above `gestational_age_to`."),
+                 class = "neoipcr_invalid_range_options")
   check_character(country_filter, allow_null = TRUE)
   check_character(department_filter, allow_null = TRUE)
   # A missing code would match a trial group that carries no code.

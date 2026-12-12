@@ -233,10 +233,12 @@ The four main classes span two shapes: dataset lists (`neoipcr_ds`, `neoipcr_rep
 - `infectious_agent_detection_rate_per_inf_type_table` also gains the departments' quartiles of the share tested, `tested_q1` / `tested_q2` / `tested_q3`, with their bootstrap intervals (`tested_q1_ci_lower` and so on) and `tested_quartile_departments`, all `NA` for `bsi`. Each share's quartiles follow the rule of §13.1.1 over the share's own denominator, a department entering with at least 5 infections in it, at 0 without the share's events.
 - The two case-mix figures differ from a department's (§4.2): a reference stores no `frequency` piece; its `density` is computed from the binned values and stored and drawn only between its 2 trim points, so it may hold no rows where no such span remains; its `location_parameters` marks round to their bin except where that bin holds records of at least 3 departments (§13.11.1); and its `scale` runs from the edges of its outermost bins, not from its exact extremes.
 - `metadata$dataset_options$department_filter` is the marker `"applied"` (or `NULL` for an empty filter), never the department codes; the emitted copy is asserted to name no department. `validationSummary` and `reconciliationSummary` are carried as in §4.2.
+- `calculate_reference_data()` takes an `edition` argument: a named list of the four range options (`birth_weight_from`, `birth_weight_to`, `gestational_age_from`, `gestational_age_to`), each a whole number within R's integer range given as an integer, a whole double, or a numeric string, or `NULL` for a side that stays unbounded, naming the birth-weight class or gestational-age range to report. An edition that bounds at least one side runs the calculation over a whole-range import narrowed to its bounds on a fresh cache, and the result states the narrowed range on its stamped options and the whole-range import's effective analysis period; a malformed `edition` aborts with class `neoipcr_invalid_edition` whatever its bounds, and so does a bound edition over an import that already carries a range bound. An edition that bounds nothing runs the plain calculation over the import whatever bounds that import carries. On the options route, `dhis2_dataset_options()` refuses a bound that is negative, fractional, infinite, `NA`, no number at all, or beyond R's integers, whatever its type, and a `from` above its `to`, with class `neoipcr_invalid_range_options`.
+- A dataset with a range — bounds from an `edition` or from the import — stores the summary counts of §4.2 as totals alone, no `pooled_mean` and no departments' `q1`–`q3` (§13.2), stores `n_surgical_patients` and `n_surgical_procedures` as totals alone (§13.9.4), and stores no `n_infections`: its pooled mean and the departments' quartiles are a distribution of the counts over the departments, which with a narrowing's few departments gives those departments' infection counts back.
 
 **Invariants** (in addition to §4.2):
 
-- Computed via `calculate_reference_data()`. Requires `country_key` to be present in metadata (warns otherwise).
+- Computed via `calculate_reference_data()`. Requires `include_patient = "full"` besides the other gates of §4.2: the reference calculation reads `birth_weight` and `total_gestation_days` from the patient table of every dataset it builds, which the pseudonymized tiers do not carry. Requires `country_key` to be present in metadata (warns otherwise). An import that lacks a column the calculation reads is refused with class `neoipcr_unmet_import_options`, naming the columns and the attributes that bring them.
 - Every table's quartiles, their intervals, and their display test take, row by row, the departments and the test of §13.1.1 — a department enters with a positive denominator of the row at or above the minimum (50 days, 5 counts), at 0 without the row's events, and the quartiles are shown where at least 5 departments enter and their median denominator exceeds `scale / pooled` — and give the number of departments that enter a row's quartiles as `quartile_departments`. The surgery table's quartiles (§4.4) follow this rule; only their entry deviates, as §13.9.3 restricts it to the departments that operated in the period. The secondary-BSI table's follow-up quartiles (above) keep rules of their own.
 - Inheritance contract: any generic that dispatches on `neoipcr_rep_ds` also applies to `neoipcr_ref_ds`. Only quartile-specific code paths need `inherits(x, "neoipcr_ref_ds")` checks.
 
@@ -2238,8 +2240,10 @@ records an antibiotic. The dataset's slots `n_surgical_departments`, `n_surgical
 the table: the departments with at least 1 surgical procedure, and the overall row's patients operated on and surgical
 procedures. In `calculate_reference_data()`, their per-department mean and quartiles take every department, one that
 does not operate at 0, each counting its patients operated on and surgical procedures under the same definition, with
-no antibiotic join. The surgery paragraph replaces today's, which says that SSI rates are not calculated; §13.10 gives
-them.
+no antibiotic join. As §13.2 restricts the distribution of the overview counts to the whole range, a reference dataset
+with a birth-weight or gestational-age range stores the totals of `n_surgical_patients` and `n_surgical_procedures`
+alone; a whole-range dataset carries the mean and quartiles. The surgery paragraph replaces today's, which says that SSI
+rates are not calculated; §13.10 gives them.
 
 ### §13.10. Surgical Site Infections per 100 Surgical Procedures
 
@@ -2513,9 +2517,12 @@ The dataset options `birth_weight_from` and `birth_weight_to` of `dhis2_dataset_
 inclusively, in grams, and `gestational_age_from` and `gestational_age_to` the gestational age inclusively, in completed
 weeks, so that `gestational_age_to = 31` keeps 31+6; a patient without a recorded birth weight falls outside every
 birth-weight range, and one without a recorded gestational age outside every gestational-age range. A range narrows the
-whole dataset, so every table and figure of a report built from it counts only the patients within it; no report
-stratifies within itself, and none adjusts for birth weight, days of life, or lengths of stay or calculates the NeoIPC
-Core Protocol's standardized infection rate (version 1.2, section 6.2.4), which the methods texts say. Beside the
+whole dataset, so every table and figure of a report built from it counts only the patients within it. An edition states
+the effective analysis period of the whole-range import it narrows, computed before the narrowing, so that every edition
+of one import states the same period, where an import narrowed through the options states the period its own narrowing
+leaves it; no report stratifies within itself, and none adjusts for birth weight, days of life, or
+lengths of stay or calculates the NeoIPC Core Protocol's standardized infection rate (version 1.2, section 6.2.4), which
+the methods texts say. Beside the
 overall Reference Report stand those of 2 of the protocol's 4 birth-weight classes and of 2 ranges of gestational age,
 each with a reference dataset of its own:
 
