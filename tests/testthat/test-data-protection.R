@@ -368,3 +368,49 @@ test_that("assert_serializable_dataset_options refuses a data frame and, for ref
   expect_invisible(neoipcr:::assert_serializable_dataset_options(
     marked, allow_department_filter = FALSE))
 })
+
+# --- Edition recount slots: the kept content stays trimmed ---------------
+
+test_that("assert_data_protection aborts when a recount slot carries a column beyond its kept shape", {
+  # The recount reads keys and judge columns only: the exempted findings
+  # without the value their exception is taken on, the class values only as
+  # the returned patients table carries them, the log without the repaired
+  # value and its audit fields.
+  leaked <- base_ds
+  leaked$patients <- leaked$patients |>
+    dplyr::select(!tidyselect::any_of(
+      c("birth_weight", "total_gestation_days", "gest_age")))
+  leaked$editionClassValues <- tibble::tibble(
+    patient_key = 1L, birth_weight = 1200L,
+    total_gestation_days = 210L, gest_age = "30+0")
+  expect_error(guard_with(leaked), "editionClassValues")
+
+  leaked <- base_ds
+  leaked$validationExempted <- tibble::tibble(
+    rule_id = 58L, patient_key = 1L, enrollment_key = NA_integer_,
+    event_key = NA_integer_,
+    context = list(tibble::tibble(gest_age = "30+7")))
+  expect_error(guard_with(leaked), "validationExempted")
+
+  leaked <- base_ds
+  leaked$reconciliationLog <- tibble::tibble(
+    reconciliation_id = 3L, action = "repair", patient_key = 1L,
+    enrollment_key = NA_integer_, event_key = NA_integer_,
+    total_gestation_days = 210L)
+  expect_error(guard_with(leaked), "reconciliationLog")
+
+  # Slots in the shapes the import keeps pass — among them the class values
+  # stripped to keys beside a patients table without the attributes.
+  trimmed <- base_ds
+  trimmed$patients <- trimmed$patients |>
+    dplyr::select(!tidyselect::any_of(
+      c("birth_weight", "total_gestation_days", "gest_age")))
+  trimmed$editionClassValues <- tibble::tibble(patient_key = 1L)
+  trimmed$validationExempted <- tibble::tibble(
+    rule_id = 58L, patient_key = 1L, enrollment_key = NA_integer_,
+    event_key = NA_integer_)
+  trimmed$reconciliationLog <- tibble::tibble(
+    reconciliation_id = 3L, action = "repair", patient_key = 1L,
+    enrollment_key = NA_integer_, event_key = NA_integer_)
+  expect_no_error(guard_with(trimmed))
+})

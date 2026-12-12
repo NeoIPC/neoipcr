@@ -6,9 +6,11 @@
 #' empty filter, which the import does not apply, leaves as `NULL` — so
 #' reference data names neither the records a list exempted nor the
 #' departments it was built from. `validationSummary` is the dataset's
-#' validation summary (see [import_dhis2()]); a dataset without it is
-#' refused. `reconciliationSummary` is the dataset's reconciliation summary
-#' (see [import_dhis2()]), `NULL` for a dataset written before the summary
+#' validation summary (see [import_dhis2()]), or, where a non-NULL `edition`
+#' narrowed the import, that part's own recount of it (see `edition`); a
+#' dataset without it is refused. `reconciliationSummary` is the dataset's
+#' reconciliation summary (see [import_dhis2()]), the part's recount under an
+#' `edition` likewise, `NULL` for a dataset written before the summary
 #' existed; a summary of another shape is refused. `withheld` is the dataset's
 #' index of the cells its report withholds — the rows, counts, figures, and
 #' numbers of patients it does not print — named by coordinate and never by
@@ -57,11 +59,30 @@
 #' the version of neoipcr that calculated the result.
 #'
 #' @param x The neoipcr_ds object containing the data
+#' @param edition A named list of range options (`birth_weight_from`,
+#'   `birth_weight_to`, `gestational_age_from`, `gestational_age_to`), each a
+#'   whole number given as an integer, a whole double, or a numeric string,
+#'   naming the birth-weight class or gestational-age range to
+#'   report; `NULL` (the default) reports the whole import. A non-NULL `edition`
+#'   runs the reference calculation over `x` narrowed to those bounds on a fresh
+#'   cache and requires a whole-range import (one that carries no range bound of
+#'   its own); a malformed `edition` or an already-bound import aborts with class
+#'   `neoipcr_invalid_edition`. The narrowed run recounts the part's own
+#'   `validationSummary` and `reconciliationSummary`, since what the whole-range
+#'   import recorded of the patients the bounds drop says nothing about the
+#'   part; an import missing the kept content its populated summary
+#'   recounts from, or keeping it in a shape this version's import does
+#'   not write, aborts with class
+#'   `neoipcr_edition_needs_kept_slots` — import it again at the whole
+#'   range. Every run, `edition` or none, aborts with class
+#'   `neoipcr_unmet_import_options` when the patient table lacks `birth_weight`
+#'   or `total_gestation_days`, which the reference calculation reads for every
+#'   dataset it builds.
 #' @param use_cache Use the cache
 #'
 #' @returns A NeoIPC reference data set
 #' @export
-calculate_reference_data <- function(x, use_cache = TRUE) {
+calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
   check_neoipcr_ds(x)
   # Three-valued gates all need to be non-"no" for the reference
   # pipeline: department grouping, per-patient / per-enrollment / per-
@@ -80,6 +101,18 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
   assert_hierarchy_pair(x, fn_name = "calculate_reference_data")
   .warn_unknown_infectious_agent_codes(x)
 
+  # A class or range edition runs the whole calculation over the import narrowed
+  # to its bounds, on a fresh cache so the builders recompute the denominators
+  # over the part rather than reuse the whole range's. The reference calculation
+  # reads the birth-weight and gestational-age columns of the patient table on
+  # every run, edition or no edition (reference-withholding.R).
+  edition_bounds <- .edition_to_bounds(edition)
+  .assert_reference_import_columns(x)
+  if (!is.null(edition_bounds)) {
+    .assert_whole_range_import(x)
+    x <- .narrow_edition_import(x, edition_bounds)
+  }
+
   # `metadata$countries` is always a tibble under the three-mode schema
   # contract; gate on the key column instead of null-ness. Under "no" the
   # tibble is 0×0 so `country_key` is absent.
@@ -88,55 +121,92 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
       "Data is missing country metadata; the resulting dataset cannot be used to create reference reports.",
       namespace = "neoipcr")
 
+  # The dataset's range decides what it stores (§13.2, at the overview slots):
+  # a dataset narrowed to a class or range stores no distribution of the counts
+  # over the departments, so its per-department risk population and the
+  # quantiles of the counts are computed for the whole range only.
+  range_bound <- .import_has_range_bound(x)
+
   pd <- get_risk_time(x, use_cache = use_cache)$patient_days
+  # pd_dept stands under quartile_departments whatever the range; its quantile
+  # and pooled mean only for the whole range.
   pd_dept <- get_risk_time(
     x,
     group_cols = "enrollment_department_key",
     use_cache = use_cache)$patient_days
-  pd_q <- pd_dept |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
+  pd_q <- NULL
 
   rp <- x |>
     get_risk_population(use_cache = use_cache)
-  rp_dept <- x |>
-    get_risk_population(group_cols = "enrollment_department_key", use_cache = use_cache)
-  pat_q <- rp_dept$n_patients |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
-  enr_q <- rp_dept$n_enrollments |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
+  rp_dept <- NULL
+  pat_q <- NULL
+  enr_q <- NULL
+  if (!range_bound) {
+    pd_q <- pd_dept |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+    rp_dept <- x |>
+      get_risk_population(group_cols = "enrollment_department_key", use_cache = use_cache)
+    pat_q <- rp_dept$n_patients |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+    enr_q <- rp_dept$n_enrollments |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+  }
 
   # The dataset's surgical counts stand on the surgery table's denominator:
-  # their totals are the overall row's of the table, and their
-  # per-department mean and quartiles take every department, one that does
-  # not operate at 0 (§13.9.4).
+  # their totals are the overall row's of the table, and §13.9.4 takes every
+  # department, one that does not operate at 0, for their per-department mean
+  # and quartiles — which a range dataset does not store (§13.2, at the
+  # overview slots below).
   surgery_counts <- x |>
     get_surgery_counts(use_cache = use_cache)
   surgery_counts_by_dept <- x |>
     get_surgery_counts(
       group_cols = "enrollment_department_key",
       use_cache = use_cache)
-  surgery_by_dept <- surgery_counts_by_dept |>
-    dplyr::full_join(
-      x$enrollments |>
-        dplyr::select(enrollment_department_key = "department_key") |>
-        dplyr::distinct(),
-      dplyr::join_by("enrollment_department_key")) |>
-    dplyr::mutate(
-      n_patients_operated = tidyr::replace_na(.data$n_patients_operated, 0L),
-      n_operations = tidyr::replace_na(.data$n_operations, 0L))
-  sur_pat_q <- surgery_by_dept$n_patients_operated |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
-  sur_proc_q <- surgery_by_dept$n_operations |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
+  surgery_by_dept <- NULL
+  sur_pat_q <- NULL
+  sur_proc_q <- NULL
+  if (!range_bound) {
+    surgery_by_dept <- surgery_counts_by_dept |>
+      dplyr::full_join(
+        x$enrollments |>
+          dplyr::select(enrollment_department_key = "department_key") |>
+          dplyr::distinct(),
+        dplyr::join_by("enrollment_department_key")) |>
+      dplyr::mutate(
+        n_patients_operated = tidyr::replace_na(.data$n_patients_operated, 0L),
+        n_operations = tidyr::replace_na(.data$n_operations, 0L))
+    sur_pat_q <- surgery_by_dept$n_patients_operated |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+    sur_proc_q <- surgery_by_dept$n_operations |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+  }
 
   ds_opts <- serializable_dataset_options(
     x$metadata$dataset_options, keep_department_filter = FALSE)
   assert_serializable_dataset_options(ds_opts, allow_department_filter = FALSE)
+
+  # §13.2: a reference dataset with a birth-weight or gestational-age range
+  # stores the totals of its counts alone. With the few departments that
+  # survive a narrowing, the pooled mean and the quartiles give the
+  # departments' sizes back; only a whole-range dataset carries the
+  # distribution. `quartile_departments` is a department count, not a
+  # distribution over the departments, and stands whatever the range. The
+  # surgical counts store their totals alone as well (§13.9.4 beside §13.2).
+  distribution_fields <- function(counts, quartiles) {
+    if (range_bound)
+      return(list())
+    list(
+      pooled_mean = counts |> mean() |> round() |> as.integer(),
+      q1 = quartiles[1],
+      q2 = quartiles[2],
+      q3 = quartiles[3])
+  }
 
   n_infections <- dplyr::bind_rows(
     dplyr::bind_cols(
@@ -186,52 +256,23 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
       n_departments = x$enrollments$department_key |> unique() |> length(),
       n_patients = tibble::tibble(
         total = rp$n_patients,
-        pooled_mean = rp_dept$n_patients |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = pat_q[1],
-        q2 = pat_q[2],
-        q3 = pat_q[3]),
+        !!!distribution_fields(rp_dept$n_patients, pat_q)),
       n_enrollments = tibble::tibble(
         total = rp$n_enrollments,
-        pooled_mean = rp_dept$n_enrollments |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = enr_q[1],
-        q2 = enr_q[2],
-        q3 = enr_q[3]),
+        !!!distribution_fields(rp_dept$n_enrollments, enr_q)),
       n_patient_days = tibble::tibble(
         total = pd,
-        pooled_mean = pd_dept |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = pd_q[1],
-        q2 = pd_q[2],
-        q3 = pd_q[3],
+        !!!distribution_fields(pd_dept, pd_q),
         quartile_departments = sum(
           pd_dept >= quartile_minimum_denominator[["days"]])),
       n_surgical_departments = nrow(surgery_counts_by_dept),
       n_surgical_patients = tibble::tibble(
         total = surgery_counts$n_patients_operated,
-        pooled_mean = surgery_by_dept$n_patients_operated |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = sur_pat_q[1],
-        q2 = sur_pat_q[2],
-        q3 = sur_pat_q[3]),
+        !!!distribution_fields(
+          surgery_by_dept$n_patients_operated, sur_pat_q)),
       n_surgical_procedures = tibble::tibble(
         total = surgery_counts$n_operations,
-        pooled_mean = surgery_by_dept$n_operations |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = sur_proc_q[1],
-        q2 = sur_proc_q[2],
-        q3 = sur_proc_q[3]),
+        !!!distribution_fields(surgery_by_dept$n_operations, sur_proc_q)),
       n_infections = n_infections,
       n_patients_with_severe_infection =
         .get_severe_infection_patient_count(x, use_cache),
