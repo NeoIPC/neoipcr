@@ -204,6 +204,20 @@ test_that("get_benchmark_data carries each dataset's withheld coordinates under 
     benchmark$withheld$ref, "birth_weight_figure", part = "density"))
 })
 
+test_that("the benchmark refuses an unnamed dataset that carries withheld marks", {
+  # An unnamed dataset's marks ride under the empty name, which reads back
+  # as nothing: neither the blanking before a join nor the check after it
+  # finds them, and a report cannot tell the dataset's cells from another's.
+  # The call refuses the dataset.
+  ds <- make_calc_test_ds()
+  own <- withhold_cells(
+    calculate_department_data(ds, use_cache = FALSE),
+    "n_patients", part = "total")
+  expect_error(
+    suppressWarnings(get_benchmark_data(own)),
+    class = "neoipcr_unnamed_benchmark_dataset")
+})
+
 test_that("a dataset without a withheld index contributes no withheld entry to the benchmark", {
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
@@ -830,12 +844,14 @@ test_that("every withholdable table slot names its key columns and they stand in
   # withholdable neither by row (its keys are unknown) nor whole (its non-numeric
   # key columns would not be blanked). A `*_table` result slot added without an
   # entry trips this. The guard enumerates the real result tables — each
-  # `*_table` and `n_infections`, the slots a coordinate can key by row — not the
-  # summaries or the index, which no coordinate names.
+  # `*_table`, `n_infections`, and the contributors' entries, the slots a
+  # coordinate can key by row — not the summaries or the index, which no
+  # coordinate names.
   own <- calculate_department_data(make_calc_test_ds(), use_cache = FALSE)
   ref <- calculate_reference_data(make_calc_test_ds(), use_cache = FALSE)
   kc <- neoipcr:::.withheld_key_columns
-  withholdable <- function(slot) grepl("_table$", slot) || identical(slot, "n_infections")
+  withholdable <- function(slot)
+    grepl("_table$", slot) || slot %in% c("n_infections", "table_contributors")
   for (ds in list(own, ref))
     for (slot in names(ds)) {
       if (!is.data.frame(ds[[slot]]) || !withholdable(slot))

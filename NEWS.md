@@ -18,6 +18,30 @@ section above it for the next changes.
   even for an absurd week: the completed week is multiplied by seven in double,
   whose day count never overflows to the `NA` that integer arithmetic produced
   near its ceiling, which emptied the cohort behind an integer-overflow warning.
+* A reference dataset now carries, beside its tables, the contributors of
+  every pooled table (API design §13.1.6) in a `table_contributors` slot,
+  keyed by `table`, `abr`, and `row`: the departments `n_departments` and the
+  patients `n_patients` that contribute to a pooled figure — a positive
+  denominator in at least one of the rows it pools over, each patient record
+  once for the table. Each table keeps one whole-table entry (`abr` and `row`
+  `NA`) counting each patient once across its rows, and an entry per row
+  besides, counting that row's own contributors: a row whose figure pools over
+  the table's whole denominator carries the table's counts under its row id,
+  and a row that pools over fewer — a device, an infection type, a
+  resistance-rate node, a completeness test, a per-agent node over its in-tree
+  detections, the usage table's Access-share row over the substance-days or its
+  patient-day rows over the day contributors its own entry joins with the
+  patients holding substance-days, or a density row of §13.8.5 over its
+  leave-out — carries those fewer. The slot names no
+  department and neither number lists departments or patients; a
+  `withhold_cells()` coordinate blanks an entry's whole pair or, with part
+  `n_patients`, the number of patients alone, so a report can state its
+  departments while withholding its patients. No benchmark joins the counts
+  into a compared table; `get_benchmark_data()` carries the reference's frame
+  unjoined under its name, withheld marks included, and now refuses a dataset
+  passed without a name where it carries a withheld index or these
+  contributors (`neoipcr_unnamed_benchmark_dataset`), since every reference
+  dataset now carries contributors.
 * The incidence-density table now carries the sepsis/BSI and the NEC by kind.
   The rows `bsi_recognized`, `bsi_commensal`, and `bsi_clinical` divide the
   sepsis by its blood culture and by the infectious agent its own slots name:

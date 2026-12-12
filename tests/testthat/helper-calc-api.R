@@ -2,10 +2,12 @@
 # use `groups_tables()`, `tree_tables()`, and `benchmark_warnings()` too.
 
 # The tables of a calculated dataset: every slot but its metadata, the import's
-# summaries, and the index of the cells it withholds.
+# summaries, and the two companions that define no rates and carry no stamp, the
+# index of the cells it withholds and the contributors of its pooled tables.
 calculated_tables <- function(calculated)
   setdiff(names(calculated),
-          c("metadata", "validationSummary", "reconciliationSummary", "withheld"))
+          c("metadata", "validationSummary", "reconciliationSummary", "withheld",
+            "table_contributors"))
 
 # The tables that read the tree of the infectious-agent list over the
 # reporting groups, those that read it over the full ontology, those that

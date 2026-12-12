@@ -30,9 +30,17 @@ a withheld cell is told from one the dataset lacks only by its standing in
 the index; a dataset that withholds nothing contributes no entry, so the
 slot serializes to \verb{[]} when no dataset suppresses a cell and to an object
 keyed by dataset name otherwise, as \code{validationSummary} and
-\code{reconciliationSummary} do. \code{not_comparable} holds one row per table and
-dataset not joined: \code{table}, the table's slot, and \code{dataset}, the dataset's
-name.
+\code{reconciliationSummary} do. \code{table_contributors} holds a dataset's
+contributors' entries (API design §13.1.6) under its name, carried
+unjoined and with their withholding marks, since §13.11.2 gives a Partner
+Report the reference's contributors without their patients where it
+withholds their number; only a reference dataset has the slot, so the
+others contribute no entry, and it serializes to \verb{[]} where no dataset
+contributes one. A dataset carrying either its marks or its contributors
+must be named: the call refuses an unnamed one, whose entry would ride
+under the empty name no reader can retrieve. \code{not_comparable} holds one
+row per table and dataset not joined: \code{table}, the table's slot, and
+\code{dataset}, the dataset's name.
 }
 \description{
 Creates a NeoIPC benchmark data set from department report datasets and a
