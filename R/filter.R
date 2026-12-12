@@ -208,13 +208,13 @@ filter_patients <- function(
   # week: `to = 31` keeps 31+0 through 31+6 (days 217 to 223) and drops 32+0.
   # The arithmetic stays in double, with no `1L` or `7L`. Integer arithmetic
   # overflows from week 306783378 up, turning the bound into `NA_integer_` and
-  # emptying the cohort behind an integer-overflow warning. A double holds the
-  # product exactly for every bound that can move a comparison: the option
-  # validator takes whole numbers up to 2^52, and past week 1286742750677283
-  # its double product exceeds 2^53 and can round by a day, but that cutoff
-  # already stands past the largest day count the integer-class
-  # `total_gestation_days` can hold, so such a bound keeps the whole cohort and
-  # the rounding drops no row.
+  # emptying the cohort behind an integer-overflow warning. That overflow point
+  # stands below the largest bound the validator accepts (R's integer maximum,
+  # 2147483647), so a double is needed: it holds every accepted bound's product
+  # exactly, since that bound's `(to + 1) * 7` is at most 15032385536, well
+  # under 2^53. That largest product already stands past the largest day count
+  # the integer-class `total_gestation_days` can hold, so a bound that high
+  # keeps the whole cohort and no rounding can drop a row.
   if(!is.null(gestational_age_to))
     patients <- patients |>
       dplyr::filter((!!gestation_days) < ((gestational_age_to + 1) * 7))

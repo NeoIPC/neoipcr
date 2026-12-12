@@ -114,6 +114,7 @@ When adding or renaming an `R/*.R` file, update its line below and its [R code r
 - `calc-rates.R`: rate and count computers
 - `calc-ssi-rate.R`: SSI rate disclosure control (minimum cell, pooling, cascade)
 - `calc-denominators.R`: denominators
+- `reference-withholding.R`: edition validation, narrowing, division denominators, and the §13.11.2 joint withholding rules for a birth-weight class or gestational-age range
 - `calc-procedure-categories.R`: procedure categories
 - `scales.R`: birth-weight and gestational-age bins
 - `cache.R`: cache primitives

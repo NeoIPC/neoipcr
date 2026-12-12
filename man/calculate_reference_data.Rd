@@ -4,10 +4,34 @@
 \alias{calculate_reference_data}
 \title{Calculate a NeoIPC reference data set}
 \usage{
-calculate_reference_data(x, use_cache = TRUE)
+calculate_reference_data(x, edition = NULL, use_cache = TRUE)
 }
 \arguments{
 \item{x}{The neoipcr_ds object containing the data}
+
+\item{edition}{The birth-weight class or gestational-age range to report:
+one of the published edition names (\code{"500–999 g"}, \code{"1000–1499 g"},
+\code{"24–27 weeks"}, \code{"28–31 weeks"}), or a named list of range options
+(\code{birth_weight_from}, \code{birth_weight_to}, \code{gestational_age_from},
+\code{gestational_age_to}), each a whole number within R's integer range given
+as an integer, a whole double, or a numeric string, or \code{NULL} naming the
+side that stays unbounded; \code{NULL} (the default) reports the whole import.
+A malformed \code{edition} aborts with class \code{neoipcr_invalid_edition} whatever
+its bounds. An edition that bounds at least one side runs the reference
+calculation over \code{x} narrowed to those bounds on a fresh cache, states the
+whole-range import's effective analysis period, and requires a
+whole-range import (one that carries no range bound of its own), so an
+already-bound import aborts with the same class; an edition that bounds
+nothing runs the plain calculation over \code{x} whatever bounds \code{x} carries.
+Of these, only the bounds of the four published reports — a name's, or a
+list matching one of them, whichever order it names its options in —
+enter the joint rules of API-DESIGN.md §13.11.2, which withhold rows,
+counts, and figures in the per-class reports; any other bounds calculate
+a report that withholds nothing.
+Every run, \code{edition} or none, aborts with class
+\code{neoipcr_unmet_import_options} when the patient table lacks \code{birth_weight}
+or \code{total_gestation_days}, which the reference calculation reads for every
+dataset it builds.}
 
 \item{use_cache}{Use the cache}
 }
@@ -30,11 +54,13 @@ numbers of patients it does not print — named by coordinate and never by
 value; a dataset as calculated carries it empty.
 }
 \details{
-The dataset must have been imported with \code{include_department},
-\code{include_patient}, and \code{include_enrollment} not \code{"no"} and with
+The dataset must have been imported with \code{include_department} and
+\code{include_enrollment} not \code{"no"}, with \code{include_patient = "full"}, and with
 \code{include_event = "full"} (see \code{\link[=dhis2_dataset_options]{dhis2_dataset_options()}}): the
 infectious-agent figures read the findings' \code{pathogen_key}, which the
-\code{"pseudo"} tier leaves out. Another dataset is refused with an error of
+\code{"pseudo"} tier leaves out, and the reference calculation reads the patient
+table's \code{birth_weight} and \code{total_gestation_days}, which only the \code{"full"}
+patient tier carries. Another dataset is refused with an error of
 class \code{neoipcr_unmet_import_options}.
 
 Where the findings hold codes the NeoIPC infectious-agent list lacks, a
