@@ -327,25 +327,30 @@ test_that("same-date procedures leave together once one leaves for a present-at-
 })
 
 test_that("a voided present-at-surgery SSI leaves no peer and is not counted", {
-  # A present-at-surgery SSI that the attribution voids was never in the rate, so
-  # the rows never lost it and `n_present_at_surgery` does not count it (§13.10.1:
-  # a voided SSI removes nothing). Procedure A (day 5) carries the eligible
-  # present-at-surgery SSI X and leaves; the later SSI P (day 25), attributed to A
-  # too, is voided by the ungrouped procedure C (day 15), which voids the window it
-  # would open.
-  # Only X counts, so the overall, abdominal and clean-contaminated rows each hold
-  # one, not two.
+  # A present-at-surgery SSI that the attribution voids was never in the rate, so it
+  # seeds no removal and `n_present_at_surgery` does not count it (§13.10.1: a voided
+  # SSI removes nothing). Procedure A (day 5, grouped) carries the eligible
+  # present-at-surgery SSI X (day 10) and leaves. Procedure C (day 15, a code no group
+  # takes) and grouped procedure D (also day 15) are the same-date candidates of the
+  # later present-at-surgery SSI P (day 25); C's date voids P, so P is not one the
+   # rate counts. D is a grouped candidate of P that nothing else removes, and the only
+   # same-date candidate the denominator holds (procedure C takes no group, so it stands
+   # in no cell): seeding the leaving set from the voided P would drop D and take the
+   # overall row to 0 procedures; because P seeds nothing, D stands at 1. Only the eligible
+  # present-at-surgery SSIs seed the removal, and X alone counts present, so every row
+  # holds one present-at-surgery SSI, not two.
   wc <- \(v) factor(v, levels = c("1", "2", "3", "4"))
   ds <- make_test_ds(
     patients = make_test_patients(1), enrollments = make_test_enrollments(1),
-    events = make_test_events(n = 4L, enrollment_keys = rep(1L, 4L),
-      patient_keys = rep(1L, 4L), event_type_keys = c("pro", "pro", "ssi", "ssi"),
-      occurredAt = as.Date("2024-01-01") + c(5L, 15L, 10L, 25L),
-      enrollment_department_key = rep(1L, 4L)),
-    surgeryData = make_test_surgery_data(1:2,
-      main_procedure_code = c("PAK.FC.AA", "ZZZ.ZZ.ZZ"),
-      wound_class = wc(c("2", "2")), primary_closure = c(TRUE, TRUE)),
-    ssiData = make_test_ssi_data(3:4, infection_type = attrib_ssi_type(c("1", "1")),
+    events = make_test_events(n = 5L, enrollment_keys = rep(1L, 5L),
+      patient_keys = rep(1L, 5L),
+      event_type_keys = c("pro", "pro", "pro", "ssi", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(5L, 15L, 15L, 10L, 25L),
+      enrollment_department_key = rep(1L, 5L)),
+    surgeryData = make_test_surgery_data(1:3,
+      main_procedure_code = c("PAK.FC.AA", "ZZZ.ZZ.ZZ", "PAK.FC.AA"),
+      wound_class = wc(c("2", "2", "2")), primary_closure = c(TRUE, TRUE, TRUE)),
+    ssiData = make_test_ssi_data(4:5, infection_type = attrib_ssi_type(c("1", "1")),
       infection_present = c(TRUE, TRUE)))
   tbl <- get_ssi_rate_table(ds)
   group <- tbl[tbl$row_kind == "group" & tbl$level == "abdominal_surgery", ]
@@ -353,10 +358,37 @@ test_that("a voided present-at-surgery SSI leaves no peer and is not counted", {
                    tbl$parent_group == "abdominal_surgery" &
                    tbl$level == "clean_contaminated", ]
   overall <- tbl[tbl$row_kind == "overall", ]
-  expect_identical(unname(overall$n_procedures), 0L)
+  # D stands: the voided P seeds no removal, so the grouped candidate it would have
+  # pulled in is kept. Dropping the eligibility guard on the leaving-set seed drops
+  # grouped D, taking both rows to 0 procedures (procedure C takes no group, so it
+  # stands in no cell and its removal would change nothing).
+  expect_identical(unname(overall$n_procedures), 1L)
+  expect_identical(unname(group$n_procedures), 1L)
   expect_identical(unname(overall$n_present_at_surgery), 1L)
   expect_identical(unname(group$n_present_at_surgery), 1L)
   expect_identical(unname(stratum$n_present_at_surgery), 1L)
+})
+
+test_that("a voided present-at-surgery SSI attributed to a leaving procedure is not counted", {
+  # The eligibility filter of the present-at-surgery count is pinned here: a
+  # voided present-at-surgery SSI must place no count even when it is attributed
+  # to a procedure that left. Procedure A (day 5, grouped) carries the eligible
+  # present-at-surgery SSI X (day 10) and leaves; ungrouped procedure C (day 15)
+  # voids the later present-at-surgery SSI P (day 25), which the attribution
+  # attributes to A. A's leaving puts P's attributed procedure in the removed set,
+  # so only the eligible-or-death-procedure filter keeps the voided P out of the
+  # count. Replacing that filter with TRUE counts P too, taking the overall
+  # n_present_at_surgery to 2 (§13.10.1: a voided SSI is not one the rate counts).
+  ds <- attrib_ds(
+    procedures = list(
+      attrib_procedure(day = 5L, main = "PAK.FC.AA"),
+      attrib_procedure(day = 15L, main = "ZZZ.ZZ.ZZ")),
+    ssis = list(
+      attrib_ssi(day = 10L, type = "1", present = TRUE),
+      attrib_ssi(day = 25L, type = "1", present = TRUE)))
+  tbl <- get_ssi_rate_table(ds)
+  overall <- tbl[tbl$row_kind == "overall", ]
+  expect_identical(unname(overall$n_present_at_surgery), 1L)
 })
 
 test_that("a voided non-present SSI does not pull its co-holder into the leaving set", {

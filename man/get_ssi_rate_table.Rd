@@ -7,7 +7,11 @@
 get_ssi_rate_table(x, use_cache = TRUE)
 }
 \arguments{
-\item{x}{A \code{neoipcr_ds} dataset.}
+\item{x}{A \code{neoipcr_ds} imported with \code{include_enrollment = "full"} and
+\code{include_event = "full"}, and with \code{include_patient} and
+\code{include_department} not \code{"no"}: the events table's own columns, the stay's
+department, the enrolment status the cancelled-stay exclusion reads and the
+patient key the rows cluster on are what its cells read.}
 
 \item{use_cache}{Use the per-dataset cache to short-circuit recomputation.}
 }
@@ -25,10 +29,13 @@ to the row's procedures over the row's surgical procedures, per 100, with
 its gamma interval and the flag for an effective count of SSIs below 16. The
 procedures on the date of a surveillance end that records death and those to
 which an SSI present at surgery is attributed leave the rate with their SSI;
-the SSIs present at surgery the rows lose stand in \code{n_present_at_surgery}
-(§13.10.3). A surgical procedure on a cancelled stay leaves too, as the
-attribution reads only the completed forms of stays that are not cancelled and
-so judges no SSI for one (§13.1.5). The table builds and stores the whole row
+the SSIs present at surgery that leave the rate with their procedure stand in
+\code{n_present_at_surgery}, the pair a death-date procedure takes included
+whatever its codes (§13.10.3). A surgical procedure on a cancelled stay leaves
+too, and a surgery form not yet completed stands in no cell, as the
+attribution reads only the completed forms of stays a cancellation did not
+end and so judges no SSI for
+either (§13.10.1). The table builds and stores the whole row
 set for the dataset:
 the overall row, its three depths, and every procedure group in fixed order,
 an empty group at 0 procedures and no rate (§13.10.4), with the strata and

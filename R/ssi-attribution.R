@@ -79,8 +79,11 @@
 #   SSI — `holder_keys`' first entry, or the death-date procedure of
 #   decision 5, whose flag `attributed_is_death_procedure` then stands — and
 #   its date; `NA` where nothing takes it.
-# - `same_date_keys`: the holders of the attributed date, the attributed
-#   procedure among them; `other_holder_keys`: the holders of earlier dates.
+# - `same_date_keys`: the procedures placed on the attributed date, the
+#   attributed procedure among them. Where its windows take the SSI these are
+#   its same-date holders; for the decision 5 pair they are the procedures on
+#   the date of death, though `holder_keys` is empty there.
+#   `other_holder_keys`: the holders of earlier dates, empty for the pair.
 # - `voided` and `voided_by_key`: decision 7, the voiding procedure the
 #   first by date and key where several void.
 # - `eligible`: the SSI has a procedure that took it and the attribution

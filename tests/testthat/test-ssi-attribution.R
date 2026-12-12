@@ -353,6 +353,24 @@ test_that("a procedure on the date of death takes only an SSI present at its sur
   expect_true(c_row$eligible)
 })
 
+test_that("the death pair carries every placed procedure of the death date as its same-date set", {
+  # The SSI present at the surgery of the date of death is attributed to one
+  # procedure of that date, but the pair's same-date set holds every placed
+  # procedure of that date, not only the attributed one. The shared levels those
+  # procedures stand in then place the pair's present-at-surgery count exactly as an
+  # eligible SSI's candidates do. A set read only from the attributed key would name
+  # the lone key here.
+  a <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA"),
+                      attrib_procedure(day = 20L, main = "PAM.MK.AA",
+                                       description = "Second procedure")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L))
+  expect_true(a$attributed_is_death_procedure)
+  expect_equal(a$attributed_key, 1L)
+  expect_false(a$eligible)
+  expect_equal(sort(a$same_date_keys[[1]]), c(1L, 2L))
+})
+
 test_that("a procedure on the date of death voids nothing", {
   # The voiding skips the death date as opening and ending do: the SSI of
   # that date keeps the attribution the earlier window gave it.

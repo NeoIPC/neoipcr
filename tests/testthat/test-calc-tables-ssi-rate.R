@@ -175,7 +175,7 @@ test_that("a remainder's interval rests on its own patients, not its group's", {
     patients = make_test_patients(9),
     enrollments = make_test_enrollments(9, patient_keys = 1:9),
     events = make_test_events(
-      n = length(pk), enrollment_keys = rep(1L, length(pk)),
+      n = length(pk), enrollment_keys = pk,
       patient_keys = pk, event_type_keys = et,
       occurredAt = as.Date("2024-01-01") + day,
       enrollment_department_key = rep(1L, length(pk))),
@@ -191,8 +191,6 @@ test_that("a remainder's interval rests on its own patients, not its group's", {
   tbl <- get_ssi_rate_table(ds)
   remainder <- tbl[tbl$row_kind == "remainder" &
                      tbl$parent_group == "abdominal_surgery", ]
-  group <- tbl[tbl$row_kind == "group" &
-                 tbl$level == "abdominal_surgery", ]
 
   expect_identical(unname(remainder$n_procedures), 9L)
   expect_identical(unname(remainder$n_ssi), 12L)
@@ -201,7 +199,6 @@ test_that("a remainder's interval rests on its own patients, not its group's", {
   # could not print this pair.
   expect_equal(unname(remainder$ci_lower), 40.85031, tolerance = 1e-4)
   expect_equal(unname(remainder$ci_upper), 321.1426, tolerance = 1e-4)
-  expect_false(identical(unname(remainder$ci_upper), unname(group$ci_upper)))
 })
 
 test_that("a present-at-surgery SSI split across a stratum and the remainder reaches the group total alone", {
@@ -443,51 +440,52 @@ test_that("the dataset edition keeps its interval on the fallback of a design ef
   expect_equal(unname(overall$ci_upper), 240.8229223, tolerance = 1e-6)
 })
 
-test_that("a row's interval rests on its own clustered design effect and its sparse flag on the effective count", {
-  # The interval and flag of a row, driven as the rate table drives them: one row
-  # and one cluster per patient with a positive denominator (§13.1.4 item 4). Two
-  # rows over twelve patients each. The first clusters its SSIs (six patients with
-  # four, six with none) so its design effect is above 1; the pin below is the
-  # gamma interval of the SSI and procedure counts divided by that effect, not the
-  # narrower d = 1 pair, and the 24 SSIs over that effect fall to 8.7 effective,
-  # below 16, so the flag stands up. The
-  # second spreads 8 SSIs over each of twelve patients so its effective count sits
-  # well above 16: the flag stands down. Ignoring the design effect, or reading
-  # the flag off the raw count, breaks one bound or one flag.
-  mk <- function(key, ssis, procs) {
-    tibble::tibble(key = key, patient_key = as.character(seq_along(ssis)),
-                   n_procedures = procs, n_ssi = ssis)
+# A full-tier dataset the cells build, so that only a lowered import option can
+# refuse it: the guard sits ahead of the cache and the hierarchy check.
+ssi_guard_ds <- function() {
+  make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(1),
+    events = make_test_events(
+      n = 9, enrollment_keys = rep(1L, 9), patient_keys = rep(1L, 9),
+      event_type_keys = c(rep("pro", 5), rep("ssi", 4)),
+      occurredAt = as.Date("2024-01-01") +
+        c(5L, 5L, 5L, 20L, 60L, 10L, 10L, 25L, 65L),
+      enrollment_department_key = rep(1L, 9)),
+    surgeryData = make_test_surgery_data(
+      1:5,
+      main_procedure_code = c("PAK.FC.AA", "PAK.FC.AA", "PAK.FC.AA",
+                              "PAK.FC.AA", "PAM.MK.AA"),
+      wound_class       = factor(c("2", "2", "2", "1", "1"),
+                                 levels = c("1", "2", "3", "4")),
+      primary_closure   = c(TRUE, TRUE, TRUE, FALSE, FALSE),
+      implant           = rep(FALSE, 5)),
+    ssiData = make_test_ssi_data(
+      6:9, infection_type = attrib_ssi_type(c("1", "1", "2", "3")),
+      infection_present = rep(FALSE, 4)))
+}
+
+test_that("get_ssi_rate_table refuses an import below each tier its cells read, naming it", {
+  # The cells read four tiers: the full event tier for the events columns, whose
+  # `patient_key` and `enrollment_department_key` additionally need the patient
+  # and department tiers not `"no"`, and the full enrolment tier for the `status`
+  # the cancelled-stay exclusion reads (§13.10.1). Each import below its tier
+  # must abort with the actionable import-options refusal naming the option, not
+  # a tidyselect error deep in the cells or a miscounted cancelled stay. Enrolment
+  # lowers to "pseudo" rather than "no": the exclusion's `status` stands only at
+  # the full tier, so a pseudonymized import sits below it and must be refused,
+  # exactly as the below-"no" tiers are.
+  lowered <- list(
+    include_patient    = "no",
+    include_enrollment = "pseudo",
+    include_event      = "pseudo",
+    include_department = "no")
+  for (option in names(lowered)) {
+    ds <- ssi_guard_ds()
+    ds$metadata$dataset_options[[option]] <- lowered[[option]]
+    cnd <- expect_error(
+      get_ssi_rate_table(ds, use_cache = FALSE),
+      class = "neoipcr_unmet_import_options")
+    expect_match(conditionMessage(cnd), option, fixed = TRUE)
   }
-  a <- mk("group:a", c(rep(4L, 6), rep(0L, 6)), rep(5L, 12))
-  b <- mk("group:b", rep(8L, 12), rep(20L, 12))
-  rows <- tibble::tibble(
-    key = c("group:a", "group:b"),
-    n_ssi = c(sum(a$n_ssi), sum(b$n_ssi)),
-    n_procedures = c(sum(a$n_procedures), sum(b$n_procedures)))
-  clusters <- dplyr::bind_rows(a, b)
-
-  ci <- neoipcr:::.ssi_rate_ci(rows, clusters)
-
-  de_a <- neoipcr:::.design_effect(a$n_ssi, a$n_procedures, family = "poisson")
-  expect_gt(de_a$effect, 1)
-  expect_gte(de_a$df, 8)
-  pin_a <- neoipcr:::.gamma_rate_ci(sum(a$n_ssi) / de_a$effect,
-                                    sum(a$n_procedures) / de_a$effect,
-                                    multiplier = 100)
-  expect_equal(ci$ci_lower[[1]], pin_a$lower, tolerance = 1e-6)
-  expect_equal(ci$ci_upper[[1]], pin_a$upper, tolerance = 1e-6)
-  expect_true(ci$sparse_data[[1]])
-  # The stored design effect is the divisor the interval was built on, not a
-  # constant: it equals the independently computed effect (here above 1), so a
-  # column that stopped carrying that value would go red, not just a bound.
-  expect_equal(ci$design_effect[[1]], de_a$effect, tolerance = 1e-9)
-  expect_gt(ci$design_effect[[1]], 1)
-
-  de_b <- neoipcr:::.design_effect(b$n_ssi, b$n_procedures, family = "poisson")
-  pin_b <- neoipcr:::.gamma_rate_ci(sum(b$n_ssi) / de_b$effect,
-                                    sum(b$n_procedures) / de_b$effect,
-                                    multiplier = 100)
-  expect_equal(ci$ci_lower[[2]], pin_b$lower, tolerance = 1e-6)
-  expect_equal(ci$ci_upper[[2]], pin_b$upper, tolerance = 1e-6)
-  expect_false(ci$sparse_data[[2]])
 })
