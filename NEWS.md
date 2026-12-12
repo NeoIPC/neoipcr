@@ -14,6 +14,24 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* `get_ssi_rate_table()` adds the surgical site infection rate of API design
+  §13.10 for one dataset, unsuppressed: the SSIs attributed to a row's procedures
+  per 100 of the row's surgical procedures, with its gamma interval and the flag
+  for an effective count of SSIs below 16. It builds the whole row set for the
+  dataset — the overall row, its three infection-type depths, and every procedure
+  group in fixed order, an empty group at 0 procedures and no rate; a group that
+  held a procedure before the exclusions carries the strata it held and the
+  procedures in no stratum beneath it. The
+  procedure on the date a surveillance end records the patient's death, and the
+  one to which an SSI present at surgery is attributed, leave the rate with
+  their SSI; a procedure on a stay a cancellation ended leaves too, and a
+  surgery form not yet completed stands in no cell, as the attribution reads
+  only the completed forms of stays a cancellation did not end. Only the SSIs
+  present at surgery that the rows lose stand in `n_present_at_surgery`; an SSI
+  not present at surgery that leaves with its procedure, and a procedure that
+  leaves with no SSI, stand in no column. The
+  interval rests on the design effect of the row's SSIs clustering in the patients
+  with a positive denominator of the row, falling back to a design effect of 1.
 * The upper bound of a gestational-age range now filters as the day count it is,
   even for an absurd week: the completed week is multiplied by seven in double,
   whose day count never overflows to the `NA` that integer arithmetic produced

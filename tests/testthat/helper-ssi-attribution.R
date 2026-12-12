@@ -1,6 +1,8 @@
-# Fixture builders for the SSI attribution core (R/ssi-attribution.R) and
-# the validation rules that rest on it: used by test-ssi-attribution.R and
-# by the tests of warnings 70 to 72 in test-validation-rules-surgical.R.
+# Fixture builders for the SSI attribution core (R/ssi-attribution.R), the
+# validation rules that rest on it, and the SSI rate table: used by
+# test-ssi-attribution.R, the tests of warnings 70 to 72 in
+# test-validation-rules-surgical.R, and the SSI rate table's numerator,
+# exclusions, and cancelled-stay tests (test-calc-*-ssi*.R).
 
 attrib_ssi_type <- function(x)
   factor(x, levels = c("1", "2", "3"))
@@ -17,7 +19,8 @@ attrib_enrollment_status <- function(x)
 # flags, description, and the enrolment it stands on), `ssis` one list per
 # SSI form (its day, infection type, infection-present flag, and
 # enrolment), and `death` is a vector of days of completed surveillance-end
-# forms recording death, each form standing on the stay `end_enrollment`
+# forms recording death (or the reason `end_reason` names), each form standing on
+# the stay `end_enrollment`
 # names for it — so where `death` names several days, `end_enrollment`
 # names one stay per form, as the stage holds no more than one end form
 # per stay. Event keys run over
@@ -38,7 +41,7 @@ attrib_ssi <- function(day = 10L, type = "1", present = FALSE,
 
 attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
                       n_enrollments = 1L, enrollment_st = NULL,
-                      event_st = NULL, end_enrollment = 1L) {
+                      event_st = NULL, end_enrollment = 1L, end_reason = "2") {
   pro <- lapply(procedures, function(p)
     modifyList(list(day = 0L, main = "PAM.MK.AA", side1 = NA_character_,
                     side2 = NA_character_, revision = FALSE, implant = FALSE,
@@ -88,7 +91,7 @@ attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
     surveillanceEndData = if (n_end)
       make_test_surveillance_end_data(
         n_pro + n_ssi + seq_len(n_end),
-        reason = factor(rep("2", n_end), levels = c("1", "2")))
+        reason = factor(rep(end_reason, n_end), levels = c("1", "2")))
       else
         make_test_surveillance_end_data(integer(0)))
 }

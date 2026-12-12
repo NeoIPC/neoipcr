@@ -1886,6 +1886,66 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
     cache(ref, cache_key)
 }
 
+#' Get the table of surgical site infections per 100 surgical procedures
+#'
+#' The table of API design §13.10 for one dataset, unsuppressed: per
+#' procedure group and infection-risk stratum and overall, the SSIs attributed
+#' to the row's procedures over the row's surgical procedures, per 100, with
+#' its gamma interval and the flag for an effective count of SSIs below 16. The
+#' procedures on the date of a surveillance end that records death and those to
+#' which an SSI present at surgery is attributed leave the rate with their SSI;
+#' the SSIs present at surgery the rows lose stand in `n_present_at_surgery`
+#' (§13.10.3). A surgical procedure on a cancelled stay leaves too, and a surgery
+#' form not yet completed stands in no cell, as the attribution reads only the
+#' completed forms of stays a cancellation did not end and so judges no SSI for
+#' either (§13.10.1). The table builds and stores the whole row
+#' set for the dataset:
+#' the overall row, its three depths, and every procedure group in fixed order,
+#' an empty group at 0 procedures and no rate (§13.10.4), with the strata and
+#' the procedures in no stratum (a group's remainder) beneath each group that held
+#' a procedure before the exclusions. Which rows a report prints is the report's
+#' choice (§13.10.2
+#' item 2). A group's SSIs need not sum to the overall row's, and its strata and
+#' remainder to the group's, where the candidates of one date share across them
+#' (§13.10.1). The interval rests on the design effect of the row's SSIs
+#' clustering in the patients with a positive denominator of the row, falling
+#' back to a design effect of 1 (§13.1.4 item 4).
+#'
+#' @param x A `neoipcr_ds` dataset.
+#' @param use_cache Use the per-dataset cache to short-circuit recomputation.
+#'
+#' @returns A tibble with the columns `row_kind`, `level`, `parent_group`,
+#'  `n_ssi`, `n_procedures`, `n_present_at_surgery`, `pooled`, `ci_lower`,
+#'  `ci_upper` and `sparse_data`. `row_kind`, `level`, and `parent_group` are
+#'  the keys, the remainder keyed by its `parent_group`; the internal `key`
+#'  joins the measures and is dropped on return.
+#' @export
+get_ssi_rate_table <- function(x, use_cache = TRUE) {
+  check_neoipcr_ds(x)
+
+  # The cells read four import tiers: the surgery form's wound class and closure
+  # (event tier full), the enrolment and patient keys the cells and the design-
+  # effect clustering key on, and the department the event stands in. Refuse an
+  # import below any of them here, naming the tier, rather than crash in the
+  # cells on a missing column (an import without departments, say).
+  assert_options_for(x, required = list(
+    include_patient    = c("pseudo", "full"),
+    include_enrollment = c("pseudo", "full"),
+    include_event      = "full",
+    include_department = c("pseudo", "full")
+  ), fn_name = "get_ssi_rate_table")
+
+  cache_key <- paste0("ssi_rate_table.v", .surgical_definitions_version())
+  if (use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+
+  assert_hierarchy_pair(x, fn_name = "get_ssi_rate_table")
+
+  .ssi_rate_measures(x, use_cache = use_cache) |>
+    add_class("neoipcr_tbl_ssi") |>
+    cache(x, cache_key)
+}
+
 #' Get the table with incidence density rates of the infections with time
 #'  dependent risks
 #'

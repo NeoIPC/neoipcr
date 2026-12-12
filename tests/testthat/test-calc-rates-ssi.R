@@ -1,0 +1,206 @@
+# Tests of the SSI rate computers in R/calc-rates.R: the numerator cells that
+# place each SSI at the attribution levels its candidates share, and the
+# design-effect interval that turns a row's counts into its gamma interval and
+# sparse flag (§13.10.1, §13.1.4 item 4).
+
+# An SSI the candidates of one date share counts once: in the overall row, in
+# the group's row only where those candidates share the group, and in the
+# stratum's row only where they also share the stratum (§13.10.1).
+test_that("an SSI attributed to one procedure falls in its group and stratum", {
+  wc <- \(v) factor(v, levels = c("1", "2", "3", "4"))
+  ds <- make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(1),
+    events = make_test_events(
+      n = 2, enrollment_keys = c(1L, 1L), patient_keys = c(1L, 1L),
+      event_type_keys = c("pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(10L, 15L),
+      enrollment_department_key = c(1L, 1L)),
+    surgeryData = make_test_surgery_data(
+      1L, main_procedure_code = "PAK.FC.AA", wound_class = wc("2")),
+    ssiData = make_test_ssi_data(
+      2L, infection_type = attrib_ssi_type("1"), infection_present = FALSE))
+
+  num <- neoipcr:::.ssi_numerator_cells(ds)
+
+  expect_identical(nrow(num), 1L)
+  expect_identical(num$department_key, 1L)
+  expect_identical(as.character(num$shared_group), "abdominal_surgery")
+  expect_identical(as.character(num$shared_stratum), "clean_contaminated")
+})
+
+test_that("an SSI two candidates of different groups share names no shared group or stratum", {
+  ds <- attrib_ds(
+    procedures = list(
+      attrib_procedure(day = 10L, main = "PAK.FC.AA"),
+      attrib_procedure(day = 10L, main = "PAM.MK.AA")),
+    ssis = list(attrib_ssi(day = 15L, type = "1", present = FALSE)))
+
+  num <- neoipcr:::.ssi_numerator_cells(ds)
+
+  expect_identical(nrow(num), 1L)
+  # No group and no stratum: it rides the overall row alone.
+  expect_identical(num$shared_group, factor(NA, levels = .procedure_group_levels))
+  expect_identical(as.character(num$shared_stratum), NA_character_)
+  # Both attributed procedures are default surgery forms (wound class I, not
+  # closed primarily) that stand in no stratum, yet the candidates span two
+  # groups and share none, so it reaches no group's remainder — it rides the
+  # overall row. Reading the remainder from every candidate, not the attributed
+  # procedure, is what keeps it out of a remainder it cannot reach.
+  expect_false(num$all_in_remainder)
+})
+
+test_that("two SSIs two same-group candidates share land in the shared group and stratum at their depths", {
+  wc <- \(v) factor(v, levels = c("1", "2", "3", "4"))
+  ds <- make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(1),
+    events = make_test_events(
+      n = 4, enrollment_keys = rep(1L, 4), patient_keys = rep(1L, 4),
+      event_type_keys = c("pro", "pro", "ssi", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(10L, 10L, 15L, 20L),
+      enrollment_department_key = rep(1L, 4)),
+    surgeryData = make_test_surgery_data(
+      1:2, main_procedure_code = c("PAK.FC.AA", "PAK.FC.AA"),
+      wound_class = wc(c("2", "2"))),
+    ssiData = make_test_ssi_data(
+      3:4, infection_type = attrib_ssi_type(c("1", "2")),
+      infection_present = c(FALSE, FALSE)))
+
+  num <- neoipcr:::.ssi_numerator_cells(ds)
+
+  expect_identical(nrow(num), 2L)
+  expect_identical(as.character(num$shared_group),
+                   c("abdominal_surgery", "abdominal_surgery"))
+  expect_identical(as.character(num$shared_stratum),
+                   c("clean_contaminated", "clean_contaminated"))
+  expect_identical(as.character(num$infection_type), c("1", "2"))
+})
+
+test_that("an SSI dated on a stay of another department takes its attributed procedure's department", {
+  # One patient, two stays: a clean-contaminated procedure in department 1, and an
+  # SSI five days later dated on a stay in department 2. The attribution reaches
+  # the procedure by patient, so the SSI's cell stands in the procedure's
+  # department (§13.10.1): the rate counts the infection against the surgery it
+  # follows, not against wherever its own form was filed. Reading the department
+  # from the SSI's dated stay would give department 2 here, unseen by any test
+  # whose SSI sits in the same department as its procedure.
+  wc <- \(v) factor(v, levels = c("1", "2", "3", "4"))
+  ds <- make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(2, patient_keys = c(1L, 1L)),
+    events = make_test_events(
+      n = 2, enrollment_keys = c(1L, 2L), patient_keys = c(1L, 1L),
+      event_type_keys = c("pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(10L, 15L),
+      enrollment_department_key = c(1L, 2L)),
+    surgeryData = make_test_surgery_data(
+      1L, main_procedure_code = "PAK.FC.AA", wound_class = wc("2")),
+    ssiData = make_test_ssi_data(
+      2L, infection_type = attrib_ssi_type("1"), infection_present = FALSE))
+
+  num <- neoipcr:::.ssi_numerator_cells(ds)
+
+  expect_identical(nrow(num), 1L)
+  # The attributed procedure, not the SSI's stay, decides the department.
+  expect_identical(unname(num$department_key), 1L)
+})
+
+test_that("a row's interval rests on its own clustered design effect and its sparse flag on the effective count", {
+  # The interval and flag of a row, driven as the rate table drives them: one row
+  # and one cluster per patient with a positive denominator (§13.1.4 item 4). Two
+  # rows over twelve patients each. Row a clusters its SSIs (six patients with four,
+  # six with none) so its design effect is above 1; the pin below is the gamma interval
+  # of the SSI and procedure counts divided by that effect, not the narrower d = 1 pair,
+  # and the 24 SSIs over that effect fall to 8.7 effective, below 16, so its flag stands
+  # up. Row b spreads 8 SSIs over each of twelve patients so its effective count sits
+  # well above 16: its flag stands down. Ignoring the design effect, or reading the flag
+  # off the raw count, breaks one bound or one flag.
+  mk <- function(key, ssis, procs) {
+    tibble::tibble(key = key, patient_key = as.character(seq_along(ssis)),
+                   n_procedures = procs, n_ssi = ssis)
+  }
+  a <- mk("group:a", c(rep(4L, 6), rep(0L, 6)), rep(5L, 12))
+  b <- mk("group:b", rep(8L, 12), rep(20L, 12))
+  rows <- tibble::tibble(
+    key = c("group:a", "group:b"),
+    n_ssi = c(sum(a$n_ssi), sum(b$n_ssi)),
+    n_procedures = c(sum(a$n_procedures), sum(b$n_procedures)))
+  clusters <- dplyr::bind_rows(a, b)
+
+  ci <- neoipcr:::.ssi_rate_ci(rows, clusters)
+
+  de_a <- neoipcr:::.design_effect(a$n_ssi, a$n_procedures, family = "poisson")
+  expect_gt(de_a$effect, 1)
+  expect_gte(de_a$df, 8)
+  pin_a <- neoipcr:::.gamma_rate_ci(sum(a$n_ssi) / de_a$effect,
+                                    sum(a$n_procedures) / de_a$effect,
+                                    multiplier = 100)
+  expect_equal(ci$ci_lower[[1]], pin_a$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper[[1]], pin_a$upper, tolerance = 1e-6)
+  expect_true(ci$sparse_data[[1]])
+
+  de_b <- neoipcr:::.design_effect(b$n_ssi, b$n_procedures, family = "poisson")
+  pin_b <- neoipcr:::.gamma_rate_ci(sum(b$n_ssi) / de_b$effect,
+                                    sum(b$n_procedures) / de_b$effect,
+                                    multiplier = 100)
+  expect_equal(ci$ci_lower[[2]], pin_b$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper[[2]], pin_b$upper, tolerance = 1e-6)
+  expect_false(ci$sparse_data[[2]])
+})
+
+test_that(".ssi_rate_ci keeps a low-df design effect above the d = 1 fallback", {
+  # A row that reaches the interval with an effect on few degrees of freedom.
+  # .cr2_effect floors every effect at 1 and widens it, so an estimable effect is
+  # always the larger of it and the d = 1 fallback and the interval divides by it
+  # whole at any degrees of freedom. This five-patient row, clustered so its effect
+  # is above 1 on df under 8, keeps that effect: the pin is the gamma interval
+  # divided by the effect, not by 1. Reaching for the d = 1 fallback whenever df
+  # fall under 8 — rather than only where no effect is estimable — moves both bounds
+  # onto the narrower d = 1 pair (§13.1.4 item 4).
+  cl <- tibble::tibble(
+    key = "group:c", patient_key = as.character(1:5),
+    n_procedures = c(1L, 1L, 3L, 2L, 1L), n_ssi = c(0L, 1L, 3L, 1L, 0L))
+  rows <- tibble::tibble(key = "group:c", n_ssi = sum(cl$n_ssi),
+                         n_procedures = sum(cl$n_procedures))
+
+  ci <- neoipcr:::.ssi_rate_ci(rows, cl)
+  de <- neoipcr:::.design_effect(cl$n_ssi, cl$n_procedures, family = "poisson")
+
+  # The branch the 8-df rows above never reach: a clustered estimate on few degrees.
+  expect_gt(de$effect, 1)
+  expect_lt(de$df, 8)
+
+  pin_eff <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / de$effect,
+                                      sum(cl$n_procedures) / de$effect,
+                                      multiplier = 100)
+  pin_one <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi), sum(cl$n_procedures),
+                                      multiplier = 100)
+  # The interval is the effect-divided one, not the d = 1 fallback it would drop to.
+  expect_equal(ci$ci_lower, pin_eff$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper, pin_eff$upper, tolerance = 1e-6)
+  expect_false(isTRUE(all.equal(ci$ci_lower, pin_one$lower)))
+  expect_false(isTRUE(all.equal(ci$ci_upper, pin_one$upper)))
+})
+
+test_that("an SSI with no infection type counts in the overall row and in no depth", {
+  # The three depths split the overall row by infection type, and a completed SSI
+  # form requires its type on completion — so among fully recorded forms every
+  # eligible SSI stands in exactly one depth. Only an import that bypassed that
+  # completion validation could leave an SSI without a type (§13.10.2 row 2); such
+  # an SSI stands in the overall row and in no depth, so the depths fall short of the
+  # overall count by it. The depths match the type with a NA-dropping sum; dropping
+  # the na.rm leaves an NA comparison in every depth and no integer count stands.
+  ds <- attrib_ds(
+    procedures = list(attrib_procedure(day = 5L, main = "PAK.FC.AA")),
+    ssis = list(attrib_ssi(day = 15L, type = "1", present = FALSE),
+                attrib_ssi(day = 16L, type = NA_character_, present = FALSE)))
+  tbl <- get_ssi_rate_table(ds)
+  overall <- tbl[tbl$row_kind == "overall", ]
+  depth <- function(lv) tbl[tbl$row_kind == "depth" & tbl$level == lv, ]
+
+  expect_identical(unname(overall$n_ssi), 2L)
+  expect_identical(unname(depth("superficial_incisional")$n_ssi), 1L)
+  expect_identical(unname(depth("deep_incisional")$n_ssi), 0L)
+  expect_identical(unname(depth("organ_space")$n_ssi), 0L)
+})

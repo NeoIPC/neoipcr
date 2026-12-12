@@ -98,6 +98,63 @@ get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
     cache(x, cache_key)
 }
 
+# Every surgical procedure of a dataset as the SSI rate table sees it: one row
+# per completed surgical procedure — those whose codes no group takes are left
+# out as in get_surgery_counts() — each placed in its group and its
+# infection-risk stratum, and on the stay leg whose department counts it. The
+# SSI rate divides the SSIs attributed to a procedure by these procedures, so a
+# procedure and the SSI attributed to it must fall in the same cell, in the
+# department of the stay holding the procedure (§13.10.1); the stratum and the
+# class I procedures that fall in none, the group's remainder, decide which rows
+# the rate prints (§13.10.2). A procedure on the date of a death form and one to
+# which an SSI present at surgery is attributed still stand here: the rate
+# builder removes them with the SSI, so they leave no empty cell behind.
+.surgery_procedure_cells <- function(x, use_cache = TRUE) {
+  v <- paste0(".v", .surgical_definitions_version())
+  cache_key <- paste0("surgery_procedure_cells", v)
+  if (use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+
+  surgeryData <- .surgery_code_columns(x$surgeryData) |>
+    dplyr::mutate(
+      pro_cat = get_procedure_group(
+        .data$main_procedure_code, .data$side_procedure_code_1,
+        .data$side_procedure_code_2)) |>
+    dplyr::filter(as.character(.data$pro_cat) %in% .procedure_group_levels) |>
+    dplyr::mutate(
+      pro_stratum = .procedure_risk_stratum(
+        .data$main_procedure_code, .data$side_procedure_code_1,
+        .data$side_procedure_code_2, .data$wound_class, .data$implant,
+        .data$primary_closure)) |>
+    dplyr::select(
+      "event_key", "pro_cat", "pro_stratum",
+      "main_procedure_code", "side_procedure_code_1",
+      "side_procedure_code_2", "wound_class", "implant", "primary_closure")
+
+  # As get_surgery_counts(): the events table already carries the stay-leg
+  # department, and the enrolments join brings the patient key it lacks. Unlike
+  # get_surgery_counts(), this reads only the completed forms on the stays a
+  # cancellation did not end: §13.10.1 holds a period's numerator and
+  # denominator to the same procedures, and the attribution the numerator rests
+  # on skips a cancelled stay's procedure and a form not yet completed, so the
+  # denominator must count neither.
+  stays <- .completed_events(x) |>
+    dplyr::filter(.data$enrollment_key %in% .non_cancelled_enrolment_keys(x)) |>
+    dplyr::inner_join(surgeryData, dplyr::join_by("event_key"))
+  enrollments <- .enrollment_hierarchy_cols(x$enrollments)
+  stays |>
+    dplyr::inner_join(
+      enrollments |>
+        dplyr::select(
+          c("enrollment_key", !tidyselect::any_of(names(stays)))),
+      dplyr::join_by("enrollment_key")) |>
+    dplyr::select(
+      "event_key", "patient_key", "pro_cat", "pro_stratum",
+      department_key = "enrollment_department_key") |>
+    dplyr::relocate("department_key", .after = "patient_key") |>
+    cache(x, cache_key)
+}
+
 # The surveillance-end forms with their substance-day categories' days: one
 # row per form, since a stay without an antimicrobial-substance entry is at
 # risk like the others. The aware days reach the form through a left join:

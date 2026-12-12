@@ -79,8 +79,11 @@
 #   SSI — `holder_keys`' first entry, or the death-date procedure of
 #   decision 5, whose flag `attributed_is_death_procedure` then stands — and
 #   its date; `NA` where nothing takes it.
-# - `same_date_keys`: the holders of the attributed date, the attributed
-#   procedure among them; `other_holder_keys`: the holders of earlier dates.
+# - `same_date_keys`: the procedures placed on the attributed date, the
+#   attributed procedure among them. Where its windows take the SSI these are
+#   its same-date holders; for the decision 5 pair they are the procedures on
+#   the date of death, though `holder_keys` is empty there.
+#   `other_holder_keys`: the holders of earlier dates, empty for the pair.
 # - `voided` and `voided_by_key`: decision 7, the voiding procedure the
 #   first by date and key where several void.
 # - `eligible`: the SSI has a procedure that took it and the attribution
@@ -252,9 +255,12 @@
   voided_by <- NA_integer_
   if (takes_pair) {
     # The death-date procedures all stand on one date; the finding names
-    # the one with the lower key.
+    # the one with the lower key. The pair carries all the placed procedures of
+    # that date as its same-date set, so the rate places its present-at-surgery
+    # count by the same shared levels an eligible SSI follows, not only overall.
     attributed_key <- min(pro$event_key[deaths_here])
     attributed_date <- date
+    same_date <- sort(pro$event_key[deaths_here])
     death_taken <- TRUE
   } else if (length(holders) > 0L) {
     first <- holders[[1]]
