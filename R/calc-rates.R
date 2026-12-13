@@ -1500,8 +1500,8 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # procedure. A death-date procedure without such an SSI still leaves: it is
 # found from the death form's date, not from the attribution, which names no
 # SSI for it.
-.ssi_leaving_procedures <- function(x) {
-  attribution <- .ssi_attribution(x)
+.ssi_leaving_procedures <- function(x, attribution = NULL) {
+  if (is.null(attribution)) attribution <- .ssi_attribution(x)
   # The candidates of every eligible SSI recorded present at surgery. The removal
   # seeds from each such SSI's whole same-date set, so the procedures of one date
   # that take the SSI leave together. Several SSIs can share one attributed
@@ -1599,8 +1599,12 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # leave with their SSI; the SSIs present at surgery that leave stand in their own
 # count (§13.10.3). The interval rests on the patients as clusters (§13.1.4 item 4).
 .ssi_rate_measures <- function(x, use_cache = TRUE, reference = FALSE) {
+  # Attribution is a pure function of `x` and four uses below read it; it is
+  # computed here once and passed to each.
+  attribution <- .ssi_attribution(x)
   den <- .surgery_procedure_cells(x, use_cache = use_cache)
-  num <- .ssi_numerator_cells(x, use_cache = use_cache)
+  num <- .ssi_numerator_cells(x, use_cache = use_cache,
+                              attribution = attribution)
 
   # The procedures that leave the rate with their SSI (§13.10.1): one on the
   # date of a death form, and one to which an SSI present at surgery is
@@ -1608,14 +1612,14 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
   # surgery SSI, all of them leave, with their same-date candidates and every
   # SSI attributed to any of them. The procedures leave `den`; the SSIs are
   # dropped from `num` by the attributed procedure they name.
-  removed <- .ssi_leaving_procedures(x)
+  removed <- .ssi_leaving_procedures(x, attribution)
   # The cells as the dataset holds them, before the leaving procedures are
   # taken out. The rows are decided from these (§13.10.4): a
   # cell is empty only where it had no procedure before the exclusions, so a
   # stratum or remainder whose procedures all left keeps its row, at 0
   # procedures, no rate, and its own present-at-surgery count.
   den_pre <- den
-  num_by_key <- .ssi_attribution(x) |>
+  num_by_key <- attribution |>
     dplyr::select("event_key", "attributed_key")
   num <- num |>
     dplyr::left_join(num_by_key, by = "event_key") |>
@@ -1649,7 +1653,7 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
   pres_s <- character(0)
   pres_rem <- logical(0)
   if ("infection_present" %in% names(x$ssiData)) {
-    pres_att <- .ssi_attribution(x) |>
+    pres_att <- attribution |>
       dplyr::left_join(
         x$ssiData |> dplyr::select("event_key", "infection_present"),
         by = "event_key") |>
@@ -1869,13 +1873,14 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # attribution) leaves with its procedure too, so it stands in no `n_ssi`; the
 # rate still counts it in `n_present_at_surgery`, which `.ssi_rate_measures()`
 # fills (§13.10.1, §13.10.3).
-.ssi_numerator_cells <- function(x, use_cache = TRUE) {
+.ssi_numerator_cells <- function(x, use_cache = TRUE, attribution = NULL) {
   cache_key <- paste0(".v", .surgical_definitions_version())
   cache_key <- paste0("ssi_numerator_cells", cache_key)
   if (use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
-  attribution <- .ssi_attribution(x) |>
+  if (is.null(attribution)) attribution <- .ssi_attribution(x)
+  attribution <- attribution |>
     dplyr::filter(.data$eligible)
   cells <- .surgery_procedure_cells(x, use_cache = use_cache)
   cat_of <- stats::setNames(as.character(cells$pro_cat), cells$event_key)
