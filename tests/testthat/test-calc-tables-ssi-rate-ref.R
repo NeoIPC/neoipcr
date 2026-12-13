@@ -22,20 +22,21 @@ test_that("get_ref_ssi_rate_table returns the dataset rows plus design_effect", 
   dataset <- get_ssi_rate_table(ds)
   reference <- get_ref_ssi_rate_table(ds)
 
-  # Same rows as the dataset edition: the keys line up row for row. The value
-  # and column-name comparison ignores attributes because the two tables carry
-  # different class stacks (the reference edition's `_ref` on top); the class
-  # itself is pinned by the class test below.
+  # Same rows as the dataset edition: the keys line up row for row. Only the
+  # class attribute is ignored, because the two tables carry different class
+  # stacks (the reference edition's `_ref` on top); every other attribute, the
+  # values, and the column names still compare, and the class itself is pinned
+  # by the class test below.
   expect_equal(
     reference[c("row_kind", "level", "parent_group")],
     dataset[c("row_kind", "level", "parent_group")],
-    ignore_attr = TRUE)
+    ignore_attr = "class")
   # Every measure is the dataset edition's, unchanged: the reference edition only
   # adds the design effect, so it can never alter a shared row's counts or interval.
   expect_equal(
     reference[names(dataset)],
     dataset,
-    ignore_attr = TRUE)
+    ignore_attr = "class")
   # The design effect is the only column the reference edition adds, kept last:
   # this pins both that it drops no dataset column and that it appends the design
   # effect at the end, so the two editions stay aligned column for column.
@@ -123,7 +124,7 @@ test_that("the SSI rate cache keys carry the rate-definitions version", {
 test_that("the SSI rate editions carry their classes: ref stacked on the base", {
   # The reference edition is its own table: it stacks neoipcr_tbl_ssi_ref on the
   # base class, so a consumer can select it alone while every reader of the base
-  # class still sees it, the way the utilisation density rate does. The dataset
+  # class still sees it, the way the usage density rate does. The dataset
   # edition keeps the base class alone: the stack belongs to the reference
   # edition, never to the dataset table.
   ds <- make_test_ds(

@@ -1985,8 +1985,8 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
 #'  clustering in the patients behind the row, the number by which the row's
 #'  counts are divided to build its interval. The table carries the classes
 #'  `neoipcr_tbl_ssi_ref` and `neoipcr_tbl_ssi`: a consumer that wants the
-#'  reference edition selects the first, and every reader of the rate table's
-#'  own class sees this edition too.
+#'  reference edition selects `neoipcr_tbl_ssi_ref`, and every reader of the
+#'  rate table's own class sees this edition too.
 #' @export
 get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
   check_neoipcr_ds_or_ref_ds(ref)

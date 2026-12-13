@@ -18,8 +18,8 @@ A tibble with the columns of \code{\link[=get_ssi_rate_table]{get_ssi_rate_table
 clustering in the patients behind the row, the number by which the row's
 counts are divided to build its interval. The table carries the classes
 \code{neoipcr_tbl_ssi_ref} and \code{neoipcr_tbl_ssi}: a consumer that wants the
-reference edition selects the first, and every reader of the rate table's
-own class sees this edition too.
+reference edition selects \code{neoipcr_tbl_ssi_ref}, and every reader of the
+rate table's own class sees this edition too.
 }
 \description{
 The reference edition of \code{\link[=get_ssi_rate_table]{get_ssi_rate_table()}}: the same rows and measures
