@@ -441,7 +441,8 @@ test_that("the dataset edition keeps its interval on the fallback of a design ef
 })
 
 # ssi_guard_ds, the full-tier dataset this file's guard test lowers one import
-# option of, stands in helper-ssi-attribution.R beside the reference edition's.
+# option of, stands in helper-ssi-attribution.R, shared with the reference
+# edition's guard test.
 
 test_that("get_ssi_rate_table refuses an import below each tier its cells read, naming it", {
   # The cells read four tiers: the full event tier for the events columns, whose

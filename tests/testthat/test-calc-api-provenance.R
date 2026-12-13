@@ -550,11 +550,38 @@ test_that("get_benchmark_data reads a table present on one side only as absent o
     get_benchmark_data(own = own, ref = ref),
     class = "neoipcr_tables_not_comparable")
   expect_false("ssi_rate_table" %in% b$not_comparable$table)
-  # The reference carries the table and the department does not: it is joined
-  # for neither side, and the benchmark holds no such table.
-  expect_null(b$ssi_rate_table)
-  # A table both sides carry still joins both, so the reference's extra stamp
-  # of a table the department lacks reaches no comparable table.
+  # What pins the one-sided stamping — the reference's stamp of a table the
+  # department lacks — is the companion test's setequal over each result's
+  # stamped tables. A table the benchmark joins nowhere is absent from its
+  # output with or without the stamping, so this test asserts only what the
+  # warning does: the reference's extra stamp reaches no comparison.
+  # A table both sides carry still joins both.
   surgery <- b$surgery_rate_table
   expect_true(all(c("n_patients_own", "n_patients_ref") %in% names(surgery)))
+})
+
+test_that("get_benchmark_data compares no table it does not join, so two datasets whose stamps differ only for the reference-only ssi_rate_table still join everywhere", {
+  # The SSI rate table is stamped on the reference side and joined by the
+  # benchmark nowhere: a stamp difference in it may leave no dataset out of no
+  # table the benchmark holds and raises no warning. Both datasets carry the
+  # table here, so the comparison sees both stamps — and still no difference.
+  ds <- make_calc_test_ds()
+  first <- calculate_reference_data(ds, use_cache = FALSE)
+  second <- first
+  stamps <- second$metadata$rate_definitions
+  stamps$version[stamps$table == "ssi_rate_table"] <-
+    stamps$version[stamps$table == "ssi_rate_table"] + 1L
+  second$metadata$rate_definitions <- stamps
+
+  b <- expect_no_warning(
+    get_benchmark_data(first = first, second = second),
+    class = "neoipcr_tables_not_comparable")
+  expect_identical(b$not_comparable,
+                   tibble::tibble(table = character(), dataset = character()))
+  # Every table the benchmark joins carries both sides.
+  surgery <- b$surgery_rate_table
+  expect_true(all(c("n_patients_first", "n_patients_second") %in%
+                    names(surgery)))
+  usage <- b$usage_density_rate_table
+  expect_true(any(grepl("_second$", names(usage))))
 })

@@ -1969,24 +1969,35 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
 #' Get the reference table of the surgical site infection rate
 #'
 #' The reference edition of [get_ssi_rate_table()]: the same rows and measures
-#' of the whole network, with the CR2 design effect each row's interval rests on
-#' added in `design_effect` (§13.1.4 item 4). The disclosure control of §13.10.4
-#' — the minimum cell and its pooling — stands in `R/calc-ssi-rate.R` and is not
-#' carried here. `NA` in `design_effect` where a row holds no procedures; `1`
-#' where it holds procedures but no design effect can be estimated; the estimated
-#' effect (at least 1) elsewhere.
+#' of the whole network, every row intervalled as a pooled figure on the CR2
+#' design effect of its counts' clustering in the departments, with no
+#' interval where fewer than two departments contribute to the row or none can
+#' be estimated (§13.1.4 item 2); such a row without an interval is flagged
+#' (§13.1.2). It adds, last, the CR2 design effect of the
+#' row's SSIs clustering in the network's patients (§13.1.4 item 4), the
+#' effect a department's own figure takes as its fallback. The disclosure
+#' control of §13.10.4 — the minimum cell and its pooling — stands in
+#' `R/calc-ssi-rate.R` and is not carried here. `NA` in `design_effect` where a
+#' row holds no procedures; `1` where it holds procedures but no design effect
+#' can be estimated; the estimated effect (at least 1) elsewhere.
 #'
-#' @param ref The reference data set which can be either a `neoipcr_ref_ds` or a
-#'  `neoipcr_ds` object
+#' @param ref A `neoipcr_ds` or `neoipcr_ref_ds`. A `neoipcr_ds` must be
+#'  imported with `include_enrollment = "full"` and `include_event = "full"`,
+#'  and with `include_patient` and `include_department` not `"no"`: the events
+#'  table's own columns, the stay's department, the enrolment status the
+#'  cancelled-stay exclusion reads, and the patient key the rows cluster on are
+#'  what its cells read. A classed `neoipcr_ref_ds` needs no tiers: it is
+#'  answered from its stored slot.
 #' @param use_cache Use the cache. Ignored if `ref` is a `neoipcr_ref_ds` object
 #'
 #' @returns A tibble with the columns of [get_ssi_rate_table()] and, added last,
 #'  `design_effect`. `design_effect` is the CR2 design effect of the row's SSIs
-#'  clustering in the patients behind the row, the number by which the row's
-#'  counts are divided to build its interval. The table carries the classes
-#'  `neoipcr_tbl_ssi_ref` and `neoipcr_tbl_ssi`: a consumer that wants the
-#'  reference edition selects `neoipcr_tbl_ssi_ref`, and every reader of the
-#'  rate table's own class sees this edition too.
+#'  clustering in the network's patients — the effect a department's own figure
+#'  takes as its fallback (§13.1.4 item 4), not the department-clustered effect
+#'  the row's own pooled interval rests on (item 2). The table carries the
+#'  classes `neoipcr_tbl_ssi_ref` and `neoipcr_tbl_ssi`: a consumer that wants
+#'  the reference edition selects `neoipcr_tbl_ssi_ref`, and every reader of
+#'  the rate table's own class sees this edition too.
 #' @export
 get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
   check_neoipcr_ds_or_ref_ds(ref)

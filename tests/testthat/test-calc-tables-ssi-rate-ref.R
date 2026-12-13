@@ -1,8 +1,11 @@
-# The reference edition of the SSI rate table: the dataset edition's rows plus a
-# per-row CR2 design effect, added as `design_effect` (API design §13.1.4 item
-# 4). These tests pin the reference edition: the design effect is NA only where a
-# row has no procedures, a computed reference dataset is read back through its
-# stored slot, and a reference dataset that lacks the slot is refused.
+# The reference edition of the SSI rate table: the dataset edition's rows, with
+# each pooled figure intervalled on effective counts that carry the clustering
+# in the departments (API design §13.1.4 item 2) and the patient-clustering
+# design effect a department's own figure takes as its fallback added as
+# `design_effect` (item 4). These tests pin the reference edition: the
+# no-interval cases of item 2, the design effect NA only where a row has no
+# procedures, the cache keys naming both versions, and the read of a computed
+# reference dataset back through its stored slot.
 
 test_that("get_ref_ssi_rate_table returns the dataset rows plus design_effect", {
   ds <- make_test_ds(
@@ -31,12 +34,23 @@ test_that("get_ref_ssi_rate_table returns the dataset rows plus design_effect", 
     reference[c("row_kind", "level", "parent_group")],
     dataset[c("row_kind", "level", "parent_group")],
     ignore_attr = "class")
-  # Every measure is the dataset edition's, unchanged: the reference edition only
-  # adds the design effect, so it can never alter a shared row's counts or interval.
-  expect_equal(
-    reference[names(dataset)],
-    dataset,
-    ignore_attr = "class")
+  # Every count and pooled figure is the dataset edition's, unchanged. The
+  # two editions differ in how they interval a shared figure and in the flag
+  # that tests its effective count: the reference edition pools it over the
+  # departments (§13.1.4 item 2), the dataset edition clusters its patients
+  # (item 4), so the intervals and the flag are not compared here and are
+  # pinned by their own tests below.
+  shared <- setdiff(names(dataset), c("ci_lower", "ci_upper", "sparse_data"))
+  expect_equal(reference[shared], dataset[shared], ignore_attr = "class")
+  # The pooled interval follows the edition's method: this fixture stands in
+  # one department, so the reference edition has no clustering in the
+  # departments to estimate and prints no interval at all, while the dataset
+  # edition, whose clusters are the patients, prints its interval on the
+  # fallback of a design effect of 1 (§13.1.4 items 2 and 4).
+  overall <- dataset$row_kind == "overall"
+  expect_true(is.finite(unname(dataset$ci_upper[overall])))
+  expect_true(is.na(unname(reference$ci_lower[overall])))
+  expect_true(is.na(unname(reference$ci_upper[overall])))
   # The design effect is the only column the reference edition adds, kept last:
   # this pins both that it drops no dataset column and that it appends the design
   # effect at the end, so the two editions stay aligned column for column.
@@ -47,6 +61,249 @@ test_that("get_ref_ssi_rate_table returns the dataset rows plus design_effect", 
   overall <- reference$row_kind == "overall"
   expect_true(all(is.finite(reference$design_effect[overall])))
   expect_true(all(reference$design_effect[overall] >= 1))
+})
+
+test_that("the reference pooled interval rests on the departments as its clusters", {
+  # §13.1.4 item 2: a reference dataset's pooled figure takes its interval on
+  # effective counts that divide both the events and the denominator by the CR2
+  # design effect of their clustering in the departments, as the surgery
+  # table's reference edition does. The fixture: eight patients in four
+  # departments, three procedures each, and the ten SSIs of department 1's two
+  # patients over that department's six procedures.
+  dept_pats <- c(2, 1, 2, 3)
+  departments <- rep(seq_along(dept_pats), times = dept_pats)
+  pro_keys <- seq_len(sum(dept_pats) * 3L)
+  ssi_keys <- seq(max(pro_keys) + 1L, length.out = 10L)
+  ssi_patient <- rep(c(1L, 2L), each = 5L)
+  pro_patient <- rep(seq_along(departments), each = 3L)
+  ds <- make_test_ds(
+    patients = make_test_patients(8),
+    enrollments = make_test_enrollments(8, department_key = departments),
+    events = make_test_events(
+      n = length(pro_keys) + length(ssi_keys),
+      enrollment_keys = c(pro_patient, ssi_patient),
+      patient_keys = c(pro_patient, ssi_patient),
+      event_type_keys = c(rep("pro", length(pro_keys)),
+                          rep("ssi", length(ssi_keys))),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, length(pro_keys)), rep(10L, length(ssi_keys))),
+      enrollment_department_key = c(departments[pro_patient],
+                                    rep(1L, length(ssi_keys)))),
+    surgeryData = make_test_surgery_data(
+      pro_keys, main_procedure_code = rep("PAK.FC.AA", length(pro_keys))),
+    ssiData = make_test_ssi_data(
+      ssi_keys, infection_type = attrib_ssi_type(rep("1", 10L)),
+      infection_present = rep(FALSE, 10L)))
+
+  dataset <- get_ssi_rate_table(ds, use_cache = FALSE)
+  reference <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  overall <- dataset$row_kind == "overall"
+  expect_identical(unname(reference$n_ssi[overall]), 10L)
+
+  # The department counts the interval rests on: 10 SSIs over 6 procedures in
+  # department 1, none over the 3, 6, and 9 procedures of the others.
+  de <- neoipcr:::.design_effect(c(10, 0, 0, 0), c(6, 3, 6, 9),
+                                 family = "poisson")
+  expect_identical(de$status, "ok")
+  g <- neoipcr:::.gamma_rate_ci(10 / de$effect, 24 / de$effect,
+                               multiplier = 100)
+  expect_equal(unname(reference$ci_lower[overall]), g$lower)
+  expect_equal(unname(reference$ci_upper[overall]), g$upper)
+
+  # The design effect the table stores is not the one its own interval rests
+  # on: it is the patient-clustering effect a department's own figure takes as
+  # its fallback (§13.1.4 item 4), here the eight patients' effect over the
+  # row's procedures.
+  de_patients <- neoipcr:::.design_effect(
+    c(5, 5, 0, 0, 0, 0, 0, 0), rep(3, 8), family = "poisson")
+  expect_identical(de_patients$status, "ok")
+  expect_equal(unname(reference$design_effect[overall]), de_patients$effect)
+
+  # The dataset edition keeps the patient method: the same counts intervalled
+  # over the patients, which is a narrower interval than the departments'.
+  expect_equal(unname(dataset$ci_lower[overall]),
+               neoipcr:::.gamma_rate_ci(10 / de_patients$effect,
+                                        24 / de_patients$effect,
+                                        multiplier = 100)$lower)
+  expect_lt(unname(reference$ci_lower[overall]),
+            unname(dataset$ci_lower[overall]))
+})
+
+test_that("a reference pooled 0 prints no interval, where the dataset edition prints its upper limit", {
+  # §13.1.4 item 2: a reference pooled figure with no interval prints none —
+  # neither a pooled 0 nor a figure from fewer than two contributing
+  # departments leaves a design effect to estimate. The dataset edition's own
+  # method answers a 0 with its upper limit (§13.1.3), which the reference
+  # does not print. Fixture 1 reaches the rule through the departments: its
+  # one SSI lies beyond every follow-up window, so the rate counts no SSI over
+  # its three procedures, in a single department.
+  ds <- make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(1),
+    events = make_test_events(
+      n = 4, enrollment_keys = rep(1L, 4), patient_keys = rep(1L, 4),
+      event_type_keys = c("pro", "pro", "pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 1L, 2L, 200L),
+      enrollment_department_key = rep(1L, 4)),
+    surgeryData = make_test_surgery_data(
+      1:3, main_procedure_code = rep("PAK.FC.AA", 3L)),
+    ssiData = make_test_ssi_data(
+      4L, infection_type = attrib_ssi_type("1"),
+      infection_present = FALSE))
+
+  dataset <- get_ssi_rate_table(ds, use_cache = FALSE)
+  reference <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  overall <- dataset$row_kind == "overall"
+  expect_identical(unname(dataset$n_ssi[overall]), 0L)
+  expect_equal(unname(dataset$pooled[overall]), 0)
+  # The dataset edition: the 0's upper limit over the three procedures.
+  g <- neoipcr:::.gamma_rate_ci(0, 3, multiplier = 100)
+  expect_equal(unname(dataset$ci_upper[overall]), g$upper)
+  expect_true(is.finite(unname(dataset$ci_upper[overall])))
+  # The reference edition: no interval at all.
+  expect_true(is.na(unname(reference$ci_lower[overall])))
+  expect_true(is.na(unname(reference$ci_upper[overall])))
+
+  # Fixture 2 reaches the rule through the events: two contributing
+  # departments, so the cluster count is met and the estimate meets the zero
+  # events instead.
+  ds2 <- make_test_ds(
+    patients = make_test_patients(2),
+    enrollments = make_test_enrollments(2, department_key = c(1L, 2L)),
+    events = make_test_events(
+      n = 6, enrollment_keys = rep(c(1L, 2L), each = 3L),
+      patient_keys = rep(c(1L, 2L), each = 3L),
+      event_type_keys = rep("pro", 6),
+      occurredAt = as.Date("2024-01-01") + rep(0L, 6),
+      enrollment_department_key = rep(c(1L, 2L), each = 3L)),
+    surgeryData = make_test_surgery_data(
+      1:6, main_procedure_code = rep("PAK.FC.AA", 6L)))
+  dataset2 <- get_ssi_rate_table(ds2, use_cache = FALSE)
+  reference2 <- get_ref_ssi_rate_table(ds2, use_cache = FALSE)
+  overall2 <- dataset2$row_kind == "overall"
+  expect_identical(unname(reference2$n_ssi[overall2]), 0L)
+  expect_true(is.na(unname(reference2$ci_lower[overall2])))
+  expect_true(is.na(unname(reference2$ci_upper[overall2])))
+  g2 <- neoipcr:::.gamma_rate_ci(0, 6, multiplier = 100)
+  expect_equal(unname(dataset2$ci_upper[overall2]), g2$upper)
+})
+
+test_that("a reference row without an interval is flagged, even at 16 or more effective SSIs", {
+  # §13.1.2: a figure that has no interval is always flagged. Twenty patients
+  # of one procedure each, every procedure with its SSI, in one department:
+  # the reference row rests on a single department, so it prints no interval
+  # (§13.1.4 item 2) and must carry the flag even though its 20 SSIs clear
+  # the threshold; the dataset edition rests on the patients' effect, which
+  # one procedure per patient barely widens, so its effective count stays
+  # above 16 and the row stays unflagged.
+  ds <- make_test_ds(
+    patients = make_test_patients(20),
+    enrollments = make_test_enrollments(20, department_key = rep(1L, 20)),
+    events = make_test_events(
+      n = 40, enrollment_keys = c(seq_len(20), seq_len(20)),
+      patient_keys = c(seq_len(20), seq_len(20)),
+      event_type_keys = c(rep("pro", 20), rep("ssi", 20)),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, 20), rep(10L, 20)),
+      enrollment_department_key = rep(1L, 40)),
+    surgeryData = make_test_surgery_data(
+      1:20, main_procedure_code = rep("PAK.FC.AA", 20L)),
+    ssiData = make_test_ssi_data(
+      21:40, infection_type = attrib_ssi_type(rep("1", 20L)),
+      infection_present = rep(FALSE, 20L)))
+
+  dataset <- get_ssi_rate_table(ds, use_cache = FALSE)
+  reference <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  overall <- dataset$row_kind == "overall"
+  expect_identical(unname(reference$n_ssi[overall]), 20L)
+  expect_true(is.na(unname(reference$ci_lower[overall])))
+  expect_true(unname(reference$sparse_data[overall]))
+  expect_false(unname(dataset$sparse_data[overall]))
+})
+
+test_that("the reference flag tests the SSI count divided by the departmental effect", {
+  # §13.1.2 tests the effective count, the count divided by the figure's own
+  # design effect (§13.1.4): for the reference row that is the departmental
+  # effect its interval rests on, not the patient effect it stores as the
+  # department's fallback. Fixture: twenty patients, each with a first
+  # procedure in department 1 followed by its SSI, and a second procedure in
+  # department 2 after the SSI. Between the patients no variance stands to
+  # estimate — each carries one SSI over two procedures — and their effect is
+  # barely widened, while between the departments the twenty SSIs sit on one
+  # department's twenty procedures against the other's twenty, an effect
+  # large enough to bring the effective count below 16.
+  ds <- make_test_ds(
+    patients = make_test_patients(20),
+    enrollments = make_test_enrollments(20, department_key = rep(1L, 20)),
+    events = make_test_events(
+      n = 60, enrollment_keys = rep(seq_len(20), times = 3L),
+      patient_keys = rep(seq_len(20), times = 3L),
+      event_type_keys = c(rep("pro", 20), rep("pro", 20), rep("ssi", 20)),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, 20), rep(20L, 20), rep(10L, 20)),
+      enrollment_department_key = c(rep(1L, 20), rep(2L, 20), rep(1L, 20))),
+    surgeryData = make_test_surgery_data(
+      1:40, main_procedure_code = rep("PAK.FC.AA", 40L)),
+    ssiData = make_test_ssi_data(
+      41:60, infection_type = attrib_ssi_type(rep("1", 20L)),
+      infection_present = rep(FALSE, 20L)))
+
+  dataset <- get_ssi_rate_table(ds, use_cache = FALSE)
+  reference <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  overall <- dataset$row_kind == "overall"
+  expect_identical(unname(reference$n_ssi[overall]), 20L)
+
+  de <- neoipcr:::.design_effect(c(20, 0), c(20, 20), family = "poisson")
+  expect_identical(de$status, "ok")
+  expect_gt(de$effect, 20 / 16)
+  g <- neoipcr:::.gamma_rate_ci(20 / de$effect, 40 / de$effect,
+                               multiplier = 100)
+  expect_equal(unname(reference$ci_lower[overall]), g$lower)
+  expect_equal(unname(reference$ci_upper[overall]), g$upper)
+  expect_true(unname(reference$sparse_data[overall]))
+  expect_false(unname(dataset$sparse_data[overall]))
+})
+
+test_that("a procedure outside the imported departments stands as its own cluster in the reference interval", {
+  # The stay of a unit outside the imported departments reads no department,
+  # while its procedures still count in the row's pooled figure — so the
+  # reference interval estimates its design effect over a cluster for that
+  # missing department too, as item 2's grid holds every procedure the figure
+  # counts. Fixture: department 1 with two procedures and its SSI, a patient
+  # with two procedures and its SSI reading no department, and department 2
+  # with two procedures and none.
+  ds <- make_test_ds(
+    patients = make_test_patients(3),
+    enrollments = make_test_enrollments(3, department_key = c(1L, NA_integer_, 2L)),
+    events = make_test_events(
+      n = 8, enrollment_keys = c(1L, 1L, 2L, 2L, 3L, 3L, 1L, 2L),
+      patient_keys = c(1L, 1L, 2L, 2L, 3L, 3L, 1L, 2L),
+      event_type_keys = c(rep("pro", 6), rep("ssi", 2)),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, 6), rep(10L, 2)),
+      enrollment_department_key = c(1L, 1L, NA_integer_, NA_integer_, 2L, 2L,
+                                    1L, NA_integer_)),
+    surgeryData = make_test_surgery_data(
+      1:6, main_procedure_code = rep("PAK.FC.AA", 6L)),
+    ssiData = make_test_ssi_data(
+      7:8, infection_type = attrib_ssi_type(rep("1", 2L)),
+      infection_present = rep(FALSE, 2L)))
+
+  dataset <- get_ssi_rate_table(ds, use_cache = FALSE)
+  reference <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  overall <- dataset$row_kind == "overall"
+  expect_identical(unname(reference$n_ssi[overall]), 2L)
+  expect_identical(unname(reference$n_procedures[overall]), 6L)
+
+  # The grid's clusters: department 1, department 2, and the missing
+  # department, which `count` sorts last. The design effect is a symmetric
+  # sum over the clusters, so the hand vector's order does not matter.
+  de <- neoipcr:::.design_effect(c(1, 1, 0), c(2, 2, 2), family = "poisson")
+  expect_identical(de$status, "ok")
+  g <- neoipcr:::.gamma_rate_ci(2 / de$effect, 6 / de$effect,
+                               multiplier = 100)
+  expect_equal(unname(reference$ci_lower[overall]), g$lower)
+  expect_equal(unname(reference$ci_upper[overall]), g$upper)
 })
 
 test_that("calculate_reference_data carries the ssi_rate_table slot", {
@@ -106,19 +363,23 @@ test_that("the reference accessor refuses a calculated dataset that lacks its ta
   expect_match(conditionMessage(cnd), "ssi_rate_table", fixed = TRUE)
 })
 
-test_that("the SSI rate cache keys carry the rate-definitions version", {
-  # The cached table must retire when its rate-definitions version bumps, so the
-  # version is part of the cache key: the dataset and reference editions' cache
-  # entries each end with it. Dropping the version from a key leaves an entry a
-  # later version would wrongly answer from.
+test_that("the SSI rate cache keys name the surgical tag and the rate-definitions version", {
+  # The cached tables must retire when the SSI rate definitions bump, so the
+  # version joins the surgical tag in the key of the table and of the numerator
+  # cells it rebuilds from. The keys are asserted whole: the surgical tag ends
+  # in ".1" and the version reads "1", so a suffix match cannot tell a key
+  # that dropped the version from one that carries it, while these exact keys
+  # go red the moment either part is missing.
   ds <- make_calc_test_ds()
   invisible(get_ssi_rate_table(ds, use_cache = TRUE))
   invisible(get_ref_ssi_rate_table(ds, use_cache = TRUE))
-  suffix <- paste0("\\.", neoipcr:::rate_definition_versions[["ssi_rate_table"]], "$")
-  keys <- ls(ds$.cache)
-  ssi_keys <- keys[grepl("^(ref_)?ssi_rate_table", keys)]
-  expect_length(ssi_keys, 2L)
-  expect_true(all(grepl(suffix, ssi_keys)))
+  keys <- grep("^ssi_rate_table|^ref_ssi_rate_table|^ssi_numerator_cells",
+               ls(ds$.cache), value = TRUE)
+  expected <- paste0(
+    c("ssi_rate_table", "ref_ssi_rate_table", "ssi_numerator_cells"),
+    ".v", neoipcr:::.surgical_definitions_version(), ".",
+    neoipcr:::rate_definition_versions[["ssi_rate_table"]])
+  expect_identical(sort(keys), sort(expected))
 })
 
 test_that("the SSI rate editions carry their classes: ref stacked on the base", {

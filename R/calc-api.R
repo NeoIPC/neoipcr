@@ -268,19 +268,24 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
   # The stamping stamps each table the result carries (see the "Versions of
   # the rate definitions" section); a table this calculation function does not
   # carry, none here, is stamped nowhere, and `.carried_tables()` lists the
-  # result's tables so the stamping covers exactly them.
-  tables$metadata <- list(
-    calculated = lubridate::now("UTC"),
-    neoipcr_version = .neoipcr_version(),
-    rate_definitions = .rate_definitions(
-      substances = x$metadata$antimicrobialSubstances,
-      carried = .carried_tables(tables)),
-    infectious_agent_tables = .infectious_agent_tables(),
-    dataset_options = ds_opts,
-    data_up_to = x$metadata$system$date,
-    effective_analysis_period = get_effective_analysis_period(x),
-    countries = get_countries_with_wb_class(x))
-  structure(tables, class = c("neoipcr_ref_ds", "neoipcr_rep_ds", "list"))
+  # result's tables so the stamping covers exactly them. The metadata stands
+  # first in the result, ahead of the tables it describes.
+  structure(
+    c(
+      list(
+        metadata = list(
+          calculated = lubridate::now("UTC"),
+          neoipcr_version = .neoipcr_version(),
+          rate_definitions = .rate_definitions(
+            substances = x$metadata$antimicrobialSubstances,
+            carried = .carried_tables(tables)),
+          infectious_agent_tables = .infectious_agent_tables(),
+          dataset_options = ds_opts,
+          data_up_to = x$metadata$system$date,
+          effective_analysis_period = get_effective_analysis_period(x),
+          countries = get_countries_with_wb_class(x))),
+      tables),
+    class = c("neoipcr_ref_ds", "neoipcr_rep_ds", "list"))
 }
 
 #' Calculate a NeoIPC department report data set
@@ -506,22 +511,27 @@ calculate_department_data <- function(x, use_cache = TRUE) {
   )
   # The stamping stamps each table the result carries (see the "Versions of
   # the rate definitions" section); the reference-only `ssi_rate_table` is not
-  # a table of this result, and `.carried_tables()` keeps its stamp off.
-  tables$metadata <- list(
-    calculated = lubridate::now("UTC"),
-    neoipcr_version = .neoipcr_version(),
-    rate_definitions = .rate_definitions(
-      substances = x$metadata$antimicrobialSubstances,
-      carried = .carried_tables(tables)),
-    infectious_agent_tables = .infectious_agent_tables(),
-    dataset_options = ds_opts,
-    data_up_to = x$metadata$system$date,
-    effective_analysis_period = get_effective_analysis_period(x),
-    hospitals = x$metadata$hospitals,
-    departments = x$metadata$departments,
-    countries = get_countries_with_wb_class(x),
-    kish_effective_patients = kish_effective_patients)
-  structure(tables, class = c("neoipcr_rep_ds", "list"))
+  # a table of this result, and `.carried_tables()` keeps its stamp off. The
+  # metadata stands first in the result, ahead of the tables it describes.
+  structure(
+    c(
+      list(
+        metadata = list(
+          calculated = lubridate::now("UTC"),
+          neoipcr_version = .neoipcr_version(),
+          rate_definitions = .rate_definitions(
+            substances = x$metadata$antimicrobialSubstances,
+            carried = .carried_tables(tables)),
+          infectious_agent_tables = .infectious_agent_tables(),
+          dataset_options = ds_opts,
+          data_up_to = x$metadata$system$date,
+          effective_analysis_period = get_effective_analysis_period(x),
+          hospitals = x$metadata$hospitals,
+          departments = x$metadata$departments,
+          countries = get_countries_with_wb_class(x),
+          kish_effective_patients = kish_effective_patients)),
+      tables),
+    class = c("neoipcr_rep_ds", "list"))
 }
 
 #' Creates a NeoIPC benchmark data set from department report datasets and a
@@ -1923,6 +1933,10 @@ rate_definition_columns <- c(
 # substance metadata are taken from `substances`, that dataset's
 # `metadata$antimicrobialSubstances`, and `NA` — as for a simulated release
 # that brings no substance metadata — for want of assignments to digest.
+# `carried`, the slots of the tables a calculated result holds, keeps one row
+# per table the result carries and nothing else: a table carried by one
+# calculation function alone is stamped only there, so the other side never
+# answers its comparison from a row for a table it lacks.
 .rate_definitions <- function(provenance = internal_infectious_agent_ontology,
                               substances = NULL, carried = NULL) {
   tables <- names(rate_definition_versions)
@@ -2082,13 +2096,22 @@ rate_definition_columns <- c(
   TRUE
 }
 
+# The slots of the tables get_benchmark_data() joins: every stamped table but
+# the reference-only `ssi_rate_table`, which the benchmark holds in no output
+# slot and joins nowhere. The comparison is derived from the joined set, not
+# from the stamped set, so it covers exactly what the join code joins: a stamp
+# difference outside that set excludes no dataset from any table and raises no
+# warning.
+.benchmark_joined_slots <- function()
+  setdiff(names(rate_definition_versions), "ssi_rate_table")
+
 # For each table get_benchmark_data() joins, by its slot, whether each dataset
 # of `x` joins it: `NA` where the dataset does not hold the table, `TRUE` for
 # the first dataset that holds it and for each later one whose stamps of the
 # table match that dataset's, and `FALSE` for the others.
 .benchmark_comparability <- function(x) {
   purrr::map(
-    rlang::set_names(names(rate_definition_versions)),
+    rlang::set_names(.benchmark_joined_slots()),
     function(slot) {
       holds <- vapply(x, .benchmark_carries, logical(1), slot = slot,
                       USE.NAMES = FALSE)

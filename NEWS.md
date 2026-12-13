@@ -34,8 +34,12 @@ section above it for the next changes.
   interval rests on the design effect of the row's SSIs clustering in the patients
   with a positive denominator of the row, falling back to a design effect of 1.
 * `get_ref_ssi_rate_table()` adds the reference edition of that table: the same
-  rows and measures of the whole network, with the CR2 design effect each row's
-  interval rests on added in `design_effect` (§13.1.4 item 4) — `NA` where a row
+  rows and measures of the whole network, every row intervalled as a pooled
+  figure on the CR2 design effect of its counts' clustering in the departments
+  — no interval where fewer than two departments contribute to the row or none
+  can be estimated (§13.1.4 item 2) — with the patient-clustering design effect
+  a department's own figure takes as its fallback added in `design_effect`
+  (§13.1.4 item 4): `NA` where a row
   holds no procedures, `1` where it holds procedures but none can be estimated,
   the estimated effect elsewhere. Its table carries the class
   `neoipcr_tbl_ssi_ref` stacked on `neoipcr_tbl_ssi`, so consumers can select
