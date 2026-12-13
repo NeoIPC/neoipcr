@@ -1983,7 +1983,10 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
 #' @returns A tibble with the columns of [get_ssi_rate_table()] and, added last,
 #'  `design_effect`. `design_effect` is the CR2 design effect of the row's SSIs
 #'  clustering in the patients behind the row, the number by which the row's
-#'  counts are divided to build its interval.
+#'  counts are divided to build its interval. The table carries the classes
+#'  `neoipcr_tbl_ssi_ref` and `neoipcr_tbl_ssi`: a consumer that wants the
+#'  reference edition selects the first, and every reader of the rate table's
+#'  own class sees this edition too.
 #' @export
 get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
   check_neoipcr_ds_or_ref_ds(ref)
@@ -2002,6 +2005,18 @@ get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
     return(ref[["ssi_rate_table"]])
   }
 
+  # The reference edition computes through the same cells as the dataset
+  # edition and reads the same four import tiers, so it carries the same guard,
+  # naming this function: the tiers are its metadata's own, whether the caller
+  # reaches the cells through this accessor or the dataset one. The stored-slot
+  # path above needs no tiers and stays unaffected.
+  assert_options_for(ref, required = list(
+    include_patient    = c("pseudo", "full"),
+    include_enrollment = "full",
+    include_event      = "full",
+    include_department = c("pseudo", "full")
+  ), fn_name = "get_ref_ssi_rate_table")
+
   cache_key <- paste0("ref_ssi_rate_table.v", .surgical_definitions_version(),
                      ".", rate_definition_versions[["ssi_rate_table"]])
   if (use_cache && !is.null(r <- get_cached(ref, cache_key)))
@@ -2011,6 +2026,11 @@ get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
 
   .ssi_rate_measures(ref, use_cache = use_cache, reference = TRUE) |>
     add_class("neoipcr_tbl_ssi") |>
+    # Each add_class prepends: base class first, then the edition's, so the
+    # reference table stands as neoipcr_tbl_ssi_ref to consumers that select the
+    # edition and as neoipcr_tbl_ssi to every reader of the rate table, as the
+    # patients-exposed reference edition does.
+    add_class("neoipcr_tbl_ssi_ref") |>
     cache(ref, cache_key)
 }
 

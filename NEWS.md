@@ -37,8 +37,12 @@ section above it for the next changes.
   rows and measures of the whole network, with the CR2 design effect each row's
   interval rests on added in `design_effect` (§13.1.4 item 4) — `NA` where a row
   holds no procedures, `1` where it holds procedures but none can be estimated,
-  the estimated effect elsewhere. `calculate_reference_data()` now carries it as
-  the `ssi_rate_table` slot of the reference dataset.
+  the estimated effect elsewhere. Its table carries the class
+  `neoipcr_tbl_ssi_ref` stacked on `neoipcr_tbl_ssi`, so consumers can select
+  the edition alone while every reader of the rate table's class sees it too.
+  An import below one of the tiers its cells read is refused as for the dataset
+  edition, naming `get_ref_ssi_rate_table()`. `calculate_reference_data()` now
+  carries it as the `ssi_rate_table` slot of the reference dataset.
 * The upper bound of a gestational-age range now filters as the day count it is,
   even for an absurd week: the completed week is multiplied by seven in double,
   whose day count never overflows to the `NA` that integer arithmetic produced

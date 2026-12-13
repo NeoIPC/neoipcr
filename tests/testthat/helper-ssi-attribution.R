@@ -95,3 +95,29 @@ attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
       else
         make_test_surveillance_end_data(integer(0)))
 }
+
+# A full-tier dataset the cells build, so that only a lowered import option can
+# refuse it: the guard sits ahead of the cache and the hierarchy check. Both SSI
+# rate editions test their tier guard by lowering one option of this dataset.
+ssi_guard_ds <- function() {
+  make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(1),
+    events = make_test_events(
+      n = 9, enrollment_keys = rep(1L, 9), patient_keys = rep(1L, 9),
+      event_type_keys = c(rep("pro", 5), rep("ssi", 4)),
+      occurredAt = as.Date("2024-01-01") +
+        c(5L, 5L, 5L, 20L, 60L, 10L, 10L, 25L, 65L),
+      enrollment_department_key = rep(1L, 9)),
+    surgeryData = make_test_surgery_data(
+      1:5,
+      main_procedure_code = c("PAK.FC.AA", "PAK.FC.AA", "PAK.FC.AA",
+                              "PAK.FC.AA", "PAM.MK.AA"),
+      wound_class       = factor(c("2", "2", "2", "1", "1"),
+                                 levels = c("1", "2", "3", "4")),
+      primary_closure   = c(TRUE, TRUE, TRUE, FALSE, FALSE),
+      implant           = rep(FALSE, 5)),
+    ssiData = make_test_ssi_data(
+      6:9, infection_type = attrib_ssi_type(c("1", "1", "2", "3")),
+      infection_present = rep(FALSE, 4)))
+}
