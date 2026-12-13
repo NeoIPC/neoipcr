@@ -1977,9 +1977,10 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
 #' row's SSIs clustering in the network's patients (§13.1.4 item 4), the
 #' effect a department's own figure takes as its fallback. The disclosure
 #' control of §13.10.4 — the minimum cell and its pooling — stands in
-#' `R/calc-ssi-rate.R` and is not carried here. `NA` in `design_effect` where a
-#' row holds no procedures; `1` where it holds procedures but no design effect
-#' can be estimated; the estimated effect (at least 1) elsewhere.
+#' `R/calc-ssi-rate.R` and is not carried here. `design_effect` stores none
+#' wherever the patients' estimate does not stand — the row holds no
+#' procedures, or no effect can be estimated — and the estimated effect
+#' (at least 1) where it stands.
 #'
 #' @param ref A `neoipcr_ds` or `neoipcr_ref_ds`. A `neoipcr_ds` must be
 #'  imported with `include_enrollment = "full"` and `include_event = "full"`,

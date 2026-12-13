@@ -82,7 +82,11 @@ test_that("both calculation functions stamp every table they carry with the vers
                                           , drop = FALSE])
   ssi_row <- ref_stamps[ref_stamps$table == "ssi_rate_table", , drop = FALSE]
   expect_equal(nrow(ssi_row), 1L)
-  expect_identical(ssi_row$version, 1L)
+  # The version the stamp carries is the package's own rate-definitions
+  # version, read here rather than hard-coded: a legitimate raise must not
+  # turn a correct stamping red.
+  expect_identical(ssi_row$version,
+                   neoipcr:::rate_definition_versions[["ssi_rate_table"]])
   expect_true(all(is.na(ssi_row$common_commensal_digest) &&
                     is.na(ssi_row$concept_mapping_digest) &&
                     is.na(ssi_row$groups_tree_digest) &&
@@ -546,25 +550,36 @@ test_that("get_benchmark_data reads a table present on one side only as absent o
   own <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
 
+  # The department side holds no `ssi_rate_table` slot; stamping it with a
+  # version the reference does not carry gives the comparison a stamp
+  # difference in a table the benchmark joins nowhere. A comparison over the
+  # stamped tables would see it and warn; the comparison over the joined
+  # slots cannot reach it. The stamping is built from the reference's own
+  # row of the table, one over, so it differs whatever version the reference
+  # carries.
+  ref_ssi_stamp <- ref$metadata$rate_definitions
+  own$metadata$rate_definitions <- dplyr::bind_rows(
+    own$metadata$rate_definitions,
+    ref_ssi_stamp[ref_ssi_stamp$table == "ssi_rate_table", , drop = FALSE] |>
+      dplyr::mutate(version = .data$version + 1L))
   b <- expect_no_warning(
     get_benchmark_data(own = own, ref = ref),
     class = "neoipcr_tables_not_comparable")
   expect_false("ssi_rate_table" %in% b$not_comparable$table)
-  # What pins the one-sided stamping — the reference's stamp of a table the
-  # department lacks — is the companion test's setequal over each result's
-  # stamped tables. A table the benchmark joins nowhere is absent from its
-  # output with or without the stamping, so this test asserts only what the
-  # warning does: the reference's extra stamp reaches no comparison.
-  # A table both sides carry still joins both.
+  # What pins the one-sided stamping itself is the setequal over each
+  # result's stamped tables above; this test pins only that the department
+  # side's extra stamp reaches no comparison. A table both sides carry still
+  # joins both.
   surgery <- b$surgery_rate_table
   expect_true(all(c("n_patients_own", "n_patients_ref") %in% names(surgery)))
 })
 
 test_that("get_benchmark_data compares no table it does not join, so two datasets whose stamps differ only for the reference-only ssi_rate_table still join everywhere", {
   # The SSI rate table is stamped on the reference side and joined by the
-  # benchmark nowhere: a stamp difference in it may leave no dataset out of no
-  # table the benchmark holds and raises no warning. Both datasets carry the
-  # table here, so the comparison sees both stamps — and still no difference.
+  # benchmark nowhere, so the comparison reads neither dataset's stamp of it:
+  # a stamp difference in it leaves no dataset out of no table the benchmark
+  # holds and raises no warning. Both datasets carry the table here; what the
+  # comparison reaches is everything else, and it finds no difference.
   ds <- make_calc_test_ds()
   first <- calculate_reference_data(ds, use_cache = FALSE)
   second <- first

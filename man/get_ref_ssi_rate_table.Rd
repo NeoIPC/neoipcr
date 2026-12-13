@@ -37,7 +37,8 @@ be estimated (§13.1.4 item 2); such a row without an interval is flagged
 row's SSIs clustering in the network's patients (§13.1.4 item 4), the
 effect a department's own figure takes as its fallback. The disclosure
 control of §13.10.4 — the minimum cell and its pooling — stands in
-\code{R/calc-ssi-rate.R} and is not carried here. \code{NA} in \code{design_effect} where a
-row holds no procedures; \code{1} where it holds procedures but no design effect
-can be estimated; the estimated effect (at least 1) elsewhere.
+\code{R/calc-ssi-rate.R} and is not carried here. \code{design_effect} stores none
+wherever the patients' estimate does not stand — the row holds no
+procedures, or no effect can be estimated — and the estimated effect
+(at least 1) where it stands.
 }

@@ -2,10 +2,10 @@
 # each pooled figure intervalled on effective counts that carry the clustering
 # in the departments (API design §13.1.4 item 2) and the patient-clustering
 # design effect a department's own figure takes as its fallback added as
-# `design_effect` (item 4). These tests pin the reference edition: the
-# no-interval cases of item 2, the design effect NA only where a row has no
-# procedures, the cache keys naming both versions, and the read of a computed
-# reference dataset back through its stored slot.
+# `design_effect` (item 4), which stores none where none can be estimated.
+# These tests pin the reference edition: the no-interval cases of item 2, the
+# stored design effect of item 4, the cache keys naming both versions, and the
+# read of a computed reference dataset back through its stored slot.
 
 test_that("get_ref_ssi_rate_table returns the dataset rows plus design_effect", {
   ds <- make_test_ds(
@@ -56,11 +56,12 @@ test_that("get_ref_ssi_rate_table returns the dataset rows plus design_effect", 
   # effect at the end, so the two editions stay aligned column for column.
   expect_identical(names(reference), c(names(dataset), "design_effect"))
   expect_type(reference$design_effect, "double")
-  # The overall row holds procedures, so its design effect is a finite number of
-  # at least 1 (the fallback where none can be estimated).
+  # The overall row holds procedures, but its one patient is its only cluster:
+  # no variance stands to estimate, and item 4 stores none in the column — the
+  # fallback is what a department's own figure silently takes, not a number the
+  # reference prints where nothing was estimated.
   overall <- reference$row_kind == "overall"
-  expect_true(all(is.finite(reference$design_effect[overall])))
-  expect_true(all(reference$design_effect[overall] >= 1))
+  expect_true(is.na(unname(reference$design_effect[overall])))
 })
 
 test_that("the reference pooled interval rests on the departments as its clusters", {
@@ -163,6 +164,9 @@ test_that("a reference pooled 0 prints no interval, where the dataset edition pr
   # The reference edition: no interval at all.
   expect_true(is.na(unname(reference$ci_lower[overall])))
   expect_true(is.na(unname(reference$ci_upper[overall])))
+  # Item 4: a pooled 0 leaves no effect to estimate, and the reference stores
+  # none — not the 1 the dataset edition's interval silently rests on.
+  expect_true(is.na(unname(reference$design_effect[overall])))
 
   # Fixture 2 reaches the rule through the events: two contributing
   # departments, so the cluster count is met and the estimate meets the zero
@@ -184,6 +188,7 @@ test_that("a reference pooled 0 prints no interval, where the dataset edition pr
   expect_identical(unname(reference2$n_ssi[overall2]), 0L)
   expect_true(is.na(unname(reference2$ci_lower[overall2])))
   expect_true(is.na(unname(reference2$ci_upper[overall2])))
+  expect_true(is.na(unname(reference2$design_effect[overall2])))
   g2 <- neoipcr:::.gamma_rate_ci(0, 6, multiplier = 100)
   expect_equal(unname(dataset2$ci_upper[overall2]), g2$upper)
 })
@@ -264,46 +269,50 @@ test_that("the reference flag tests the SSI count divided by the departmental ef
   expect_false(unname(dataset$sparse_data[overall]))
 })
 
-test_that("a procedure outside the imported departments stands as its own cluster in the reference interval", {
-  # The stay of a unit outside the imported departments reads no department,
-  # while its procedures still count in the row's pooled figure — so the
-  # reference interval estimates its design effect over a cluster for that
-  # missing department too, as item 2's grid holds every procedure the figure
-  # counts. Fixture: department 1 with two procedures and its SSI, a patient
-  # with two procedures and its SSI reading no department, and department 2
-  # with two procedures and none.
+test_that("an SSI seen in another department than its procedure's joins the procedure's cluster", {
+  # §13.10.1 places the SSI in the cell of the stay holding the procedure it is
+  # attributed to, so a readmission to another department within the follow-up
+  # window does not move it: the reference grid counts the SSI in its
+  # attributed procedure's department. Fixture: patient 1 with two procedures
+  # in department 1 and an SSI ten days later on a readmission in department 2
+  # - the SSI event stands on that stay's own enrolment, as the import places
+  # it; patient 2 with one procedure in department 2 and none. The right grid
+  # is one SSI over department 1's two procedures against department 2's one;
+  # the SSI's own stay would give one over department 2's one instead — a
+  # different design effect, as the self-check below shows.
   ds <- make_test_ds(
-    patients = make_test_patients(3),
-    enrollments = make_test_enrollments(3, department_key = c(1L, NA_integer_, 2L)),
+    patients = make_test_patients(2),
+    enrollments = make_test_enrollments(
+      3, patient_keys = c(1L, 1L, 2L), department_key = c(1L, 2L, 2L)),
     events = make_test_events(
-      n = 8, enrollment_keys = c(1L, 1L, 2L, 2L, 3L, 3L, 1L, 2L),
-      patient_keys = c(1L, 1L, 2L, 2L, 3L, 3L, 1L, 2L),
-      event_type_keys = c(rep("pro", 6), rep("ssi", 2)),
-      occurredAt = as.Date("2024-01-01") +
-        c(rep(0L, 6), rep(10L, 2)),
-      enrollment_department_key = c(1L, 1L, NA_integer_, NA_integer_, 2L, 2L,
-                                    1L, NA_integer_)),
+      n = 4, enrollment_keys = c(1L, 1L, 3L, 2L),
+      patient_keys = c(1L, 1L, 2L, 1L),
+      event_type_keys = c("pro", "pro", "pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 1L, 0L, 10L),
+      enrollment_department_key = c(1L, 1L, 2L, 2L)),
     surgeryData = make_test_surgery_data(
-      1:6, main_procedure_code = rep("PAK.FC.AA", 6L)),
+      1:3, main_procedure_code = rep("PAK.FC.AA", 3L)),
     ssiData = make_test_ssi_data(
-      7:8, infection_type = attrib_ssi_type(rep("1", 2L)),
-      infection_present = rep(FALSE, 2L)))
+      4L, infection_type = attrib_ssi_type("1"), infection_present = FALSE))
 
-  dataset <- get_ssi_rate_table(ds, use_cache = FALSE)
   reference <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
-  overall <- dataset$row_kind == "overall"
-  expect_identical(unname(reference$n_ssi[overall]), 2L)
-  expect_identical(unname(reference$n_procedures[overall]), 6L)
+  overall <- reference$row_kind == "overall"
+  expect_identical(unname(reference$n_ssi[overall]), 1L)
+  expect_identical(unname(reference$n_procedures[overall]), 3L)
 
-  # The grid's clusters: department 1, department 2, and the missing
-  # department, which `count` sorts last. The design effect is a symmetric
-  # sum over the clusters, so the hand vector's order does not matter.
-  de <- neoipcr:::.design_effect(c(1, 1, 0), c(2, 2, 2), family = "poisson")
+  de <- neoipcr:::.design_effect(c(1, 0), c(2, 1), family = "poisson")
   expect_identical(de$status, "ok")
-  g <- neoipcr:::.gamma_rate_ci(2 / de$effect, 6 / de$effect,
+  g <- neoipcr:::.gamma_rate_ci(1 / de$effect, 3 / de$effect,
                                multiplier = 100)
   expect_equal(unname(reference$ci_lower[overall]), g$lower)
   expect_equal(unname(reference$ci_upper[overall]), g$upper)
+
+  # The fixture distinguishes the two clusterings: the SSI over department 2's
+  # single procedure against department 1's two leaves a different interval,
+  # so the assertion above is not one of two readings the estimate cannot tell.
+  de_stay <- neoipcr:::.design_effect(c(0, 1), c(2, 1), family = "poisson")
+  expect_identical(de_stay$status, "ok")
+  expect_false(isTRUE(all.equal(de$effect, de_stay$effect)))
 })
 
 test_that("calculate_reference_data carries the ssi_rate_table slot", {
@@ -313,7 +322,7 @@ test_that("calculate_reference_data carries the ssi_rate_table slot", {
   expect_type(ref$ssi_rate_table$design_effect, "double")
 })
 
-test_that("the reference design effect is NA exactly where a row has no procedures", {
+test_that("the reference design effect stores none wherever nothing stands to estimate", {
   ds <- make_test_ds(
     patients = make_test_patients(1),
     enrollments = make_test_enrollments(1),
@@ -331,14 +340,15 @@ test_that("the reference design effect is NA exactly where a row has no procedur
   reference <- get_ref_ssi_rate_table(ds)
   # `pooled` is NA exactly where a row has no procedures, and every surgical
   # group stands in the table (§13.10.2); these procedures fill one group's code
-  # alone, so groups without a procedure of theirs are present at zero. There the
-  # design effect has nothing to rest on.
+  # alone, so groups without a procedure of theirs are present at zero — there
+  # the design effect has nothing to rest on. The rows that hold procedures
+  # carry this fixture's one patient: a lone cluster leaves no variance to
+  # estimate, and item 4 stores none rather than the silent fallback the
+  # interval alone may rest on. Where an effect does stand, the column holds
+  # it — pinned by the department-cluster test.
   no_procedures <- is.na(reference$pooled)
   expect_gt(sum(no_procedures), 0L)
-  # The NA marks a row with no procedures, never a row that holds procedures.
-  expect_true(all(is.na(reference$design_effect[no_procedures])))
-  with_procedures <- !is.na(reference$pooled)
-  expect_true(all(is.finite(reference$design_effect[with_procedures])))
+  expect_true(all(is.na(reference$design_effect)))
 })
 
 test_that("the reference accessor reads its slot from a calculated reference dataset", {

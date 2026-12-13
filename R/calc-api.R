@@ -2096,12 +2096,12 @@ rate_definition_columns <- c(
   TRUE
 }
 
-# The slots of the tables get_benchmark_data() joins: every stamped table but
-# the reference-only `ssi_rate_table`, which the benchmark holds in no output
-# slot and joins nowhere. The comparison is derived from the joined set, not
-# from the stamped set, so it covers exactly what the join code joins: a stamp
-# difference outside that set excludes no dataset from any table and raises no
-# warning.
+# The slots get_benchmark_data() compares: every stamped table less the
+# reference-only `ssi_rate_table`, which the benchmark holds in no output slot
+# and joins nowhere — so the difference is one name kept by hand beside the
+# join code, not a derivation of it. A table stamped later that the benchmark
+# does not join must be added to this exclusion, or its stamp would reach the
+# comparison the join never makes.
 .benchmark_joined_slots <- function()
   setdiff(names(rate_definition_versions), "ssi_rate_table")
 

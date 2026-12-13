@@ -39,9 +39,9 @@ section above it for the next changes.
   — no interval where fewer than two departments contribute to the row or none
   can be estimated (§13.1.4 item 2) — with the patient-clustering design effect
   a department's own figure takes as its fallback added in `design_effect`
-  (§13.1.4 item 4): `NA` where a row
-  holds no procedures, `1` where it holds procedures but none can be estimated,
-  the estimated effect elsewhere. Its table carries the class
+  (§13.1.4 item 4): `NA` wherever that estimate does not stand — a row
+  holds no procedures, or nothing can be estimated — the estimated effect
+  elsewhere. Its table carries the class
   `neoipcr_tbl_ssi_ref` stacked on `neoipcr_tbl_ssi`, so consumers can select
   the edition alone while every reader of the rate table's class sees it too.
   An import below one of the tiers its cells read is refused as for the dataset

@@ -1436,9 +1436,12 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # effect of their clustering in the departments, with no interval at all where
 # none can be estimated — fewer than two contributing departments, a pooled 0,
 # and a degenerate estimate all leave no variance to divide by (item 2). The
-# returned `design_effect` stays the patient-clustering effect either way: the
-# reference edition stores it as the fallback a department's own figure takes
-# (item 4), not as the effect its own interval rests on. The flag tests the
+# returned `design_effect` is the patient-clustering estimate where it stands
+# and `NA_real_` where it does not (item 4): the reference edition stores it as
+# the fallback a department's own figure takes, which item 4 says stores none
+# where no effect can be estimated — not the interval's silent fallback of 1,
+# which no stored value could tell apart from an estimated 1. It is not the
+# effect the reference's own interval rests on. The flag tests the
 # effective count of the SSIs (the measure §13.10.3: not the procedures),
 # divided by the design effect the row's own interval rests on — so a
 # reference row §13.1.4 item 2 leaves without an interval is flagged
@@ -1525,8 +1528,13 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       # effect, the one its interval rests on.
       flags <- .figure_flags(
         effective_value = n_ssi / if (reference) deffect else d)
+      # The stored fallback of item 4 is the patients' estimate or none: the
+      # dataset edition's interval silently divides by 1 where that estimate
+      # does not stand, but a stored 1 would tell a department "the whole
+      # network estimated no clustering", which is not what happened.
       tibble::tibble(ci_lower = bounds$lower, ci_upper = bounds$upper,
-                     sparse_data = flags$sparse_data, design_effect = d)
+                     sparse_data = flags$sparse_data,
+                     design_effect = if (isTRUE(ok)) effect else NA_real_)
     }) |>
     purrr::list_rbind()
 }
@@ -1870,10 +1878,6 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
     dept_grid <- dplyr::bind_rows(lapply(row_keys, function(k) {
       den_k <- den_scope(k)
       if (nrow(den_k) == 0L) return(NULL)
-      # `count`, not `tapply`: the stay of a unit outside the imported
-      # departments reads no department while its procedures still count in
-      # the row's figure, so the missing department must stand as its own
-      # cluster instead of dropping out of the grid with them.
       den_k |>
         dplyr::count(.data$department_key, name = "n_procedures") |>
         dplyr::mutate(key = k,
