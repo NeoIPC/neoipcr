@@ -39,8 +39,15 @@ test_that("get_ref_ssi_rate_table returns the dataset rows plus design_effect", 
   # that tests its effective count: the reference edition pools it over the
   # departments (§13.1.4 item 2), the dataset edition clusters its patients
   # (item 4), so the intervals and the flag are not compared here and are
-  # pinned by their own tests below.
-  shared <- setdiff(names(dataset), c("ci_lower", "ci_upper", "sparse_data"))
+  # pinned by their own tests below. The wired columns of §13.1.2 back that
+  # flag and ride the edition's own design effect — the effective count and
+  # the degrees of freedom of the interval's effect, the no-interval marker
+  # a reference row without an estimable department effect carries, and the
+  # few-patients flag and contributing-patient count that belong to a
+  # department's own figure alone — so they stand out of the parity too.
+  shared <- setdiff(names(dataset), c(
+    "ci_lower", "ci_upper", "sparse_data", "effective_value", "ci_df",
+    "no_interval", "df_low", "few_patients", "n_contributing_patients"))
   expect_equal(reference[shared], dataset[shared], ignore_attr = "class")
   # The pooled interval follows the edition's method: this fixture stands in
   # one department, so the reference edition has no clustering in the
@@ -429,6 +436,184 @@ test_that("the SSI rate editions carry their classes: ref stacked on the base", 
   ref <- calculate_reference_data(make_calc_test_ds(), use_cache = FALSE)
   stored <- get_ref_ssi_rate_table(ref)
   expect_true("neoipcr_tbl_ssi_ref" %in% class(stored))
+})
+
+test_that("the reference edition carries the wired figure columns of its own rows", {
+  # §13.1.2 on the pooled side: the row's effective count divides the count
+  # by the design effect of the row's own clustering in the departments —
+  # the effect its interval rests on (§13.1.4 item 2), never the stored
+  # patient effect — and its degrees of freedom are that effect's own. The
+  # few-patients flag and the contributing-patient count belong to a
+  # department's own figure alone: FALSE and `NA` here, as in every other
+  # reference table. The fixture is the department fixture above: eight
+  # patients of three procedures each in four departments, ten SSIs on
+  # department 1's two patients.
+  dept_pats <- c(2, 1, 2, 3)
+  departments <- rep(seq_along(dept_pats), times = dept_pats)
+  pro_keys <- seq_len(sum(dept_pats) * 3L)
+  ssi_keys <- seq(max(pro_keys) + 1L, length.out = 10L)
+  ssi_patient <- rep(c(1L, 2L), each = 5L)
+  pro_patient <- rep(seq_along(departments), each = 3L)
+  ds <- make_test_ds(
+    patients = make_test_patients(8),
+    enrollments = make_test_enrollments(8, department_key = departments),
+    events = make_test_events(
+      n = length(pro_keys) + length(ssi_keys),
+      enrollment_keys = c(pro_patient, ssi_patient),
+      patient_keys = c(pro_patient, ssi_patient),
+      event_type_keys = c(rep("pro", length(pro_keys)),
+                          rep("ssi", length(ssi_keys))),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, length(pro_keys)), rep(10L, length(ssi_keys))),
+      enrollment_department_key = c(departments[pro_patient],
+                                    rep(1L, length(ssi_keys)))),
+    surgeryData = make_test_surgery_data(
+      pro_keys, main_procedure_code = rep("PAK.FC.AA", length(pro_keys))),
+    ssiData = make_test_ssi_data(
+      ssi_keys, infection_type = attrib_ssi_type(rep("1", 10L)),
+      infection_present = rep(FALSE, 10L)))
+
+  reference <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  expect_true(all(c("effective_value", "ci_df", "no_interval", "df_low",
+                    "few_patients", "n_contributing_patients") %in%
+                    names(reference)))
+  overall <- reference$row_kind == "overall"
+  de <- neoipcr:::.design_effect(c(10, 0, 0, 0), c(6, 3, 6, 9),
+                                 family = "poisson")
+  expect_identical(de$status, "ok")
+  # The fixture's degrees of freedom stand below the eight the flag tests,
+  # the fact that makes the df_low expectation below discriminating.
+  expect_lt(round(de$df, 6), 8)
+  expect_equal(unname(reference$effective_value[overall]),
+               unname(10 / de$effect))
+  expect_equal(unname(reference$ci_df[overall]), unname(de$df))
+  expect_false(unname(reference$no_interval[overall]))
+  expect_identical(unname(reference$df_low[overall]), round(de$df, 6) < 8)
+  expect_false(unname(reference$few_patients[overall]))
+  expect_identical(unname(reference$n_contributing_patients[overall]),
+                   NA_integer_)
+})
+
+test_that("a reference row whose departments estimate nothing stands flagged", {
+  # §13.1.4 item 2 leaves a pooled figure without an interval where the
+  # departments hold no clustering to estimate — here the one department
+  # of this fixture. The wired row says so in its own columns: no interval,
+  # no effective count to test, no degrees of freedom, and flagged sparse
+  # (§13.1.2). The zero-procedure group rows answer the same on the
+  # reference side: no few-patients flag and no contributing-patient count.
+  ds <- make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(1),
+    events = make_test_events(
+      n = 6, enrollment_keys = rep(1L, 6), patient_keys = rep(1L, 6),
+      event_type_keys = c("pro", "pro", "pro", "ssi", "ssi", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 1L, 2L, 10L, 10L, 10L),
+      enrollment_department_key = rep(1L, 6)),
+    surgeryData = make_test_surgery_data(
+      1:3, main_procedure_code = rep("PAK.FC.AA", 3L)),
+    ssiData = make_test_ssi_data(
+      4:6, infection_type = attrib_ssi_type(c("1", "1", "1")),
+      infection_present = rep(FALSE, 3L)))
+
+  reference <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  overall <- reference$row_kind == "overall"
+  expect_true(unname(reference$no_interval[overall]))
+  expect_true(is.na(unname(reference$effective_value[overall])))
+  expect_true(is.na(unname(reference$ci_df[overall])))
+  expect_true(unname(reference$sparse_data[overall]))
+  expect_false(unname(reference$df_low[overall]))
+  expect_false(unname(reference$few_patients[overall]))
+  expect_identical(unname(reference$n_contributing_patients[overall]),
+                   NA_integer_)
+  empty <- reference$n_procedures == 0L
+  expect_gt(sum(empty), 0L)
+  expect_true(all(reference$no_interval[empty]))
+  expect_true(all(is.na(reference$effective_value[empty])))
+  expect_true(all(is.na(reference$ci_df[empty])))
+  expect_false(any(reference$few_patients[empty]))
+  expect_true(all(is.na(reference$n_contributing_patients[empty])))
+})
+
+# A surgical reference fixture of eight departments of two patients each,
+# three procedures and two SSIs per patient: the uniform department totals
+# leave the pooled design effect the CR2 widening over eight departments
+# alone, so the overall row's effective count — the 32 SSIs divided by it —
+# stands above the default threshold of sixteen and below the forty these
+# tests raise it to.
+ssi_thr_ds <- function() {
+  md <- read_test_metadata(
+    dataset_options = dhis2_dataset_options(
+      include_department = "full",
+      include_country    = "full"))
+  md$departments      <- make_test_metadata_departments(8)
+  md$hospitals        <- make_test_metadata_hospitals(8)
+  md$countries        <- make_test_metadata_countries(8)
+  md$worldBankClasses <- make_test_metadata_wb_classes(8)
+  md$eventTypes       <- make_test_metadata_event_types()
+  md$dataset_options  <- dhis2_dataset_options(
+    include_department = "full",
+    include_country    = "full",
+    include_patient    = "full",
+    include_enrollment = "full",
+    include_event      = "full")
+
+  dep_of_stay <- rep(1:8, each = 2L)
+  pro_keys <- 33L + seq_len(48L) - 1L
+  ssi_keys <- 81L + seq_len(32L) - 1L
+  make_test_ds(
+    metadata = md,
+    patients = make_test_patients(16, department_key = dep_of_stay),
+    enrollments = make_test_enrollments(16, department_key = dep_of_stay,
+                                        country_key = dep_of_stay),
+    events = make_test_events(
+      n = 112L,
+      enrollment_keys = c(seq_len(16L), seq_len(16L),
+                          rep(seq_len(16L), each = 3L),
+                          rep(seq_len(16L), each = 2L)),
+      patient_keys = c(seq_len(16L), seq_len(16L),
+                       rep(seq_len(16L), each = 3L),
+                       rep(seq_len(16L), each = 2L)),
+      event_type_keys = c(rep("adm", 16L), rep("end", 16L),
+                          rep("pro", 48L), rep("ssi", 32L)),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, 16L), rep(20L, 16L), rep(4L, 48L), rep(9L, 32L)),
+      enrollment_department_key = c(dep_of_stay, dep_of_stay,
+                                    rep(dep_of_stay, each = 3L),
+                                    rep(dep_of_stay, each = 2L))),
+    admissionData = make_test_admission_data(seq_len(16L)),
+    surveillanceEndData = make_test_surveillance_end_data(
+      16L + seq_len(16L), patient_days = rep(20L, 16L)),
+    surgeryData = make_test_surgery_data(
+      pro_keys, main_procedure_code = rep("PAK.FC.AA", 48L)),
+    ssiData = make_test_ssi_data(
+      ssi_keys, infection_type = attrib_ssi_type(rep("1", 32L)),
+      infection_present = rep(FALSE, 32L)))
+}
+
+test_that("a sparse-data threshold moves the reference SSI rate row's flag", {
+  # The threshold is a `calculate_*_data()` argument the pipeline records in
+  # the dataset's metadata and every figure of that dataset tests against;
+  # the SSI rate's wired flag must read it, not a count baked into the
+  # builder (§13.1.2). The uniform fixture leaves the effective count the
+  # 32 SSIs over the widening effect of eight uniform departments: above
+  # the default sixteen, below the raised forty, so the flag is the only
+  # thing the argument can move.
+  de <- neoipcr:::.design_effect(rep(4, 8), rep(6, 8), family = "poisson")
+  expect_identical(de$status, "ok")
+  eff <- 32 / de$effect
+  expect_gte(eff, 16)
+  expect_lt(eff, 40)
+
+  default <- calculate_reference_data(ssi_thr_ds(), use_cache = FALSE)
+  raised <- calculate_reference_data(
+    ssi_thr_ds(), sparse_threshold = 40L, use_cache = FALSE)
+  tbl_default <- default$ssi_rate_table
+  tbl_raised <- raised$ssi_rate_table
+  overall <- tbl_default$row_kind == "overall"
+  expect_equal(unname(tbl_default$effective_value[overall]), unname(eff))
+  expect_equal(unname(tbl_raised$effective_value[overall]), unname(eff))
+  expect_false(unname(tbl_default$sparse_data[overall]))
+  expect_true(unname(tbl_raised$sparse_data[overall]))
 })
 
 test_that("get_ref_ssi_rate_table refuses an import below each tier its cells read, naming it", {

@@ -13,25 +13,35 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, clustered by patient, without those columns. FALSE is what
+a department-level report asks for.}
 }
 \value{
 A table with seven rows: \code{abr}, the resistance category, a factor
 with the levels above; \code{cond}, the row, a factor with the levels
 \code{"routine"}, \code{"if_3gcr"}, and \code{"if_3gcr&car"}; \code{n}, the detections with a
-result; \code{total}, the detections the row holds; \code{pooled}, their share in
-percent, \code{NA} without a detection; \code{ci_lower} and \code{ci_upper}, its
-interval; and with \code{include_quartiles} the departments' quartiles \code{q1},
-\code{q2}, and \code{q3}, their bootstrap intervals \code{q1_ci_lower} to \code{q3_ci_upper},
-and \code{quartile_departments}, the number of departments that enter them.
+result; \code{total}, the detections the row holds; \code{pooled}, their wired
+share in percent, \code{NA} without a detection; its exact Clopper-Pearson
+interval \code{ci_lower} and \code{ci_upper}, \code{effective_value}, \code{ci_df}, and the
+flags \code{no_interval}, \code{sparse_data}, and \code{df_low}, with \code{few_patients}
+and \code{n_contributing_patients} only meaningful in a department's own
+table; and with \code{include_quartiles} the departments' quartiles \code{q1},
+\code{q2}, and
+\code{q3}, their order-statistic intervals \code{q1_ci_lower} to \code{q3_ci_upper} (an
+open side \code{NA} with its flag among \code{q1_ci_lower_open} to
+\code{q3_ci_upper_open} TRUE), the \code{q1_zero_note}, the department counts
+\code{zero_departments} and \code{entering_departments}, and
+\code{quartile_departments}, the number of departments that enter them.
 }
 \description{
 For each resistance category, third-generation cephalosporin resistance
 (\code{"3gcr"}), carbapenem resistance (\code{"car"}), colistin resistance
 (\code{"cor"}), methicillin-resistant \emph{Staphylococcus aureus} (\code{"mrsa"}), and
 vancomycin-resistant \emph{Enterococcus} (\code{"vre"}), a row gives the share, in
-percent with a Wilson interval, of the detections of an infectious agent to
+percent as the wired engine gives it, of the detections of an infectious agent to
 which the NeoIPC infectious-agent list applies the category that have a
 result for it, recorded resistant or not. A detection is an infectious
 agent in an infection, counted once per infection and only in a slot the
@@ -56,6 +66,6 @@ A department enters a row's quartiles where at least 5 detections are in
 its denominator of the row, at 0 where none of them has a result; a row
 shows its quartiles where at least 5 departments enter and their median
 denominator exceeds the number of detections in which the pooled share
-gives 1 with a result; the bootstrap of their intervals takes the same
+gives 1 with a result; the order statistics of their intervals take the same
 departments.
 }

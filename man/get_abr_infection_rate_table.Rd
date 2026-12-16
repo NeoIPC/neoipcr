@@ -18,8 +18,11 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, clustered by patient, without those columns. FALSE is what
+a department-level report asks for.}
 
 \item{rows}{The rows of the table: \code{"groups"}, the default, over the
 reporting groups, or \code{"ontology"}, over the full ontology. A calculated
@@ -34,21 +37,27 @@ summary row and a top-level node, and one more for each level below;
 reporting group, and a residual row; \code{node_id}, the row's key, \code{NA} for a
 Total; \code{parent_id}, the \code{node_id} of the row's parent, \code{NA} for a
 top-level row; \code{group}, the row's label; \code{n}, the infections counted;
-\code{total}, the patient-days; \code{pooled}, the density per 1000 patient-days,
-\code{NA} without patient-days; \code{ci_lower} and \code{ci_upper}, its interval; with
-\code{include_quartiles}, the departments' quartiles \code{q1}, \code{q2}, and \code{q3},
-their bootstrap intervals \code{q1_ci_lower} to \code{q3_ci_upper}, and
-\code{quartile_departments}, the number of departments that enter them; and
-\code{n_total_only}, on a Total only.
+\code{total}, the patient-days; \code{pooled}, the wired density per 1000
+patient-days, \code{NA} without patient-days; its exact gamma interval
+\code{ci_lower} and \code{ci_upper}, \code{effective_value}, \code{ci_df}, and the flags
+\code{no_interval}, \code{sparse_data}, and \code{df_low}, with \code{few_patients} and
+\code{n_contributing_patients} only meaningful in a department's own table;
+with \code{include_quartiles}, the departments' quartiles \code{q1}, \code{q2}, and \code{q3},
+their order-statistic intervals \code{q1_ci_lower} to \code{q3_ci_upper} (an open
+side \code{NA} with its flag among \code{q1_ci_lower_open} to \code{q3_ci_upper_open}
+TRUE), the \code{q1_zero_note}, the department counts \code{zero_departments} and
+\code{entering_departments}, and \code{quartile_departments}, the number of
+departments that enter them; and \code{n_total_only}, on a Total only.
 }
 \description{
 For each resistance category, third-generation cephalosporin resistance
 (3GCR), carbapenem resistance, colistin resistance, methicillin-resistant
 \emph{Staphylococcus aureus} (MRSA), and vancomycin-resistant \emph{Enterococcus}
 (VRE), a block gives the density of the infections with a resistant
-infectious agent per 1000 patient-days, with an exact Poisson interval,
-every infant being at risk: first the category's Total, the infections
-with at least one infectious agent recorded resistant in the category,
+infectious agent per 1000 patient-days, the exact gamma interval of the
+wired engine on the effective count, every infant being at risk: first the
+category's Total, the infections with at least one infectious agent recorded
+resistant in the category,
 then the rows on the paths of the infectious agents to which the NeoIPC
 infectious-agent list applies the category, each with the infections in
 which an infectious agent at or beneath its node is recorded resistant in
@@ -102,5 +111,5 @@ category, as \code{\link[=get_resistance_test_rate_table]{get_resistance_test_ra
 without such detections stays in the row or Total. A row shows its
 quartiles where at least 5 departments enter and their median patient-days
 exceed the patient-days in which the pooled density gives 1 infection; the
-bootstrap of their intervals takes the same departments.
+order statistics of their intervals take the same departments.
 }

@@ -444,6 +444,87 @@ test_that("the dataset edition keeps its interval on the fallback of a design ef
 # option of, stands in helper-ssi-attribution.R, shared with the reference
 # edition's guard test.
 
+test_that("the dataset edition carries the wired figure columns of its own rows", {
+  # §13.1.2: every row of the wired table stores the effective count its
+  # flags test, the degrees of freedom of the design effect its interval
+  # rests on, the marker for a figure without one, the low-degrees-of-
+  # freedom and few-patients flags, and the count of patients standing
+  # behind its denominator. Here the clusters are the row's patients
+  # (§13.1.4 item 4). The fixture is the reference edition's department
+  # fixture: eight patients of three procedures each in four departments,
+  # ten SSIs on department 1's two patients.
+  dept_pats <- c(2, 1, 2, 3)
+  departments <- rep(seq_along(dept_pats), times = dept_pats)
+  pro_keys <- seq_len(sum(dept_pats) * 3L)
+  ssi_keys <- seq(max(pro_keys) + 1L, length.out = 10L)
+  ssi_patient <- rep(c(1L, 2L), each = 5L)
+  pro_patient <- rep(seq_along(departments), each = 3L)
+  ds <- make_test_ds(
+    patients = make_test_patients(8),
+    enrollments = make_test_enrollments(8, department_key = departments),
+    events = make_test_events(
+      n = length(pro_keys) + length(ssi_keys),
+      enrollment_keys = c(pro_patient, ssi_patient),
+      patient_keys = c(pro_patient, ssi_patient),
+      event_type_keys = c(rep("pro", length(pro_keys)),
+                          rep("ssi", length(ssi_keys))),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, length(pro_keys)), rep(10L, length(ssi_keys))),
+      enrollment_department_key = c(departments[pro_patient],
+                                    rep(1L, length(ssi_keys)))),
+    surgeryData = make_test_surgery_data(
+      pro_keys, main_procedure_code = rep("PAK.FC.AA", length(pro_keys))),
+    ssiData = make_test_ssi_data(
+      ssi_keys, infection_type = attrib_ssi_type(rep("1", 10L)),
+      infection_present = rep(FALSE, 10L)))
+
+  tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
+  expect_true(all(c("effective_value", "ci_df", "no_interval", "df_low",
+                    "few_patients", "n_contributing_patients") %in%
+                    names(tbl)))
+  overall <- tbl[tbl$row_kind == "overall", ]
+  de <- neoipcr:::.design_effect(c(5, 5, 0, 0, 0, 0, 0, 0), rep(3, 8),
+                                 family = "poisson")
+  expect_identical(de$status, "ok")
+  # The fixture's degrees of freedom stand below the eight the flag tests,
+  # the fact that makes the df_low expectation below discriminating.
+  expect_lt(round(de$df, 6), 8)
+  # The effective count divides the row's ten SSIs by the very patient
+  # effect its interval divides by, and its degrees of freedom are that
+  # effect's own.
+  expect_equal(unname(overall$effective_value), unname(10 / de$effect))
+  expect_equal(unname(overall$ci_df), unname(de$df))
+  expect_false(unname(overall$no_interval))
+  expect_identical(unname(overall$n_contributing_patients), 8L)
+  expect_true(unname(overall$few_patients))
+  expect_identical(unname(overall$df_low), round(de$df, 6) < 8)
+  # A depth row that holds no SSI keeps its zero as an effective count:
+  # the flag tests the count, not the procedures (§13.1.2), so the row is
+  # sparse on its zero while the eight patients of the overall row's
+  # procedures stand behind its denominator. With no SSI the patient
+  # effect estimates nothing, so the row carries no degrees of freedom
+  # and keeps the interval of the plain zero over 24 procedures.
+  deep <- tbl[tbl$row_kind == "depth" & tbl$level == "deep_incisional", ]
+  expect_equal(unname(deep$effective_value), 0)
+  expect_true(unname(deep$sparse_data))
+  expect_false(unname(deep$no_interval))
+  expect_identical(unname(deep$n_contributing_patients), 8L)
+  expect_true(is.na(unname(deep$ci_df)))
+  expect_false(unname(deep$df_low))
+  # A group the dataset holds no procedure of estimates nothing: the wired
+  # no-cluster row, flagged sparse, the department side few-patient at
+  # zero patients, and nothing behind its denominator.
+  empty <- tbl[tbl$row_kind == "group" & tbl$n_procedures == 0L, ]
+  expect_gt(nrow(empty), 0L)
+  expect_true(all(empty$no_interval))
+  expect_true(all(is.na(empty$effective_value)))
+  expect_true(all(is.na(empty$ci_df)))
+  expect_true(all(empty$sparse_data))
+  expect_false(any(empty$df_low))
+  expect_true(all(empty$few_patients))
+  expect_true(all(empty$n_contributing_patients == 0L))
+})
+
 test_that("get_ssi_rate_table refuses an import below each tier its cells read, naming it", {
   # The cells read four tiers: the full event tier for the events columns, whose
   # `patient_key` and `enrollment_department_key` additionally need the patient

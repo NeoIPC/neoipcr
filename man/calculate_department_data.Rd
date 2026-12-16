@@ -4,12 +4,18 @@
 \alias{calculate_department_data}
 \title{Calculate a NeoIPC department report data set}
 \usage{
-calculate_department_data(x, use_cache = TRUE)
+calculate_department_data(x, use_cache = TRUE, sparse_threshold = 16L)
 }
 \arguments{
 \item{x}{The neoipcr_ds object containing the data}
 
 \item{use_cache}{Use the cache}
+
+\item{sparse_threshold}{A whole number of at least 1, the effective count or
+denominator below which a row's figure is flagged sparse (API design
+§13.1.2); a lesser one is refused. Stored in the dataset's metadata, so
+every table this dataset builds and every \code{\link[=get_benchmark_data]{get_benchmark_data()}} over it
+test the same threshold; it defaults to 16.}
 }
 \value{
 A NeoIPC department report data set

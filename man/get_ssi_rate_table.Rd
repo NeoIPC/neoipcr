@@ -18,15 +18,22 @@ patient key the rows cluster on are what its cells read.}
 \value{
 A tibble with the columns \code{row_kind}, \code{level}, \code{parent_group},
 \code{n_ssi}, \code{n_procedures}, \code{n_present_at_surgery}, \code{pooled}, \code{ci_lower},
-\code{ci_upper} and \code{sparse_data}. \code{row_kind}, \code{level}, and \code{parent_group} are
-the keys, the remainder keyed by its \code{parent_group}; the internal \code{key}
-joins the measures and is dropped on return.
+\code{ci_upper}, \code{effective_value}, \code{ci_df}, \code{no_interval}, \code{sparse_data},
+\code{df_low}, \code{few_patients} and \code{n_contributing_patients}. \code{row_kind},
+\code{level}, and \code{parent_group} are the keys, the remainder keyed by its
+\code{parent_group}; the internal \code{key} joins the measures and is dropped on
+return.
 }
 \description{
 The table of API design §13.10 for one dataset, unsuppressed: per
 procedure group and infection-risk stratum and overall, the SSIs attributed
 to the row's procedures over the row's surgical procedures, per 100, with
-its gamma interval and the flag for an effective count of SSIs below 16. The
+its gamma interval and the wired figure columns of API design §13.1.2:
+\code{effective_value}, the effective count of SSIs the flags test; \code{ci_df} and
+\code{no_interval} for the design effect the interval rests on; \code{sparse_data}
+for an effective count below the dataset's sparse-data threshold, 16 by
+default; \code{df_low} and \code{few_patients}; and \code{n_contributing_patients}, the
+row's patients with a positive denominator. The
 procedures on the date of a surveillance end that records death and those to
 which an SSI present at surgery is attributed leave the rate with their SSI;
 the SSIs present at surgery that leave the rate with their procedure stand in

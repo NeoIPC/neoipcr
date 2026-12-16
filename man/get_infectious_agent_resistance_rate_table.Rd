@@ -18,8 +18,11 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, clustered by patient, without those columns. FALSE is what
+a department-level report asks for.}
 
 \item{rows}{The rows of the table: \code{"groups"}, the default, over the
 reporting groups, or \code{"ontology"}, over the full ontology. A calculated
@@ -34,14 +37,20 @@ concept type, \code{NA} for a summary row, a reporting group, and a residual
 row; \code{node_id}, the row's key; \code{parent_id}, the \code{node_id} of the row's
 parent, \code{NA} for a top-level row; \code{group}, the row's label; \code{n}, the
 infections with a resistant infectious agent; \code{total}, those with a
-result; \code{pooled}, the rate in percent, \code{NA} without a result; \code{ci_lower}
-and \code{ci_upper}, its interval; with \code{include_quartiles}, the departments'
-quartiles \code{q1}, \code{q2}, and \code{q3}, their bootstrap intervals \code{q1_ci_lower} to
-\code{q3_ci_upper}, and \code{quartile_departments}, the number of departments that
-enter them; and the Tested share: \code{tested_n}, the infections with a result
+result; \code{pooled}, the wired rate in percent, \code{NA} without a result; its
+exact Clopper-Pearson interval \code{ci_lower} and \code{ci_upper},
+\code{effective_value}, \code{ci_df}, and the flags \code{no_interval}, \code{sparse_data},
+and \code{df_low}, with \code{few_patients} and \code{n_contributing_patients} only
+meaningful in a department's own table; with \code{include_quartiles}, the departments'
+quartiles \code{q1}, \code{q2}, and \code{q3}, their order-statistic intervals
+\code{q1_ci_lower} to \code{q3_ci_upper} (an open side \code{NA} with its flag among
+\code{q1_ci_lower_open} to \code{q3_ci_upper_open} TRUE), the \code{q1_zero_note}, the
+department counts \code{zero_departments} and \code{entering_departments}, and
+\code{quartile_departments}, the number of departments that enter them; and
+the Tested share: \code{tested_n}, the infections with a result
 for an infectious agent the category applies to, \code{tested_total}, those
-with such an infectious agent, \code{tested_pooled}, the share in percent, and
-\code{tested_ci_lower} and \code{tested_ci_upper}, its interval.
+with such an infectious agent, and its wired share \code{tested_pooled} with
+the same wired columns under its \code{tested_} prefix.
 }
 \description{
 For each resistance category, third-generation cephalosporin resistance
@@ -52,7 +61,7 @@ which the NeoIPC infectious-agent list applies the category, each that
 lies at or above an infectious agent found to which the list applies the
 category or that has a result for it, so that whether a row is there
 depends only on the infectious agents at or beneath it. A row's rate is
-the share, in percent with a Wilson interval, of the infections in which
+the share, in percent as the wired engine gives it, of the infections in which
 an infectious agent at or beneath the row's node has a result for the
 category, recorded resistant or not, in which one is recorded resistant.
 Beside it, the Tested share gives, of the infections
@@ -94,6 +103,6 @@ A department enters a row's quartiles where at least 5 infections are in
 its denominator of the row, at 0 where none of them is resistant; a row
 shows its quartiles where at least 5 departments enter and their median
 denominator exceeds the number of infections in which the pooled rate
-gives 1 resistant one; the bootstrap of their intervals takes the same
+gives 1 resistant one; the order statistics of their intervals take the same
 departments. The Tested share has no quartiles.
 }

@@ -13,40 +13,42 @@ include_quartiles is TRUE.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 
-\item{include_quartiles}{Include quartile columns (q1, q2, q3) in the output.
-Set to FALSE for department-level reports to simplify output.}
+\item{include_quartiles}{Choose the table's clustering: TRUE builds the
+reference table, whose figures are pooled over the departments and whose
+quartile columns (q1, q2, and q3) rest on them; FALSE builds a department's
+own table, pooled over its stays and clustered by patient, without those
+columns. FALSE is what a department-level report asks for.}
 }
 \value{
-A table containing usage density rates of the time dependent risk
-factors: one row per factor, at 0 where no stay had it, the Not
-classified (\code{nc}) row of the substance-days its AWaRe metadata gives
-no category and the Access share (\code{access_share}) of those days over all
-substance-days, Not classified included, always included. The Access
-share's row counts the Access substance-days in \code{n} and gives their per
-cent of all substance-days in \code{pooled}; its interval is Clopper-Pearson
-on the days divided by the design effect of their clustering in the
-departments, and, where a department's own figure leaves no design
-effect to estimate, on Kish's effective number of the dataset's
-patients; a reference's figure there stands without an interval. The
-row is empty where
-the dataset holds no substance-days, and a reference's pooled 0 and pooled
+A table with a row for each time dependent risk factor
+(\code{factor}), at 0 where no stay had it, the Not classified (\code{nc}) row of
+the substance-days its AWaRe metadata gives no category for, and the
+Access share (\code{access_share}) of those days over all substance-days, Not
+classified included, always carried; no target stands beside it, since
+the World Health Organization's and the United Nations General Assembly's
+targets for the Access share cover antibiotic use in human health as a
+whole, not the care of high-risk neonates. With \code{n} the days the row
+counts stands the wired figure for the chosen clustering - \code{pooled}, the
+rate per 100 patient-days, of the Access share's row per 100
+substance-days; its interval \code{ci_lower} and \code{ci_upper}, the exact
+Clopper-Pearson bounds on effective days for the share rows of days and
+the exact gamma bounds for the AWaRe rows, \code{NA} with \code{no_interval} TRUE
+where the figure carries none - there a reference's pooled 0 and pooled
 share of 100 per cent stand without bounds, which leave no variance to
-estimate a design effect from; a department's own row keeps its interval
-there.
-No target stands beside it: the World Health Organization's and the United
-Nations General Assembly's targets for the Access share cover antibiotic use
-in human health as a whole, not the care of high-risk neonates. With
-\code{include_quartiles}, the departments' quartiles (\code{q1}, \code{q2}, \code{q3}) and their
-intervals (\code{q1_ci_lower} to \code{q3_ci_upper}), the order-statistic ones on the
-entering departments' shares for the Access share and the bootstrap ones for
-the factors over patient-days: a department enters a factor's quartiles with
-at least 50 of its patient-days and the Access share's with at least 50 of
-its substance-days, at 0 where it had none of the row's days; the quartiles
-are shown where at least five departments enter, the row's pooled figure is
-above 0, and the entering departments' median denominator exceeds the
-denominator in which the pooled rate gives one event;
-\code{quartile_departments} gives that number whether or not the quartiles are
-shown.
+estimate a design effect from, while a department's own row keeps its
+interval; \code{effective_value}, the days divided by the row's design effect,
+the quantity the flags test; \code{ci_df}; and the flags \code{sparse_data} and
+\code{df_low}, and \code{few_patients} and \code{n_contributing_patients}, which are
+only meaningful in a department's own table - \code{FALSE} and \code{NA} in a
+reference's. With \code{include_quartiles}, the departments' quartiles \code{q1},
+\code{q2}, and \code{q3}, their order-statistic intervals \code{q1_ci_lower} to
+\code{q3_ci_upper} (an open side \code{NA} with its flag among \code{q1_ci_lower_open}
+to \code{q3_ci_upper_open} TRUE), the \code{q1_zero_note}, and
+\code{quartile_departments}, which counts the departments that enter the row's
+quartiles whether or not they are shown: a department enters a factor's
+with at least 50 of its patient-days, at 0 where it had none of the
+factor's days, and the Access share's with at least 50 of its
+substance-days.
 }
 \description{
 Get the table with usage density rates of the time dependent risk factors

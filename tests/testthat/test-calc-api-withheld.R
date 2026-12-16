@@ -997,10 +997,49 @@ test_that("withholding a reference incidence count and lower bound keeps its rea
   expect_equal(merged[[idr]]$ci_upper_ref[k], plain[[idr]]$ci_upper_ref[pk])
 })
 
+test_that("withholding the department's incidence count and lower bound keeps its real upper bound", {
+  # The counterpart of the reference's withheld upper just above, on the side the
+  # exclusion actually bears weight. Only the department branch of
+  # `fix_zero_event_ci()` writes an upper bound; the reference branch leaves
+  # `ci_upper` alone, so a withheld reference row keeps its real bound with or
+  # without the marker guard, and no reference-side case can pin it. A present
+  # row the department reports with a withheld count is the one the guard
+  # protects: the join fills its blanked count with 0 and its withheld lower
+  # bound reads missing, so it looks like a row it lacks, and the marker keeps the
+  # zero-event recomputation off it - the upper bound its own table built stands
+  # (API design §13.1.3). Red without the exclusion in `fix_zero_event_ci()`.
+  ds <- make_calc_test_ds()
+  idr <- "incidence_density_rate_table"
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  plain <- get_benchmark_data(own = own, ref = ref)
+  pk <- which(as.character(plain[[idr]]$inf) == "bsi")
+  expect_length(pk, 1L)
+  # The department must report this row with a real count and bound before the
+  # withholding, or the surviving upper bound below proves nothing: a green run on
+  # a row it did not report would not show the fill kept off.
+  expect_gt(plain[[idr]]$n_own[pk], 0)
+  expect_false(is.na(plain[[idr]]$ci_upper_own[pk]))
+  withheld <- withhold_cells(own, idr, part = "n", keys = c(inf = "bsi"))
+  withheld <- withhold_cells(withheld, idr, part = "ci_lower", keys = c(inf = "bsi"))
+  merged <- get_benchmark_data(own = withheld, ref = ref)
+  k <- which(as.character(merged[[idr]]$inf) == "bsi")
+  expect_length(k, 1L)
+  expect_true(is.na(merged[[idr]]$n_own[k]))
+  expect_true(is.na(merged[[idr]]$ci_lower_own[k]))
+  # The unwithheld upper bound keeps the value the department's table built, not
+  # the zero-event upper the fill would substitute over the row's patient-days.
+  expect_equal(merged[[idr]]$ci_upper_own[k], plain[[idr]]$ci_upper_own[pk])
+})
+
 test_that("a row the reference lacks takes no bounds and a row the department lacks keeps its bounds", {
   # The withheld marker spares a row whose count or a bound is
   # withheld from the zero-event fill, and nothing else: a row either
-  # side genuinely lacks keeps what the plain merge backfills for it.
+  # side genuinely lacks keeps what the plain merge backfills for it -
+  # the marker's job is to spare a withheld row, not a row the other
+  # side does not report. §13.1.4 item 2 gives a reference's pooled 0
+  # no interval, leaving its limits missing and the row flagged, while
+  # a department's 0 keeps its interval (§13.1.3).
   # Case 1 drops a reported row from the reference, case 2 the same
   # row from the department's dataset, and each pins the lacking
   # side's zero count and its bounds, so case 1 fails if the reference
@@ -1020,6 +1059,14 @@ test_that("a row the reference lacks takes no bounds and a row the department la
   expect_equal(plain[[idr]]$n_ref[k], 0L)
   expect_true(is.na(plain[[idr]]$ci_lower_ref[k]))
   expect_true(is.na(plain[[idr]]$ci_upper_ref[k]))
+  expect_true(plain[[idr]]$no_interval_ref[k])
+  expect_true(plain[[idr]]$sparse_data_ref[k])
+  # The reference's backfilled 0 rests on its own known patient total, so it
+  # keeps the engine's measures for a 0: an effective value of 0 (0 over any
+  # design effect) and no degrees of freedom (API design §13.1.4 item 2).
+  expect_equal(plain[[idr]]$effective_value_ref[k], 0)
+  expect_true(is.na(plain[[idr]]$ci_df_ref[k]))
+
   # Case 2: the fill gives a department's backfilled 0 its zero-event
   # bounds, and the withheld marker must not spare a row the dataset lacks.
   own_lacks <- own
@@ -1063,20 +1110,24 @@ test_that("withholding the department's share counts keeps its real upper share"
   expect_equal(merged[[aud]]$ci_upper_share_own[k], 100)
 })
 
-test_that("the builders' added zero-event rows keep their bounds on both sides", {
-  # The usage and incidence builders add each level a dataset lacks as a row with
-  # `n` 0 and no bounds (R/calc-tables.R:332 to :341 and :759 to :768). Nothing is
-  # withheld in the plain merge, so every such row must still get its zero-event
-  # interval, on the department's side and the reference's alike: the marker that
-  # spares a withheld row from the fill must not spare a row the dataset merely
-  # reports with a zero count.
+test_that("the builders' added zero-event rows keep their bounds on the department's side and arrive flagged on the reference's", {
+  # The usage builder adds each level a dataset lacks as a row with `n` 0
+  # (`get_usage_density_rate_table()`), the incidence builder each infection
+  # type it lacks likewise (`get_incidence_density_rate_table()`), each built
+  # with the figure its side's role
+  # gives: a department's 0 keeps its exact interval (§13.1.3), a reference's
+  # pooled 0 stores no limits and says so with `no_interval` and `sparse_data`
+  # (§13.1.4 item 2). Nothing is withheld in the plain merge, so every such row
+  # is a reported row on its way through the zero-event path: the marker that
+  # spares a withheld row must not spare one the dataset merely reports with a
+  # zero count.
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
   plain <- get_benchmark_data(own = own, ref = ref)
-  # The incidence builder backfills each infection level a dataset lacks with `n`
-  # 0 and no bounds, and the plain merge withholds nothing, so the two levels its
-  # datasets lack keep their zero-event interval on both sides.
+  # The incidence builder backfills each infection level a dataset lacks, and
+  # the plain merge withholds nothing, so the two levels the fixture's
+  # datasets lack carry the figure of their side's role on both sides.
   idr <- plain$incidence_density_rate_table
   for (level in c("hap", "nec")) {
     k <- which(as.character(idr$inf) == level)
@@ -1085,15 +1136,32 @@ test_that("the builders' added zero-event rows keep their bounds on both sides",
     expect_equal(idr$ci_lower_own[k], 0)
     expect_gt(idr$ci_upper_own[k], 0)
     expect_equal(idr$n_ref[k], 0L)
-    expect_equal(idr$ci_lower_ref[k], 0)
-    expect_gt(idr$ci_upper_ref[k], 0)
+    expect_true(is.na(idr$ci_lower_ref[k]))
+    expect_true(is.na(idr$ci_upper_ref[k]))
+    expect_true(idr$no_interval_ref[k])
+    expect_true(idr$sparse_data_ref[k])
   }
-  # The same invariant holds wherever a side of a density table reports a zero
-  # count: that row carries its zero-event interval. In this fixture those counts
-  # sit on the incidence sides and the usage reference's; the antibiotic table
-  # reports no zero count here, so its iteration only holds the invariant for a
-  # future fixture. A side with no own count column (the usage table's own, a
-  # rate over days) has no zero count to check.
+  # The same holds wherever a side of a density table reports a zero count:
+  # the department's row carries its zero-event interval, the reference's
+  # carries its flags instead of limits. In this fixture those counts sit on
+  # the incidence sides and the usage reference's; the antibiotic table
+  # reports no zero count here, so its iteration pins the columns only, and
+  # the surgery table's own zero rows are checked by the surgery block below.
+  # A side with no count column (the usage table's own, a rate
+  # over days) has no zero count to check; a table with a count column must
+  # state the reference-side limits' and flags' columns too.
+  # The fixture guarantees a zero count on the incidence sides (both datasets
+  # lack the hap and nec levels) and on the usage reference's side; the usage
+  # table's own side is a rate over days with no count column, and the
+  # antibiotic table reports no zero count here. The loop pins
+  # those guaranteed rows on their side's role, not merely the columns: an
+  # `all()` over a side with no zero row is vacuously true, and indexing a
+  # missing column yields `NULL`, whose `anyNA()` is false. A counter confirms
+  # at least one slot was exercised per side.
+  exercised <- c(own = 0L, ref = 0L)
+  guaranteed_zero <- list(
+    own = "incidence_density_rate_table",
+    ref = c("usage_density_rate_table", "incidence_density_rate_table"))
   for (slot in c("usage_density_rate_table", "incidence_density_rate_table",
                  "antibiotic_utilization_table")) {
     tbl <- plain[[slot]]
@@ -1102,15 +1170,42 @@ test_that("the builders' added zero-event rows keep their bounds on both sides",
       if (!(n_col %in% names(tbl))) {
         next
       }
+      measure_cols <- paste0(c("ci_lower_", "ci_upper_", "no_interval_",
+                               "sparse_data_"), side)
+      for (name in measure_cols)
+        expect_true(name %in% names(tbl),
+                    info = paste(slot, side, "lacks", name))
       zero <- !is.na(tbl[[n_col]]) & tbl[[n_col]] == 0
+      if (slot %in% guaranteed_zero[[side]])
+        expect_true(sum(zero) > 0L,
+                    info = paste(slot, side, "no zero row to repair"))
+      if (!any(zero))
+        next
+      exercised[[side]] <- exercised[[side]] + 1L
       lower <- tbl[[paste0("ci_lower_", side)]][zero]
       upper <- tbl[[paste0("ci_upper_", side)]][zero]
-      expect_false(anyNA(lower), info = paste(slot, side, "lower"))
-      expect_false(anyNA(upper), info = paste(slot, side, "upper"))
-      expect_true(all(lower == 0), info = paste(slot, side, "lower non-zero"))
-      expect_true(all(upper > 0), info = paste(slot, side, "upper non-positive"))
+      if (side == "own") {
+        expect_false(anyNA(lower), info = paste(slot, side, "lower"))
+        expect_false(anyNA(upper), info = paste(slot, side, "upper"))
+        expect_true(all(lower == 0), info = paste(slot, side, "lower non-zero"))
+        expect_true(all(upper > 0), info = paste(slot, side, "upper non-positive"))
+      } else {
+        expect_true(all(is.na(lower)),
+                    info = paste(slot, side, "lower limits on zero rows"))
+        expect_true(all(is.na(upper)),
+                    info = paste(slot, side, "upper limits on zero rows"))
+        expect_true(all(tbl[[paste0("no_interval_", side)]][zero]),
+                    info = paste(slot, side, "no_interval unflagged"))
+        expect_true(all(tbl[[paste0("sparse_data_", side)]][zero]),
+                    info = paste(slot, side, "sparse_data unflagged"))
+      }
     }
   }
+  expect_true(exercised[["own"]] > 0L,
+              info = "no department-side zero row exercised")
+  expect_true(exercised[["ref"]] > 0L,
+              info = "no reference-side zero row exercised")
+
   # The surgery table reports the same invariant under its own columns, and its
   # sides then differ by rule: a department row of 0 infants operated on stands
   # on its patients and carries the zero-event Clopper-Pearson upper limit,

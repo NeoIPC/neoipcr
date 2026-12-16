@@ -314,21 +314,34 @@ infectious_agent_infection_types <- c("bsi", "hap", "nec", "ssi")
 #   * `n_total_only`: the infectious agents counted in the Total only, no row
 #     counting them: "Not listed", "Unidentifiable", and the codes the list
 #     lacks, each once per infection.
+# The cache-key suffix naming a non-default cluster column of the counts
+# behind the infectious-agent tables: the departments of a reference table
+# need not stand in one cache entry with the patients of a department's own.
+.cluster_cache_suffix <- function(cluster_col) {
+  if (identical(cluster_col, "enrollment_department_key"))
+    ""
+  else
+    paste0(".", cluster_col)
+}
+
 get_infectious_agent_detection_rates <- function(
-    x, rows = c("groups", "ontology"), use_cache = TRUE) {
+    x, rows = c("groups", "ontology"), use_cache = TRUE,
+    cluster_col = "enrollment_department_key") {
   rows <- rlang::arg_match(rows)
-  cache_key <- paste0("infectious_agent_detection_rates_", rows)
+  cache_key <- paste0("infectious_agent_detection_rates_", rows,
+                      .cluster_cache_suffix(cluster_col))
 
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
   agents <- x$events |>
     dplyr::filter(.data$event_type_key %in% infectious_agent_infection_types) |>
-    # An infection counts for its stay's department; the internal column
-    # keeps the plain name these tables and their joins carry.
+    # An infection counts for its cluster - the stay's department, or the
+    # patient of a department's own figures; the internal column keeps the
+    # plain name these tables and their joins carry.
     dplyr::select(
       "event_key", "event_type_key",
-      department_key = "enrollment_department_key") |>
+      department_key = !!cluster_col) |>
     dplyr::mutate(event_type_key = as.character(.data$event_type_key)) |>
     dplyr::inner_join(
       .counted_infectious_agent_findings(x) |>
@@ -539,8 +552,9 @@ testing_infection_types <- c("bsi", "hap", "ssi")
 # episode counts as tested, the denominator of its positive share. A
 # department has an entry for each type it has infections of.
 get_infectious_agent_detection_rates_per_inf_type <- function(
-    x, use_cache = TRUE) {
-  cache_key <- "infectious_agent_testing_counts"
+    x, use_cache = TRUE, cluster_col = "enrollment_department_key") {
+  cache_key <- paste0("infectious_agent_testing_counts",
+                      .cluster_cache_suffix(cluster_col))
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
@@ -548,7 +562,7 @@ get_infectious_agent_detection_rates_per_inf_type <- function(
     dplyr::filter(.data$event_type_key %in% testing_infection_types) |>
     dplyr::select(
       "event_key", "event_type_key",
-      department_key = "enrollment_department_key") |>
+      department_key = !!cluster_col) |>
     dplyr::inner_join(.infectious_agent_recording(x), dplyr::join_by("event_key")) |>
     dplyr::mutate(event_type_key = as.character(.data$event_type_key)) |>
     dplyr::summarise(
@@ -587,8 +601,10 @@ resistance_test_rows <- tibble::tibble(
 # resistant. Two slots of one infection that name one concept, a primary and a
 # secondary-BSI slot or a synonym and its concept, are one detection, tested
 # where either has a result and resistant where either records resistance.
-get_infectious_agent_detections <- function(x, use_cache = TRUE) {
-  cache_key <- "infectious_agent_detections"
+get_infectious_agent_detections <- function(
+    x, use_cache = TRUE, cluster_col = "enrollment_department_key") {
+  cache_key <- paste0("infectious_agent_detections",
+                      .cluster_cache_suffix(cluster_col))
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
@@ -606,7 +622,7 @@ get_infectious_agent_detections <- function(x, use_cache = TRUE) {
 
   x$events |>
     dplyr::filter(.data$event_type_key %in% infectious_agent_infection_types) |>
-    dplyr::select("event_key", department_key = "enrollment_department_key") |>
+    dplyr::select("event_key", department_key = !!cluster_col) |>
     dplyr::inner_join(slots, dplyr::join_by("event_key")) |>
     dplyr::summarise(
       in_tree = dplyr::first(.data$in_tree),
@@ -655,14 +671,17 @@ get_infectious_agent_detections <- function(x, use_cache = TRUE) {
 #     applies to bacteria alone, or only in rows its department is untested
 #     in.
 get_infectious_agent_resistance_rates <- function(
-    x, rows = c("groups", "ontology"), use_cache = TRUE) {
+    x, rows = c("groups", "ontology"), use_cache = TRUE,
+    cluster_col = "enrollment_department_key") {
   rows <- rlang::arg_match(rows)
-  cache_key <- paste0("infectious_agent_resistance_rates_", rows)
+  cache_key <- paste0("infectious_agent_resistance_rates_", rows,
+                      .cluster_cache_suffix(cluster_col))
 
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
-  detections <- get_infectious_agent_detections(x, use_cache = use_cache)
+  detections <- get_infectious_agent_detections(
+    x, use_cache = use_cache, cluster_col = cluster_col)
   in_tree <- detections[detections$in_tree, ]
 
   block <- function(category) {
@@ -728,12 +747,15 @@ get_infectious_agent_resistance_rates <- function(
 # the list applies these categories too, so that a value recorded for a
 # category that cannot apply counts in no row. A department has an entry for
 # each row that holds one of its detections.
-get_resistance_test_counts <- function(x, use_cache = TRUE) {
-  cache_key <- "resistance_test_counts"
+get_resistance_test_counts <- function(
+    x, use_cache = TRUE, cluster_col = "enrollment_department_key") {
+  cache_key <- paste0("resistance_test_counts",
+                      .cluster_cache_suffix(cluster_col))
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
-  d <- get_infectious_agent_detections(x, use_cache = use_cache)
+  d <- get_infectious_agent_detections(
+    x, use_cache = use_cache, cluster_col = cluster_col)
   holds <- function(abr, cond) {
     applicable <- d[[paste0("applies_", abr)]]
     resistant_3gcr <- d$applies_3gcr & d$resistant_3gcr
@@ -1271,54 +1293,94 @@ infectious_agent_residual_suffix <- "~n.o.s."
     tree[visited, c("level", "rank", "node_id", "parent_id", "group")])
 }
 
-# The measures of a table's rows from department-level counts: `counts` holds
-# one row per row key (the columns `by`), `department_key`, and, where
-# `types` names infection types, `event_type_key`, with the row's events `n`
-# and its denominator `total` there; a department or type without the row's
-# denominator may be left out. `keys` holds the rows to return, in their
-# order, a row without counts at 0 over 0. Returns `keys` with `n`, `total`,
-# `pooled` (`n / total * scale`, `NA` without a denominator), and its interval
-# `ci_lower` and `ci_upper` (Wilson for a share, exact Poisson for a rate over
-# days or a ratio); with `include_quartiles`, the departments' quartiles of
-# `.department_quartiles()`, with `denominator` the kind of `total`; and for
-# each type, `n_<type>`, `total_<type>`, `pooled_<type>`, `ci_lower_<type>`,
-# and `ci_upper_<type>` over the type's counts. `outside` names, by the row
-# key and `department_key`, the departments that leave a row's quartiles and
-# its pooled figures alike, so that both describe one population.
+# The measures of a table's rows from cluster-level counts: `counts` holds
+# one row per row key (the columns `by`), `department_key` - the cluster
+# column, the departments of a reference table or the patients of a
+# department's own one -, and, where `types` names infection types,
+# `event_type_key`, with the row's events `n` and its denominator `total`
+# there; a cluster or type without the row's denominator may be left out.
+# `keys` holds the rows to return, in their order, a row without counts at 0
+# over 0. Returns `keys` with `n`, `total`, and the wired figure of
+# [.wired_rate_figure()] for the row's role - the reference's, pooled over
+# the departments, with `include_quartiles`, or a department's own, clustered
+# by its patients -, of the `interval`'s family: `pooled` (`NA` without a
+# denominator), its exact limits `ci_lower` and `ci_upper`, `effective_value`,
+# `ci_df`, and the flags; with `include_quartiles`, the quartiles of
+# `.department_quartiles()`, whose `denominator` is the kind of `total`; and
+# for each infection type, the same columns suffixed `_<type>` over the
+# type's counts. `outside` names,
+# by the row key and `department_key`, the departments that leave a row's
+# quartiles and its pooled figures alike, so that both describe one
+# population. `kish` is the effective number of the patients, which the
+# department's own figure falls back to where its clusters leave no design
+# effect to estimate (§13.1.4 item 3); a reference's figure never uses it.
+# `basis` is the quantity the row's sparse flag tests, its effective count or
+# its effective denominator (§13.1.2), passed to [.wired_rate_figure()].
 .infectious_agent_rate_columns <- function(
     counts, keys, by, scale, interval = c("wilson", "poisson"),
     denominator = c("count", "days"), include_quartiles = FALSE,
-    types = NULL, outside = NULL) {
+    types = NULL, outside = NULL, kish = NULL, basis, threshold = 16) {
   interval <- rlang::arg_match(interval)
   denominator <- rlang::arg_match(denominator)
+  check_number_decimal(threshold, min = .Machine$double.eps)
+  role <- if (include_quartiles) "reference" else "own"
+  family <- if (interval == "wilson") "binomial" else "poisson"
   if (!is.null(outside))
     counts <- dplyr::anti_join(counts, outside,
                                by = c(by, "department_key"))
 
   measures <- function(d) {
-    r <- keys |>
+    # A block whose keys are empty: no group to visit, but the caller needs
+    # the columns to bind, so the measures come back as no rows of them.
+    if (nrow(keys) == 0L)
+      return(dplyr::bind_cols(
+        keys,
+        tibble::tibble(n = integer(0), total = integer(0)),
+        .wired_rate_figure(0, 0, multiplier = scale, role = role,
+                           family = family, basis = basis,
+                           threshold = threshold)[0, ]))
+    per_cluster <- d |>
+      dplyr::summarise(
+        n = sum(.data$n),
+        total = sum(.data$total),
+        .by = tidyselect::all_of(c(by, "department_key")))
+    keys |>
       dplyr::left_join(
-        d |>
-          dplyr::summarise(
-            n = sum(.data$n),
-            total = sum(.data$total),
-            .by = tidyselect::all_of(by)),
+        per_cluster,
         by = by,
         # A table's rows may legitimately carry an NA key (the antibiotic
         # utilization table's group of no ATC5 code): it is one row, so it
         # joins to its own counts like any other key.
         na_matches = "na") |>
       dplyr::mutate(
+        # A row without any cluster's counts is empty, not unknown: it stands
+        # at 0 over 0, as the key row says.
         n = dplyr::coalesce(.data$n, 0L),
-        total = dplyr::coalesce(.data$total, 0L),
-        pooled = dplyr::if_else(
-          .data$total > 0, .data$n / .data$total * scale, NA_real_))
-    dplyr::bind_cols(
-      r,
-      if (interval == "wilson")
-        wilson_ci_cols(r$n, r$total, scale = scale)
-      else
-        poisson_ci_cols(r$n, r$total, multiplier = scale))
+        total = dplyr::coalesce(.data$total, 0L)) |>
+      dplyr::group_by(dplyr::across(tidyselect::all_of(by))) |>
+      dplyr::group_map(\(rows, key) {
+        # The printed count and denominator cover exactly the clusters the
+        # figure divides - those with a denominator to divide by, as
+        # [.wired_rate_figure()] takes them - so the row's own numbers read
+        # back into its figure.
+        kept <- rows$total > 0
+        dplyr::bind_cols(
+          key,
+          tibble::tibble(
+            n = as.integer(sum(rows$n[kept])),
+            total = as.integer(sum(rows$total[kept]))),
+          # Every numerator here counts detections, not days, so the engine
+          # takes the row's design effect without one of its own as 1
+          # (§13.1.4 item 4).
+          .wired_rate_figure(
+            as.numeric(rows$n), as.numeric(rows$total),
+            multiplier = scale, role = role, family = family, kish = kish,
+            basis = basis, threshold = threshold))
+      }) |>
+      dplyr::bind_rows() |>
+      # group_map gives back its groups in its own order; the table's rows
+      # keep the order of the keys the caller gave.
+      (\(rows) dplyr::left_join(keys, rows, by = by))()
   }
 
   r <- measures(counts)
@@ -1336,7 +1398,6 @@ infectious_agent_residual_suffix <- "~n.o.s."
           r,
           by = by,
           scale = scale,
-          type = if (interval == "wilson") "binomial" else "poisson",
           denominator = denominator),
         by = by, na_matches = "na")
 
@@ -1353,28 +1414,26 @@ infectious_agent_residual_suffix <- "~n.o.s."
 # the kind of denominator: 5 of a count, 50 of a day denominator.
 quartile_minimum_denominator <- c(count = 5L, days = 50L)
 
-# The departments' quartiles of each row of a table, with their bootstrap
-# intervals: `departments` holds one row per row key (the columns `by`) and
-# department, with the department's `events` and `denominator` of the row, in
-# the order the bootstrap takes them; `pooled` the rows, with their pooled
-# rate `pooled` on the scale `scale`. A department enters a row's quartiles
-# where its denominator of the row is positive and reaches the minimum
-# `quartile_minimum_denominator` gives its kind (`denominator`), at a rate of 0
-# where it has none of the row's events. A row shows its quartiles where at
+# The departments' quartiles of each row of a table, with their
+# order-statistic intervals: `departments` holds one row per row key (the
+# columns `by`) and department, with the department's `events` and
+# `denominator` of the row; `pooled` the rows, with their pooled rate
+# `pooled` on the scale `scale`. A department enters a row's quartiles where
+# its denominator of the row is positive and reaches the minimum
+# `quartile_minimum_denominator` gives its kind (`denominator`), at a rate of
+# 0 where it has none of the row's events. A row shows its quartiles where at
 # least 5 departments enter and their median denominator exceeds the
 # denominator in which the pooled rate gives 1 event, `scale / pooled`, so
-# that a row whose pooled rate is 0 shows none; the bootstrap
-# (`bootstrap_quantile_ci()`, `type` its resampling distribution) takes the
-# same departments, and, with `type` `none`, is not taken at all: shown rows
-# then carry their point quartiles with `NA` intervals. Returns `pooled`'s
-# keys, in its order, with `q1`, `q2`, `q3`, their intervals `q1_ci_lower` to
-# `q3_ci_upper`, all `NA` where the row does not show them or `type` is
-# `none`, and `quartile_departments`, the number of departments that enter
-# the row, whether or not it shows them.
+# that a row whose pooled rate is 0 shows none; the order statistics of
+# [.order_statistic_quartile_ci()] take the same departments. Returns
+# `pooled`'s keys, in its order, with `q1`, `q2`, and `q3`, their intervals
+# `q1_ci_lower` to `q3_ci_upper` - a row that does not show them stores the
+# open sides of an unknown quartile, all six open flags TRUE, no zero-note,
+# and no department counts, rather than bare `NA` -, and
+# `quartile_departments`, the number of departments that enter the row,
+# whether or not it shows them.
 .department_quartiles <- function(departments, pooled, by, scale,
-                                  type = c("binomial", "poisson", "none"),
                                   denominator = c("count", "days")) {
-  type <- rlang::arg_match(type)
   denominator <- rlang::arg_match(denominator)
   minimum <- quartile_minimum_denominator[[denominator]]
 
@@ -1395,13 +1454,17 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
         !is.na(.data$pooled) & .data$pooled > 0 &
         .data$median_denominator > scale / .data$pooled)
 
-  no_interval <- tibble::tibble(
+  hidden <- tibble::tibble(
+    q1 = NA_real_, q2 = NA_real_, q3 = NA_real_,
     q1_ci_lower = NA_real_, q1_ci_upper = NA_real_,
     q2_ci_lower = NA_real_, q2_ci_upper = NA_real_,
-    q3_ci_lower = NA_real_, q3_ci_upper = NA_real_)
-  hidden <- dplyr::bind_cols(
-    tibble::tibble(q1 = NA_real_, q2 = NA_real_, q3 = NA_real_),
-    no_interval)
+    q3_ci_lower = NA_real_, q3_ci_upper = NA_real_,
+    q1_ci_lower_open = TRUE, q1_ci_upper_open = TRUE,
+    q2_ci_lower_open = TRUE, q2_ci_upper_open = TRUE,
+    q3_ci_lower_open = TRUE, q3_ci_upper_open = TRUE,
+    q1_zero_note = FALSE,
+    zero_departments = NA_integer_,
+    entering_departments = NA_integer_)
   quartiles <- purrr::pmap(
     list(r$shown, r$events, r$exposure),
     function(shown, events, exposure) {
@@ -1409,13 +1472,9 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
         return(hidden)
       q <- stats::quantile(events / exposure * scale, probs = quartile_probs,
                            names = FALSE)
-      points <- tibble::tibble(q1 = q[1], q2 = q[2], q3 = q[3])
-      if (type == "none")
-        return(dplyr::bind_cols(points, no_interval))
       dplyr::bind_cols(
-        points,
-        bootstrap_quantile_ci(events, exposure, type = type,
-                              multiplier = scale))
+        tibble::tibble(q1 = q[1], q2 = q[2], q3 = q[3]),
+        .order_statistic_quartile_ci(events, exposure, multiplier = scale))
     }) |>
     purrr::list_rbind()
 
@@ -1449,27 +1508,42 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # row per (row key, patient): the
 # row's SSIs attributed to that patient and the patient's procedures in the
 # row, zero-filled where a patient holds none; `dept` the same per
-# (row key, department), read only by the reference edition.
-.ssi_rate_ci <- function(rows, clusters, dept = NULL) {
+# (row key, department), read only by the reference edition. The wired
+# columns of §13.1.2 ride every row: `effective_value`, the count the flags
+# test, `ci_df` and `no_interval` for the design effect the row's interval
+# rests on, `df_low` and `few_patients` beside the sparse flag, and
+# `n_contributing_patients` on the dataset edition alone — the patients with
+# a positive denominator of the row, where the figure's clustering is read.
+# `threshold` is the dataset's sparse-data cut, read from its metadata by
+# [.dataset_threshold()].
+.ssi_rate_ci <- function(rows, clusters, dept = NULL, threshold = 16) {
   if (nrow(rows) == 0L)
     return(tibble::tibble(ci_lower = numeric(), ci_upper = numeric(),
-                          sparse_data = logical(), design_effect = numeric()))
+                          effective_value = numeric(), ci_df = numeric(),
+                          no_interval = logical(), sparse_data = logical(),
+                          df_low = logical(), few_patients = logical(),
+                          n_contributing_patients = integer(),
+                          design_effect = numeric()))
   # A patient with no procedure of the row enters no design effect; the filter
   # runs before the grouping, so every row that reaches the estimation has a
   # patient behind it.
   entered <- clusters |> dplyr::filter(.data$n_procedures > 0L)
   design <- if (nrow(entered) == 0L) tibble::tibble(
-    key = character(), ok = logical(), effect = numeric())
+    key = character(), ok = logical(), effect = numeric(), df = numeric(),
+    n_pat = integer())
   else entered |>
     dplyr::summarise(
       de = list(.design_effect(.data$n_ssi, .data$n_procedures,
                                family = "poisson")),
+      n_pat = dplyr::n(),
       .by = "key") |>
     dplyr::mutate(
       .keep = "none",
       key = .data$key,
       ok = purrr::map_lgl(.data$de, ~ identical(.x$status, "ok")),
-      effect = purrr::map_dbl(.data$de, ~ .x$effect))
+      effect = purrr::map_dbl(.data$de, ~ .x$effect),
+      df = purrr::map_dbl(.data$de, ~ .x$df),
+      n_pat = .data$n_pat)
   # The reference edition's second estimation, over the departments (item 2);
   # the same zero filter and the same status read as the patients'. A dataset
   # edition passes no `dept` and joins the empty table, so every `dok` reads
@@ -1477,9 +1551,11 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
   dept_entered <- if (is.null(dept)) NULL else
     dept |> dplyr::filter(.data$n_procedures > 0L)
   dept_design <- if (is.null(dept)) tibble::tibble(
-    key = character(), dok = logical(), deffect = numeric())
+    key = character(), dok = logical(), deffect = numeric(),
+    ddf = numeric())
   else if (nrow(dept_entered) == 0L) tibble::tibble(
-    key = character(), dok = logical(), deffect = numeric())
+    key = character(), dok = logical(), deffect = numeric(),
+    ddf = numeric())
   else dept_entered |>
     dplyr::summarise(
       de = list(.design_effect(.data$n_ssi, .data$n_procedures,
@@ -1489,18 +1565,25 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       .keep = "none",
       key = .data$key,
       dok = purrr::map_lgl(.data$de, ~ identical(.x$status, "ok")),
-      deffect = purrr::map_dbl(.data$de, ~ .x$effect))
+      deffect = purrr::map_dbl(.data$de, ~ .x$effect),
+      ddf = purrr::map_dbl(.data$de, ~ .x$df))
   joined <- rows |>
     dplyr::select("key", "n_ssi", "n_procedures") |>
     dplyr::left_join(design, by = "key", na_matches = "na") |>
     dplyr::left_join(dept_design, by = "key", na_matches = "na") |>
-    dplyr::select("n_ssi", "n_procedures", "ok", "effect", "dok", "deffect")
+    dplyr::select("n_ssi", "n_procedures", "ok", "effect", "df", "n_pat",
+                  "dok", "deffect", "ddf")
   reference <- !is.null(dept)
   purrr::pmap(joined,
-    function(n_ssi, n_procedures, ok, effect, dok, deffect) {
+    function(n_ssi, n_procedures, ok, effect, df, n_pat, dok, deffect, ddf) {
       if (is.na(n_procedures) || n_procedures == 0L || is.na(n_ssi))
-        return(tibble::tibble(ci_lower = NA_real_, ci_upper = NA_real_,
-                              sparse_data = TRUE, design_effect = NA_real_))
+        return(tibble::tibble(
+          ci_lower = NA_real_, ci_upper = NA_real_,
+          effective_value = NA_real_, ci_df = NA_real_, no_interval = TRUE,
+          sparse_data = TRUE, df_low = FALSE,
+          few_patients = !reference,
+          n_contributing_patients = if (reference) NA_integer_ else 0L,
+          design_effect = NA_real_))
       # Below 8 degrees of freedom §13.1.4 item 4 asks, for a figure of two or
       # more patients, for the larger of the d = 1 fallback and the row's own
       # effect. The engine (.cr2_effect) floors every effect at 1 and widens it,
@@ -1509,8 +1592,11 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       # The reference edition keeps its own design effect for the stored column
       # and intervals over the departments instead.
       d <- 1
-      if (isTRUE(ok))
+      own_df <- NA_real_
+      if (isTRUE(ok)) {
         d <- effect
+        own_df <- df
+      }
       bounds <- if (reference) {
         if (!isTRUE(dok))
           list(lower = NA_real_, upper = NA_real_)
@@ -1525,15 +1611,34 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       # non-estimable effect leaves the count `NA` and flags the row — the
       # always-flagged outcome §13.1.4 item 2 gives the figures it leaves
       # without an interval. The dataset edition divides by its patients'
-      # effect, the one its interval rests on.
+      # effect, the one its interval rests on. The degrees of freedom the
+      # low-degrees flag reads are those of that same effect — the
+      # departments' pooled estimate for a reference row, the patients' own
+      # for a dataset row, `NA` wherever none was estimated.
+      effective <- n_ssi / if (reference) deffect else d
+      ci_df <- if (reference) ddf else own_df
+      no_interval <- reference && !isTRUE(dok)
       flags <- .figure_flags(
-        effective_value = n_ssi / if (reference) deffect else d)
+        effective_value = effective,
+        df = ci_df,
+        n_patients = if (reference) NULL else n_pat,
+        no_interval = no_interval,
+        threshold = threshold)
       # The stored fallback of item 4 is the patients' estimate or none: the
       # dataset edition's interval silently divides by 1 where that estimate
       # does not stand, but a stored 1 would tell a department "the whole
-      # network estimated no clustering", which is not what happened.
+      # network estimated no clustering", which is not what happened. The
+      # contributing-patient count belongs to the department's own figure,
+      # as in every other wired table: the patients of the row's own
+      # denominator, `NA` on the pooled edition.
       tibble::tibble(ci_lower = bounds$lower, ci_upper = bounds$upper,
+                     effective_value = effective, ci_df = ci_df,
+                     no_interval = no_interval,
                      sparse_data = flags$sparse_data,
+                     df_low = flags$df_low,
+                     few_patients = flags$few_patients,
+                     n_contributing_patients =
+                       if (reference) NA_integer_ else as.integer(n_pat),
                      design_effect = if (isTRUE(ok)) effect else NA_real_)
     }) |>
     purrr::list_rbind()
@@ -1657,7 +1762,9 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # count (§13.10.3). The interval rests on the patients as clusters in the
 # dataset edition (§13.1.4 item 4); the `reference` edition intervals its
 # pooled figures over the departments as clusters (item 2) and adds the
-# stored patient-clustering effect as `design_effect` (item 4).
+# stored patient-clustering effect as `design_effect` (item 4). Both
+# editions carry the wired figure columns of §13.1.2, and the sparse flag
+# tests the effective count against the dataset's own threshold.
 .ssi_rate_measures <- function(x, use_cache = TRUE, reference = FALSE) {
   # Attribution is a pure function of `x` and four uses below read it; it is
   # computed here once and passed to each.
@@ -1900,9 +2007,13 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
   }
 
   ci <- rows[c("key", "n_ssi", "n_procedures")] |>
-    dplyr::bind_cols(.ssi_rate_ci(rows, patient_grid, dept = dept_grid)) |>
-    dplyr::select(dplyr::all_of(c("key", "ci_lower", "ci_upper", "sparse_data",
-                                  if (reference) "design_effect")))
+    dplyr::bind_cols(.ssi_rate_ci(rows, patient_grid, dept = dept_grid,
+                                  threshold = .dataset_threshold(x))) |>
+    dplyr::select(dplyr::all_of(c(
+      "key", "ci_lower", "ci_upper", "effective_value", "ci_df",
+      "no_interval", "sparse_data", "df_low", "few_patients",
+      "n_contributing_patients",
+      if (reference) "design_effect")))
 
   out <- rows |>
     dplyr::left_join(ci, by = "key", na_matches = "na") |>

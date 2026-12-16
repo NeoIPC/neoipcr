@@ -14,8 +14,17 @@ get_surgery_rate_table(x, use_cache = TRUE)
 \value{
 A tibble with the columns \code{pro_cat}, \code{n_patients},
 \code{n_patients_operated}, \code{n_operations}, \code{pooled_share}, \code{ci_lower_share},
-\code{ci_upper_share}, \code{pooled_operations}, \code{ci_lower_operations} and
-\code{ci_upper_operations}.
+\code{ci_upper_share}, \code{pooled_operations}, \code{ci_lower_operations}, and
+\code{ci_upper_operations}; and, for each measure and suffixed \verb{_share} or
+\verb{_operations}, the effective number its flag tests
+(\code{effective_value_share}, \code{effective_value_operations}), the degrees of
+freedom behind its interval (\code{ci_df_share}, \code{ci_df_operations}, \code{NA} where
+no design effect lies behind it), whether it prints none
+(\code{no_interval_share}, \code{no_interval_operations}), and the §13.1.2 flags
+\code{sparse_data}, \code{df_low}, \code{few_patients}, and \code{n_contributing_patients}. The
+share counts its patients once, so it is never \code{few_patients} and its
+effective number is its patients; the ratio tests its patients operated on
+for \code{few_patients} and reports them as its contributing patients.
 }
 \description{
 The table of API design §13.9 for one dataset: per procedure group and

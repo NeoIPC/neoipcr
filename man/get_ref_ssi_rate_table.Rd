@@ -22,7 +22,12 @@ A tibble with the columns of \code{\link[=get_ssi_rate_table]{get_ssi_rate_table
 \code{design_effect}. \code{design_effect} is the CR2 design effect of the row's SSIs
 clustering in the network's patients — the effect a department's own figure
 takes as its fallback (§13.1.4 item 4), not the department-clustered effect
-the row's own pooled interval rests on (item 2). The table carries the
+the row's own pooled interval rests on (item 2). On this edition the
+wired columns follow the pooled figure: \code{effective_value} divides the
+row's SSIs by the department-clustered effect its interval rests on and
+\code{ci_df} carries that effect's degrees of freedom, while \code{few_patients}
+and \code{n_contributing_patients} stand at \code{FALSE} and \code{NA} as in every
+other reference table. The table carries the
 classes \code{neoipcr_tbl_ssi_ref} and \code{neoipcr_tbl_ssi}: a consumer that wants
 the reference edition selects \code{neoipcr_tbl_ssi_ref}, and every reader of
 the rate table's own class sees this edition too.
