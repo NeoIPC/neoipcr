@@ -27,7 +27,14 @@ refused. \code{reconciliationSummary} is the dataset's reconciliation summary
 existed; a summary of another shape is refused. \code{withheld} is the dataset's
 index of the cells its report withholds — the rows, counts, figures, and
 numbers of patients it does not print — named by coordinate and never by
-value; a dataset as calculated carries it empty.
+value; a dataset as calculated carries it empty. \code{table_contributors}
+counts who fed the pooled tables' figures (API design §13.1.6), keyed
+\code{table}, the table's slot: a table's own entry leaves \code{abr} and \code{row}
+\code{NA}, every data row of a table carries its own \code{row}, and a row of the
+density tables of §13.8.5, the resistance-rate tables of §13.8.6, and the
+completeness table of §13.8.7 carries \code{abr} too, the resistance category,
+the completeness table's \code{row} holding the test condition; the measures are
+\code{n_departments} and \code{n_patients}, and no entry names a department.
 }
 \details{
 The dataset must have been imported with \code{include_department},
@@ -71,6 +78,9 @@ match, so that a release of the list that changes only what a table does
 not read leaves it comparable. \code{metadata$infectious_agent_tables} names
 the release of the list (\code{version}, \code{commit}) and the \code{layout} of the
 tables whose rows are infectious agents, and \code{metadata$neoipcr_version}
-the version of neoipcr that calculated the result.
+the version of neoipcr that calculated the result. The stamps do not
+reach the \code{table_contributors} counts (API design §13.1.6): they define
+no rate, join no benchmark table, and \code{get_benchmark_data()} carries them
+unjoined beside the joined figures (API design §13.11.2).
 }
 

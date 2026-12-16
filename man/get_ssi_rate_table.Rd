@@ -17,10 +17,12 @@ patient key the rows cluster on are what its cells read.}
 }
 \value{
 A tibble with the columns \code{row_kind}, \code{level}, \code{parent_group},
-\code{n_ssi}, \code{n_procedures}, \code{n_present_at_surgery}, \code{pooled}, \code{ci_lower},
-\code{ci_upper} and \code{sparse_data}. \code{row_kind}, \code{level}, and \code{parent_group} are
-the keys, the remainder keyed by its \code{parent_group}; the internal \code{key}
-joins the measures and is dropped on return.
+\code{row_id}, \code{n_procedures}, \code{n_ssi}, \code{n_present_at_surgery}, \code{pooled},
+\code{ci_lower}, \code{ci_upper} and \code{sparse_data}. \code{row_kind}, \code{level}, and
+\code{parent_group} are the keys, the remainder keyed by its \code{parent_group};
+\code{row_id} is the one-column identity built from them, the key the
+\code{table_contributors} slot carries for a row of this table (§13.1.6); the
+internal \code{key} joins the measures and is dropped on return.
 }
 \description{
 The table of API design §13.10 for one dataset, unsuppressed: per

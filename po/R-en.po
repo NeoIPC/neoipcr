@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-13 13:57+0100\n"
+"POT-Creation-Date: 2026-12-14 16:05+0100\n"
 "PO-Revision-Date: 2025-05-27 16:56+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -16,199 +16,224 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: R/calc-api.R:654
+#: R/calc-api.R:685
 msgid "No dataset to benchmark: pass at least one calculated dataset."
 msgstr ""
 
-#: R/calc-api.R:1448
+#: R/calc-api.R:774
+msgid ""
+"A dataset carrying withheld marks or contributors must be named: the "
+"benchmark carries them under the dataset's name, and the empty name hides "
+"them from every reader."
+msgstr ""
+
+#: R/calc-api.R:1526 R/calc-api.R:1555
 msgid "The benchmark still holds a value for the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:1450
+#: R/calc-api.R:1528
+msgid ""
+"The carried contributors frame still holds a marked count; it must stay "
+"missing."
+msgstr ""
+
+#: R/calc-api.R:1557
 msgid "The join filled a blanked withheld cell; it must stay missing."
 msgstr ""
 
-#: R/calc-api.R:1475
+#: R/calc-api.R:1582
 msgid "Procedure category"
 msgstr ""
 
-#: R/calc-api.R:1475
+#: R/calc-api.R:1582
 msgid "Patients"
 msgstr ""
 
-#: R/calc-api.R:1475
+#: R/calc-api.R:1582
 msgid "Patients operated on"
 msgstr ""
 
-#: R/calc-api.R:1476
+#: R/calc-api.R:1583
 msgid "Operations"
 msgstr ""
 
-#: R/calc-api.R:1476
+#: R/calc-api.R:1583
 msgid "Patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:1477
+#: R/calc-api.R:1584
 msgid "Operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:1478
+#: R/calc-api.R:1585
 msgid "Q1 patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:1478
+#: R/calc-api.R:1585
 msgid "Q2 patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:1479
+#: R/calc-api.R:1586
 msgid "Q3 patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:1480
+#: R/calc-api.R:1587
 msgid "Q1 operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:1481
+#: R/calc-api.R:1588
 msgid "Q2 operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:1482
+#: R/calc-api.R:1589
 msgid "Q3 operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:1563
+#: R/calc-api.R:1680
 msgid "%s is not a figure, table, or count and cannot be withheld."
 msgstr ""
 
-#: R/calc-api.R:1566
+#: R/calc-api.R:1683
 msgid "The calculated dataset has no slot %s."
 msgstr ""
 
-#: R/calc-api.R:1578
+#: R/calc-api.R:1695
 msgid "%s has no measure %s."
 msgstr ""
 
-#: R/calc-api.R:1584
+#: R/calc-api.R:1701
 msgid "A withheld coordinate of %s must name its row by key columns among %s."
 msgstr ""
 
-#: R/calc-api.R:1592
+#: R/calc-api.R:1709
 msgid "The withheld coordinate of %s names no row of that slot."
 msgstr ""
 
-#: R/calc-api.R:1598
+#: R/calc-api.R:1715
 msgid "%s has no part %s."
 msgstr ""
 
-#: R/calc-api.R:1604
+#: R/calc-api.R:1721
 msgid "A withheld coordinate of %s names its rows by key columns among %s."
 msgstr ""
 
-#: R/calc-api.R:1612
+#: R/calc-api.R:1729
 msgid "The withheld coordinate of %s names no row of that figure."
 msgstr ""
 
-#: R/calc-api.R:1618
+#: R/calc-api.R:1735
 msgid "%s has no rows to key a withheld cell by."
 msgstr ""
 
-#: R/calc-api.R:1623
+#: R/calc-api.R:1740
 msgid "%s holds a single count; it has no part %s."
 msgstr ""
 
-#: R/calc-api.R:2000 R/infectious-agents.R:43
+#: R/calc-api.R:2124 R/infectious-agents.R:43
 msgid "Not in the list: %s."
 msgstr ""
 
-#: R/calc-api.R:2001
+#: R/calc-api.R:2125
 msgid ""
 "The infectious-agent tables count such a code in their Totals only, and no "
 "resistance category applies to it."
 msgstr ""
 
-#: R/calc-api.R:2134
+#: R/calc-api.R:2267
 msgid "the unnamed dataset"
 msgstr ""
 
-#: R/calc-api.R:2137
+#: R/calc-api.R:2270
 msgid "Left empty for %s: %s."
 msgstr ""
 
-#: R/calc-api.R:2145
+#: R/calc-api.R:2278
 msgid ""
 "%s was calculated before calculated datasets carried the versions of their "
 "rate definitions; calculate it again from its raw dataset to compare it."
 msgstr ""
 
-#: R/calc-api.R:2156
+#: R/calc-api.R:2289
 msgid ""
 "Each such table keeps the rows of the datasets joined into it; a figure "
 "takes no rows from a dataset for which it is left empty, and any other such "
 "table leaves that dataset's columns empty."
 msgstr ""
 
-#: R/calc-api.R:2650
+#: R/calc-api.R:2783
 msgid "A withheld coordinate's `%s` must be one string, not nothing."
 msgstr ""
 
-#: R/calc-api.R:2652
+#: R/calc-api.R:2785
 msgid "A withheld coordinate's `%s` must be one string, not a vector."
 msgstr ""
 
-#: R/calc-api.R:2667
+#: R/calc-api.R:2800
 msgid "Every `keys` element must name its key column, or `keys` must be empty."
 msgstr ""
 
-#: R/calc-api.R:2671
+#: R/calc-api.R:2804
 msgid "Each key column may be named once in `keys`."
 msgstr ""
 
-#: R/calc-api.R:2696
+#: R/calc-api.R:2829
 msgid "A withheld key value must be character, not %s."
 msgstr ""
 
-#: R/calc-api.R:2905
+#: R/calc-api.R:3141
 msgid ""
 "The withheld index is malformed: it is not the index the package writes."
 msgstr ""
 
-#: R/calc-api.R:2907
+#: R/calc-api.R:3143
 msgid "It is not a data frame."
 msgstr ""
 
-#: R/calc-api.R:2909
+#: R/calc-api.R:3145
 msgid "It has the columns %s."
 msgstr ""
 
-#: R/calc-api.R:2911
+#: R/calc-api.R:3147
 msgid "A withheld index has %s."
 msgstr ""
 
-#: R/calc-api.R:2916
+#: R/calc-api.R:3152
 msgid ""
 "The withheld index is malformed: a marked cell has no coordinate, table, or "
 "part."
 msgstr ""
 
-#: R/calc-api.R:2917
+#: R/calc-api.R:3153
 msgid "A row is missing `cell`, `table`, or `part`."
 msgstr ""
 
-#: R/calc-api.R:2918
+#: R/calc-api.R:3154
 msgid ""
 "`withheld_mark()` records all three, so a stored index that lost one was "
 "edited or damaged after it was written."
 msgstr ""
 
-#: R/calc-api.R:2986
+#: R/calc-api.R:3222
 msgid ""
 "The calculated dataset still holds a value under the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:2988
+#: R/calc-api.R:3224
 msgid ""
 "Drop the stale coordinate from the dataset's `withheld` index, or "
 "recalculate the dataset and blank the cell with `withhold_cells()`."
+msgstr ""
+
+#: R/calc-api.R:3239
+msgid ""
+"The withheld coordinate of %s leaves its contributors entry holding a number."
+msgstr ""
+
+#: R/calc-api.R:3241
+msgid ""
+"A whole-row or whole-table mark reaches the dataset's `table_contributors` "
+"entries; drop the stale coordinate from the dataset's `withheld` index, or "
+"recalculate the dataset."
 msgstr ""
 
 #: R/calc-procedure-categories.R:71
@@ -288,41 +313,41 @@ msgstr ""
 msgid "Not yet categorized"
 msgstr ""
 
-#: R/calc-tables.R:407 R/calc-tables.R:2001
+#: R/calc-tables.R:407 R/calc-tables.R:2019
 msgid "The calculated dataset has no table %s."
 msgstr ""
 
-#: R/calc-tables.R:409 R/calc-tables.R:2003
+#: R/calc-tables.R:409 R/calc-tables.R:2021
 msgid ""
 "It was calculated by a version of neoipcr that did not compute this table; "
 "calculate it again from its raw dataset."
 msgstr ""
 
-#: R/calc-tables.R:1289
+#: R/calc-tables.R:1293
 msgid "No ATC group"
 msgstr ""
 
-#: R/calc-tables.R:2272
+#: R/calc-tables.R:2290
 msgid "%s must be a data frame."
 msgstr ""
 
-#: R/calc-tables.R:2277
+#: R/calc-tables.R:2295
 msgid "%s lacks a required column:"
 msgstr ""
 
-#: R/calc-tables.R:2279
+#: R/calc-tables.R:2297
 msgid "%s lacks required columns:"
 msgstr ""
 
-#: R/calc-tables.R:2283
+#: R/calc-tables.R:2301
 msgid "%s and %s must be %s columns."
 msgstr ""
 
-#: R/calc-tables.R:2286
+#: R/calc-tables.R:2304
 msgid "Every window needs %s, with neither date missing."
 msgstr ""
 
-#: R/calc-tables.R:2289
+#: R/calc-tables.R:2307
 msgid "Every window must have a non-missing %s."
 msgstr ""
 

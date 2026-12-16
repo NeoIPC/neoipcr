@@ -34,10 +34,20 @@ through a stored or serialized dataset. A whole-table coordinate (empty
 \code{part} and empty \code{keys}) blanks the slot's every measure; a whole-row
 coordinate (empty \code{part}) blanks the named row's every measure; a part
 coordinate blanks the one measure it names. A figure keeps its x column: the
-report draws the axes under the withheld curve. A part mark on a count leaves
-that count recoverable from the row's remaining figures, since a part names
-one measure; the withholding rules withhold a whole row, not one measure, so
-this recovery is not a leak. \code{get_benchmark_data()} keeps a withheld
-reference row figureless, so its count is never read as the zero of a row the
-reference lacks.
+report draws the axes under the withheld curve. A mark blanks exactly the
+coordinate it is given and widens nothing to the wider row that would hide it,
+except that a whole-row or whole-table mark of a pooled table reaches that
+table's contributors entries in \code{table_contributors} too (§13.11.2): §13.1.6's
+statement of who stands behind a figure withholds with the row whose figure it
+describes. A part coordinate widens nothing at all — it names one figure, which
+is no withheld row, so it carries no contributors mark and leaves the figure
+recoverable from the row's other columns wherever those carry it: a part mark on
+a count hides nothing on its own, and the caller marks the whole row when a
+reader could otherwise recover the part from the rest. To state a reference's
+departments without its patients (§13.11.2) a report marks \code{n_patients} with
+the coordinate naming \code{table} alone, which blanks the whole-table entry and
+every row entry of the table at once — a mark on one row's \code{n_patients} leaves
+the number standing in its siblings. \code{get_benchmark_data()}
+keeps a withheld reference row figureless, so its count is never read as the zero
+of a row the reference lacks.
 }
