@@ -14,6 +14,13 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* `dhis2_dataset_options()` now refuses a missing surveillance-end bound: `NA`
+  and `NA_character_` pass `as.Date()` as a missing date, and a bound stored
+  missing filtered every enrolment out, the empty dataset arriving without an
+  error. A missing bound is refused where it is read, by an error naming the
+  argument with class `neoipcr_invalid_surveillance_end_options`; a real date
+  and `NULL` behave as they did.
+
 * `get_ssi_rate_table()` adds the surgical site infection rate of API design
   §13.10 for one dataset, unsuppressed: the SSIs attributed to a row's procedures
   per 100 of the row's surgical procedures, with its gamma interval and the flag

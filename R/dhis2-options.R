@@ -35,10 +35,15 @@
 #'  not visible to the pass either. The bounds select by the enrolments'
 #'  link to their events, so a tier without it — `include_enrollment` at
 #'  `"no"`, or `include_event` below `"full"`, whose events carry no link —
-#'  leaves them without effect and the dataset as it is.
+#'  leaves them without effect and the dataset as it is. A missing value for
+#'  the bound — `NA` or `NA_character_` — is refused with an error of class
+#'  `neoipcr_invalid_surveillance_end_options` naming the argument, since a
+#'  bound stored missing filters every enrolment out and the empty dataset
+#'  would arrive without an error.
 #' @param surveillance_end_to The latest surveillance-end date of the
 #'  enrolments to include: an enrolment is included when its surveillance-end
-#'  form is dated on or before it.
+#'  form is dated on or before it. A missing value is refused as it is for
+#'  `surveillance_end_from`.
 #' @param birth_weight_from The lowest birth weight (in grams) of patient
 #'  records to include into the dataset.
 #' @param birth_weight_to The highest birth weight (in grams) of patient
@@ -375,11 +380,25 @@ dhis2_dataset_options <- function(
   check_bool(reconcile)
   check_bool(translate)
 
-  if(!is.null(surveillance_end_from))
-    surveillance_end_from <- as.Date(surveillance_end_from)
-
-  if(!is.null(surveillance_end_to))
-    surveillance_end_to <- as.Date(surveillance_end_to)
+  # A missing bound survives `as.Date()` as a missing `Date` (`NA` and
+  # `NA_character_` both convert without an error), and every comparison
+  # against a missing date is missing, so the filter would keep no row and
+  # store the dataset empty without an error. The bound is refused here,
+  # where it is read; a malformed string is not this guard's path, since
+  # `as.Date()` already stops it loudly.
+  date_bound <- function(value, name, call = rlang::caller_env()) {
+    if (is.null(value))
+      return(NULL)
+    converted <- as.Date(value)
+    if (any(is.na(converted)))
+      rlang::abort(
+        gettextf("`%s` must be a date or `NULL`, not a missing value.", name),
+        class = "neoipcr_invalid_surveillance_end_options",
+        call = call)
+    converted
+  }
+  surveillance_end_from <- date_bound(surveillance_end_from, "surveillance_end_from")
+  surveillance_end_to <- date_bound(surveillance_end_to, "surveillance_end_to")
 
   structure(list(
     surveillance_end_from = surveillance_end_from,
