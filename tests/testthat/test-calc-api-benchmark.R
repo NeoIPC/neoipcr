@@ -2469,3 +2469,60 @@ test_that("get_benchmark_data keeps a procedure group only the reference operate
   expect_identical(triple(ssi), triple(ref$ssi_rate_table),
                    label = "the joined SSI table is in the reference builder's order")
 })
+
+test_that("the benchmark keeps the pooled row ahead of the earliest member of its pool", {
+  # The reference pools the two groups standing below the minimum, abdominal
+  # surgery and inguinal hernia repair, into the one row of §13.10.2 item 3,
+  # which its build places ahead of the earliest member in §13.9.2 order —
+  # abdominal surgery — while its neurosurgery row stands open. The department
+  # operates in abdominal surgery alone, so the benchmark's join finds no
+  # partner for the pooled row and appends it at the bottom, detaching it from
+  # the members it reports; the order restores the builder's placing. The
+  # joined table must then read in the reference's own row order, so the pin
+  # takes the whole sequence, not just the pooled row.
+  ref <- calculate_reference_data(make_pool_ds(), use_cache = FALSE)
+  own <- calculate_department_data(make_ssi_department_ds(), use_cache = FALSE,
+                                   ref = ref)
+  bm <- get_benchmark_data(own = own, ref = ref)
+  ssi <- bm$ssi_rate_table
+  triples <- function(t)
+    paste(t$row_kind, t$level, t$parent_group, sep = "|")
+
+  pooled_at <- which(ssi$row_kind == "pooled")
+  abdominal_at <- which(ssi$row_kind == "group" &
+                          ssi$level == "abdominal_surgery")
+  inguinal_at <- which(ssi$row_kind == "group" &
+                         ssi$level == "inguinal_umbilical_hernia_repair")
+  expect_length(pooled_at, 1L)
+  expect_lt(pooled_at, abdominal_at)
+  expect_lt(abdominal_at, inguinal_at)
+  # The whole order against the builder's: the fixed row set is shared and the
+  # pooled row is the reference's only extra, so the joined sequence can only
+  # stand equal to the reference's while every row keeps its placing.
+  expect_identical(triples(ssi), triples(ref$ssi_rate_table))
+})
+
+test_that("the benchmark places the pooled row alike whichever reference joins first", {
+  # A benchmark may hold several reference editions, and every edition brings
+  # its own `pooled_groups` column to the join, all-NA from an edition that
+  # pooled nothing; the columns stand in argument order. The row's members
+  # must therefore be read from the column carrying them, not the first, so
+  # the pooled row stands ahead of its earliest member whichever order the
+  # two references arrive in.
+  pooled_ref <- calculate_reference_data(make_pool_ds(), use_cache = FALSE)
+  plain_ref <- calculate_reference_data(make_ssi_network_ds(),
+                                        use_cache = FALSE)
+  own <- calculate_department_data(make_ssi_department_ds(), use_cache = FALSE,
+                                   ref = pooled_ref)
+  for (ssi in list(
+    get_benchmark_data(own = own, plain = plain_ref,
+                       pool = pooled_ref)$ssi_rate_table,
+    get_benchmark_data(own = own, pool = pooled_ref,
+                       plain = plain_ref)$ssi_rate_table)) {
+    pooled_at <- which(ssi$row_kind == "pooled")
+    abdominal_at <- which(ssi$row_kind == "group" &
+                            ssi$level == "abdominal_surgery")
+    expect_length(pooled_at, 1L)
+    expect_lt(pooled_at, abdominal_at)
+  }
+})

@@ -2350,15 +2350,45 @@ rate_definition_columns <- c(
 # bottom those only the dataset being joined holds, detaching a stratum or
 # remainder from its group, so the join's order cannot stand.
 .order_ssi_rate_table <- function(tbl) {
+  # The pooled row of §13.10.2 item 3 stands ahead of its earliest member in
+  # §13.9.2 order, as the reference builder places it. Its members are the
+  # group levels its `pooled_groups` names. Only a reference edition holds a
+  # pooled row, and a benchmark join brings one `pooled_groups` column per
+  # reference edition, suffixed and all-NA from an edition that pooled
+  # nothing, the columns standing in argument order; the row's members are
+  # read from whichever of these columns carries them. A rate column of a
+  # dataset named to collide with the name stands out as numeric, the member
+  # columns being character. Where two editions each pool, their pooled rows
+  # share the row key and the join merges them, and the row then stands ahead
+  # of the earliest member of the earlier edition's pool. The earliest member
+  # is read by its §13.9.2 rank, not by the list's order.
+  pg_cols <- grep("^pooled_groups", names(tbl))
+  pg_cols <- pg_cols[vapply(tbl[pg_cols], is.character, logical(1))]
+  first_member <- rep(NA_character_, nrow(tbl))
+  if (length(pg_cols) > 0L) {
+    members <- tbl[[pg_cols[[1L]]]]
+    if (length(pg_cols) > 1L) {
+      for (col in pg_cols[-1L]) {
+        members[is.na(members)] <- tbl[[col]][is.na(members)]
+      }
+    }
+    first_member <- vapply(members, function(members_cell) {
+      if (is.na(members_cell)) return(NA_character_)
+      toks <- strsplit(members_cell, ",", fixed = TRUE)[[1L]]
+      toks[[which.min(match(toks, .procedure_group_levels))]]
+    }, character(1))
+  }
   group <- dplyr::case_when(
     tbl$row_kind == "group" ~ tbl$level,
     tbl$row_kind %in% c("stratum", "remainder") ~ tbl$parent_group,
+    tbl$row_kind == "pooled" ~ first_member,
     .default = NA_character_)
   block <- dplyr::case_when(
     tbl$row_kind %in% c("overall", "depth") ~ 0L,
     .default = match(group, .procedure_group_levels))
   rank_in_block <- dplyr::case_when(
     tbl$row_kind == "overall" ~ 0L,
+    tbl$row_kind == "pooled" ~ 0L,
     tbl$row_kind %in% c("depth", "group") ~ 1L,
     tbl$row_kind == "stratum" ~ 2L,
     tbl$row_kind == "remainder" ~ 3L)

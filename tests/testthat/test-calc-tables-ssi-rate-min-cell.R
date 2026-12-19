@@ -6,18 +6,8 @@
 # drive the reference edition through its public accessors, except the last,
 # which reads the decision's frame building directly.
 
-# Neurosurgery (16 procedures), abdominal (10) and inguinal (6) over three
-# departments: the overall row and the neurosurgery row meet the minimum, the
-# abdominal and inguinal rows do not, and their union does without holding
-# every group with procedures — the pool of §13.10.4 forms.
-make_pool_ds <- function() {
-  make_ssi_min_ds(
-    code = c(rep("MAA.FA.AA", 16L), rep("PAK.FC.AA", 10L), rep("PAM.MK.AA", 6L)),
-    department = c(rep(1L, 6L), rep(2L, 5L), rep(3L, 5L),
-                   rep(1L, 5L), rep(2L, 3L), rep(3L, 2L),
-                   rep(1L, 3L), rep(2L, 2L), rep(3L, 1L)),
-    ssi_cases = c(17L, 18L, 22L, 27L, 30L))
-}
+# make_pool_ds (the reference whose two groups pool into one row) stands in
+# helper-fixtures.R, shared with the benchmark's pooled-row order test.
 
 # Only abdominal (9) and inguinal (13) procedures, both rows below the minimum;
 # their union meets it but holds every group with procedures, so no pool row

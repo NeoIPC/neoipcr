@@ -2257,3 +2257,18 @@ make_ssi_min_ds <- function(code, department, ssi_cases = integer()) {
       ssi_key, infection_type = attrib_ssi_type(rep("1", ssi_n)),
       infection_present = rep(FALSE, ssi_n)))
 }
+
+# Neurosurgery (16 procedures), abdominal (10) and inguinal (6) over three
+# departments: the overall row and the neurosurgery row meet the minimum, the
+# abdominal and inguinal rows do not, and their union does without holding
+# every group with procedures — the pool of §13.10.4 forms, its row placed
+# ahead of abdominal surgery, the earliest member in §13.9.2 order. The
+# minimum-cell tests and the benchmark's pooled-row order test build from it.
+make_pool_ds <- function() {
+  make_ssi_min_ds(
+    code = c(rep("MAA.FA.AA", 16L), rep("PAK.FC.AA", 10L), rep("PAM.MK.AA", 6L)),
+    department = c(rep(1L, 6L), rep(2L, 5L), rep(3L, 5L),
+                   rep(1L, 5L), rep(2L, 3L), rep(3L, 2L),
+                   rep(1L, 3L), rep(2L, 2L), rep(3L, 1L)),
+    ssi_cases = c(17L, 18L, 22L, 27L, 30L))
+}
