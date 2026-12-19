@@ -116,6 +116,22 @@ section above it for the next changes.
   An import below one of the tiers its cells read is refused as for the dataset
   edition, naming `get_ref_ssi_rate_table()`. `calculate_reference_data()` now
   carries it as the `ssi_rate_table` slot of the reference dataset.
+* The reference SSI rate table now carries the minimum cell of §13.10.4. A cell
+  below the minimum is suppressed: its row stands in the table with every
+  measure `NA`, and its coordinates stand recorded in the calculated dataset's
+  withheld index. The procedure groups below the minimum are pooled into one
+  row of their own — `row_kind` `pooled`, standing ahead of the earliest of
+  them, holding the union of their counts and naming them in the order of
+  §13.9.2 in the new `pooled_groups` column — intervalled as the pooled figure
+  over the departments contributing to those counts; the pooled groups' own
+   rows stand blanked with it. A suppressed overall row withholds every row
+   beneath it, and a pool that would hold every group with procedures prints no
+   row of its own, its members standing withheld. A dataset counting
+   procedures on stays that carry no department is now refused
+   (`neoipcr_unmapped_departments`), since the rule judges every cell by
+   department.
+   `get_ssi_rate_table()` prints what it holds: the dataset edition is
+   unaffected.
 * The upper bound of a gestational-age range now filters as the day count it is,
   even for an absurd week: the completed week is multiplied by seven in double,
   whose day count never overflows to the `NA` that integer arithmetic produced
@@ -198,6 +214,17 @@ section above it for the next changes.
   records it reads and those left without the variable, so a thin tail is never read
   as a gap in the data. A record whose only gestational age is a text in the required
   form now counts in the figure as the filter already reads it.
+* `calculate_reference_data()` gains an `edition` argument, which takes the published
+  edition names — "500–999 g", "1000–1499 g", "24–27 weeks", and "28–31 weeks" — or a
+  named list of the range options those names stand for, so a per-class report is asked
+  for by name; `NULL`, the default, reports the whole import, an unrecognized name is
+  refused naming the four, and a malformed edition is refused whatever its bounds.
+* `calculate_department_data()` now refuses an import whose patient table lacks
+  `birth_weight` or `total_gestation_days`, as `calculate_reference_data()` does; both
+  calculations read the two columns on every run, and the refusal of class
+  `neoipcr_unmet_import_options` names the missing columns and the patient attributes whose
+  addition to `patient_columns` brings them. Before, the department calculation died
+  unclassed on the missing column inside the first denominator read.
 * The import's validation pass now judges rules 19 and 49, and the attribution warnings 70 to 72, over the patient's
   every stay the import's org units hold:
   where the pass runs, the import fetches the enrolments and events that are not completed before the reporting period
@@ -265,6 +292,15 @@ section above it for the next changes.
   empty or a patient whose record sits in one of its stays' departments. An import that validates now needs a
   department tier, `"pseudo"` or `"full"`: rules 64 and 65 read the pair, so `"no"` goes with
   `include_invalid_patients = TRUE` alone.
+* Rules 12 to 15 now judge every enrolment that carries an infection or surgery event, whether or not it carries an
+  admission event: without one, the enrolment date bounds the window from below and the surveillance-end event bounds
+  it from above, so an infection or surgery form dated outside the window is a finding there too, while the admission
+  date narrows the lower bound only where the stay carries the admission event. A finding from an enrolment without
+  one carries `admOccurredAt` missing among its context's dates. This reaches the import: rules 12 to 15 are errors
+  there, and an error removes its patient, so a stay that carries a form dated before its enrolment date without an
+  admission date to bound the window can now remove its whole patient from an import that validates, where the same
+  form went unjudged before and the patient stayed. A completed stay with no admission event at all already lost its
+  patient through rule 26, which this change leaves untouched.
 * neoipcr places a surgical procedure in 1 of 8 procedure groups by the site its ICHI codes place it
   at: neurosurgery; cardiac and great-vessel surgery; non-cardiac thoracic surgery; abdominal surgery;
   abdominal wall surgery; inguinal and umbilical hernia repair; head, neck, and upper airway surgery;
@@ -360,9 +396,11 @@ section above it for the next changes.
   every grouping column from the side its name names: an `event_` column counts and frames on the events, a plain
   or `enrollment_` column counts each event's own stay side and frames on the enrolments, so a department with stays
   but no infection shows a zero. A dataset stored by an older neoipcr has no pair to calculate over where its import
-  tiers materialize the pair: the calculations refuse it and name the re-import that replaces it rather than
-  recalculating on the old keys, so it must be imported again when a benchmark spanning the change needs its tables
-  recalculated; tables already computed in a stored dataset keep being served.
+  tiers materialize the pair: the calculations refuse it and name re-import from a live instance as recomputation's
+  remedy rather than recalculating on the old keys — a raw dataset stored before the pair cannot be recalculated, and
+  must be imported again when a benchmark spanning the change needs its tables. The refusal of a dataset that lacks
+  its validation summary names the same remedy in the same sentence, so the two refusals of an older stored dataset
+  read as one rule and the catalogue holds the sentence once.
 * `read_token()`, and with it the `token` argument of `dhis2_connection_options()` and the
   `NEOIPC_DHIS2_TOKEN` environment variable, now accepts a DHIS2 personal access token of either
   version by its shape: version 1 (`d2pat_`, 48 characters), which only DHIS2 2.40 and earlier

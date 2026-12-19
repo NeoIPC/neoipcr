@@ -492,9 +492,9 @@ test_that("the calculation functions abort on a dataset without a validation sum
 })
 
 test_that("the calculation functions abort on a dataset stored before the hierarchy pair", {
-  # A dataset saved by an older neoipcr cannot be recalculated at all:
+  # A dataset saved by an older neoipcr has no pair to calculate over:
   # its events hold the pre-pair keys, so the refusal names the
-  # re-import that replaces it.
+  # re-import from a live instance that recomputation needs.
   ds <- make_stale_import_ds()
   cnd <- expect_error(calculate_department_data(ds),
                      class = "neoipcr_missing_hierarchy_pair")

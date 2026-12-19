@@ -129,8 +129,12 @@ test_that("the withheld index serializes as coordinates only and carries no valu
 test_that("a freshly calculated dataset serializes its empty withheld index as an empty array", {
   # A calculated dataset carries the withheld index with no coordinates; its
   # wire form is the JSON empty array, and the dataset passes write_json's
-  # check because no marked cell holds a value.
-  ref <- calculate_reference_data(make_calc_test_ds(), use_cache = FALSE)
+  # check because no marked cell holds a value. The reference side stands over
+  # the minimum cell (§13.10.4): 16 procedures of one surgical group over three
+  # departments meet it, so the disclosure control leaves the index empty.
+  ref <- calculate_reference_data(make_ssi_min_ds(
+    code = rep("PAK.FC.AA", 16L),
+    department = rep(c(1L, 2L, 3L), length.out = 16L)), use_cache = FALSE)
   json <- as.character(write_json(ref))
   expect_match(json, '"withheld"\\s*:\\s*\\[\\]')
 })
@@ -190,10 +194,13 @@ test_that("write_json refuses a dataset that marks a cell it still holds a value
 test_that("the benchmark serializes its withheld accounts as an empty array or an object keyed by dataset", {
   # `validationSummary` and `reconciliationSummary` take the same two shapes:
   # no dataset carrying the slot gives the JSON empty array, one carrying it
-  # gives an object under its name.
-  ds <- make_calc_test_ds()
-  own <- calculate_department_data(ds, use_cache = FALSE)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  # gives an object under its name. The reference side stands over the minimum
+  # cell (§13.10.4), 16 procedures over three departments, so only the
+  # explicitly withheld own cell reaches the keying.
+  own <- calculate_department_data(make_calc_test_ds(), use_cache = FALSE)
+  ref <- calculate_reference_data(make_ssi_min_ds(
+    code = rep("PAK.FC.AA", 16L),
+    department = rep(c(1L, 2L, 3L), length.out = 16L)), use_cache = FALSE)
   empty_json <- as.character(write_json(get_benchmark_data(own = own, ref = ref)))
   expect_match(empty_json, '"withheld"\\s*:\\s*\\[\\]')
 

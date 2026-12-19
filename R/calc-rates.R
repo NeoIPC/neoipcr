@@ -2665,6 +2665,14 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
     .ssi_rate_den_scope(den, den_g, den_s, rows$row_kind[[i]], rows$level[[i]],
                         rows$parent_group[[i]])
   }
+  # The same scopes over the cells as the dataset holds them, before the
+  # leaving procedures were taken out: the disclosure control decides a cell
+  # empty only where it held nothing before the exclusions (§13.10.4).
+  den_pre_scope <- function(k) {
+    i <- match(k, rows$key)
+    .ssi_rate_den_scope(den_pre, pre_g, pre_s, rows$row_kind[[i]],
+                        rows$level[[i]], rows$parent_group[[i]])
+  }
   row_keys <- rows$key
   # One row per (row key, patient) that has a procedure in the row's scope: the
   # patient's procedures there, and its SSIs that reach the row. Each row takes
@@ -2729,13 +2737,133 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       dplyr::mutate(n_ssi = dplyr::coalesce(.data$n_ssi, 0L))
   }
 
+  # The disclosure control of §13.10.4, the reference edition alone: every
+  # cell is decided over its procedures per department, after and before the
+  # exclusions, and the decision's suppressed cells stand blanked in the
+  # table — their figures withheld, their coordinates kept — while the pooled
+  # groups gain one row of their own, the pooled figure, ahead of the earliest
+  # member. The pool's row and its grids read as one pooled figure: its counts
+  # are the members' sums, and the interval is the CR2 over the departments
+  # contributing to those sums (§13.1.4 item 2). The dataset edition prints
+  # what it holds and decides nothing.
+  decision <- NULL
+  pool_group_labels <- NA_character_
+  if (reference) {
+    cell_grid_of <- function(scope) {
+      grid <- dplyr::bind_rows(lapply(row_keys, function(k) {
+        den_k <- scope(k)
+        if (nrow(den_k) == 0L) return(NULL)
+        den_k |>
+          dplyr::count(.data$department_key, name = "n_procedures") |>
+          dplyr::mutate(key = k,
+                        department = as.character(.data$department_key)) |>
+          dplyr::select("key", "department", "n_procedures")
+      }))
+      if (nrow(grid) == 0L)
+        grid <- tibble::tibble(key = character(), department = character(),
+                               n_procedures = integer())
+      grid
+    }
+    before_cells <- cell_grid_of(den_pre_scope)
+    # §13.10.4 judges every cell by department, so counted procedures on
+    # stays without one leave their cells undecided: the reference build
+    # refuses such a dataset here, before the decision reads the grids, for
+    # every entry point that builds the reference edition.
+    assert_ssi_departments(sum(is.na(before_cells$department)))
+    # An empty dataset decides nothing: no cell held a procedure, so every
+    # cell is empty and there is no overall row for the decision to read.
+    if (nrow(before_cells) > 0L) {
+      kind_i <- rows$row_kind
+      parent_i <- dplyr::case_when(
+        kind_i == "overall" ~ NA_character_,
+        kind_i %in% c("depth", "group") ~ "overall",
+        TRUE ~ paste0("group:", rows$parent_group))
+      order_i <- integer(nrow(rows))
+      order_i[kind_i == "overall"] <- 1L
+      depth_i <- which(kind_i == "depth")
+      order_i[depth_i] <- seq_along(depth_i)
+      order_i[kind_i == "group"] <- match(rows$level[kind_i == "group"],
+                                          .procedure_group_levels)
+      order_i[kind_i == "stratum"] <- match(rows$level[kind_i == "stratum"],
+                                            .ssi_stratum_levels)
+      order_i[kind_i == "remainder"] <- length(.ssi_stratum_levels) + 1L
+      decision <- decide_ssi_disclosure(.ssi_disclosure_frame(
+        tibble::tibble(key = rows$key, kind = kind_i, parent = parent_i,
+                       order = order_i),
+        cell_grid_of(den_scope), before_cells))
+      members <- decision$row[decision$is_pool]
+      if (length(members) > 0L) {
+        member_rows <- rows[rows$key %in% members, ]
+        pool_procedures <- sum(member_rows$n_procedures)
+        pool_ssi <- sum(member_rows$n_ssi)
+        # The member groups in their order of §13.9.2, named by the pooled
+        # row's `pooled_groups`.
+        pool_group_labels <- paste(
+          substring(members[order(match(substring(members, 7L),
+                                         .procedure_group_levels))], 7L),
+          collapse = ",")
+        pool_row <- tibble::tibble(
+          row_kind = "pooled", level = NA_character_,
+          parent_group = NA_character_, key = "pooled",
+          n_procedures = pool_procedures,
+          n_ssi = pool_ssi,
+          n_present_at_surgery = sum(member_rows$n_present_at_surgery),
+          pooled = if (pool_procedures > 0L)
+            pool_ssi / pool_procedures * 100 else NA_real_)
+        pos <- min(which(rows$key %in% members))
+        rows <- dplyr::bind_rows(rows[seq_len(pos - 1L), ], pool_row,
+                                 rows[-seq_len(pos - 1L), ])
+        # The pooled figure's own grid entries, the members' sums: the
+        # interval then rests on the departments and patients contributing
+        # to the pool alone.
+        pool_patient <- patient_grid[patient_grid$key %in% members, ]
+        if (nrow(pool_patient) > 0L)
+          patient_grid <- dplyr::bind_rows(
+            patient_grid,
+            pool_patient |>
+              dplyr::group_by(.data$patient_key) |>
+              dplyr::summarise(key = "pooled",
+                               n_procedures = sum(.data$n_procedures),
+                               n_ssi = sum(.data$n_ssi), .groups = "drop") |>
+              dplyr::relocate("key"))
+        pool_dept <- dept_grid[dept_grid$key %in% members, ]
+        if (nrow(pool_dept) > 0L)
+          dept_grid <- dplyr::bind_rows(
+            dept_grid,
+            pool_dept |>
+              dplyr::group_by(.data$department_key) |>
+              dplyr::summarise(key = "pooled",
+                               n_procedures = sum(.data$n_procedures),
+                               n_ssi = sum(.data$n_ssi), .groups = "drop") |>
+              dplyr::relocate("key"))
+      }
+    }
+  }
+
   ci <- rows[c("key", "n_ssi", "n_procedures")] |>
     dplyr::bind_cols(.ssi_rate_ci(rows, patient_grid, dept = dept_grid)) |>
     dplyr::select(dplyr::all_of(c("key", "ci_lower", "ci_upper", "sparse_data",
                                   if (reference) "design_effect")))
 
   out <- rows |>
-    dplyr::left_join(ci, by = "key", na_matches = "na") |>
+    dplyr::left_join(ci, by = "key", na_matches = "na")
+  withheld_rows <- NULL
+  if (reference) {
+    out$pooled_groups <- dplyr::if_else(out$key == "pooled",
+                                        pool_group_labels, NA_character_)
+    status_of <- if (is.null(decision))
+      character(nrow(out))
+    else
+      decision$status[match(out$key, decision$row)]
+    held <- which(status_of %in% c("withheld", "pooled"))
+    # A suppressed cell keeps its row and its coordinates and holds no
+    # figure: its counts with its rate, its interval with its flags (§13.10.4).
+    out[held, c("n_procedures", "n_ssi", "n_present_at_surgery", "pooled",
+                "ci_lower", "ci_upper", "sparse_data", "design_effect",
+                "pooled_groups")] <- NA
+    withheld_rows <- out[held, c("row_kind", "level", "parent_group")]
+  }
+  out <- out |>
     dplyr::select(-"key")
   # `design_effect` is in `out` only for the reference edition, where `ci`
   # carried it; the dataset edition never brought it in, so it is not dropped.
@@ -2743,9 +2871,15 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
              "ci_lower", "ci_upper")
   if (reference)
     strip <- c(strip, "design_effect")
-  out |>
+  result <- out |>
     dplyr::mutate(dplyr::across(
       dplyr::all_of(strip), ~ stats::setNames(.x, NULL)))
+  # The suppressed coordinates travel to `calculate_reference_data()`, which
+  # records them in the dataset's withheld index; the public accessor hands
+  # out the table without them.
+  if (reference)
+    attr(result, "ssi_withheld") <- withheld_rows
+  result
 }
 
 # For each SSI of `attribution` (a subset of `.ssi_attribution()`'s output), the
