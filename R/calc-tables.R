@@ -2014,7 +2014,8 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
 #'  number of departments that enter the overall row's quartiles, and last
 #'  `pooled_groups`. The quartile
 #'  columns stand in the overall row alone, `NA` in every other row
-#'  (§13.10.3). `design_effect` is the CR2 design
+#'  (§13.10.3), and a suppressed overall row holds none of them (§13.10.4).
+#'  `design_effect` is the CR2 design
 #'  effect of the row's SSIs clustering in the network's patients — the effect a
 #'  department's own figure takes as its fallback (§13.1.4 item 4), not the
 #'  department-clustered effect the row's own pooled interval rests on

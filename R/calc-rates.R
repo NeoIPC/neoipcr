@@ -2238,10 +2238,13 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       decision$status[match(out$key, decision$row)]
     held <- which(status_of %in% c("withheld", "pooled"))
     # A suppressed cell keeps its row and its coordinates and holds no
-    # figure: its counts with its rate, its interval with its flags (§13.10.4).
+    # figure: its counts with its rate, its interval with its flags, and the
+    # overall row's quartiles of §13.10.3 with them (§13.10.4).
     out[held, c("n_procedures", "n_ssi", "n_present_at_surgery", "pooled",
                 "ci_lower", "ci_upper", "sparse_data", "design_effect",
-                "pooled_groups")] <- NA
+                "q1", "q2", "q3", "q1_ci_lower", "q1_ci_upper",
+                "q2_ci_lower", "q2_ci_upper", "q3_ci_lower", "q3_ci_upper",
+                "quartile_departments", "pooled_groups")] <- NA
     withheld_rows <- out[held, c("row_kind", "level", "parent_group")]
   }
   out <- out |>
