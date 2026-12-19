@@ -88,6 +88,33 @@ test_that("assert_hierarchy_pair takes a current dataset whose events sit at the
     neoipcr:::assert_hierarchy_pair(ds, fn_name = "f"))
 })
 
+test_that("assert_hierarchy_pair states that a stored dataset cannot be recalculated and names the fresh import", {
+  # A dataset stored before the pair cannot be recalculated on the
+  # pre-pair keys; the refusal says so and names the fresh import from a
+  # live instance as recomputation's remedy. The fixture is a stale import.
+  ds <- make_calc_test_ds()
+  ds <- make_stale_import_ds(ds)
+  cnd <- expect_error(
+    neoipcr:::assert_hierarchy_pair(ds, fn_name = "f"),
+    class = "neoipcr_missing_hierarchy_pair")
+  expect_match(conditionMessage(cnd),
+               "A raw dataset stored by an older neoipcr cannot be recalculated; it must be imported again from a live instance with this version of neoipcr; see `?import_dhis2`.",
+               fixed = TRUE)
+})
+
+test_that("assert_validation_summary states the remedy in the sentence assert_hierarchy_pair states", {
+  # Both refusals cover a dataset stored before something the import
+  # writes; their remedy bullet is the identical string, so the
+  # catalogue holds it once for the translators.
+  ds <- make_calc_test_ds()
+  ds$validationSummary <- NULL
+  cnd <- expect_error(
+    neoipcr:::assert_validation_summary(ds, fn_name = "f"))
+  expect_match(conditionMessage(cnd),
+               "A raw dataset stored by an older neoipcr cannot be recalculated; it must be imported again from a live instance with this version of neoipcr; see `?import_dhis2`.",
+               fixed = TRUE)
+})
+
 test_that("assert_hierarchy_pair refuses a dataset whose import options it cannot read", {
   # An options block that cannot be read is refused, not taken for
   # consent: its absence cannot show that the legs were left out.

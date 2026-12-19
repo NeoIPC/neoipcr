@@ -12,7 +12,8 @@
 #' existed; a summary of another shape is refused. `withheld` is the dataset's
 #' index of the cells its report withholds — the rows, counts, figures, and
 #' numbers of patients it does not print — named by coordinate and never by
-#' value; a dataset as calculated carries it empty.
+#' value; a reference dataset as calculated already carries the cells its
+#' reference SSI rate table suppressed (§13.10.4).
 #'
 #' The dataset must have been imported with `include_department` and
 #' `include_enrollment` not `"no"`, with `include_patient = "full"`, and with
@@ -59,16 +60,16 @@
 #' the version of neoipcr that calculated the result.
 #'
 #' @param x The neoipcr_ds object containing the data
-#' @param edition A named list of range options (`birth_weight_from`,
-#'   `birth_weight_to`, `gestational_age_from`, `gestational_age_to`), each a
-#'   whole number within R's integer range given as an integer, a whole double,
-#'   or a numeric string, or
-#'   `NULL` naming the side that stays unbounded,
-#'   naming the birth-weight class or gestational-age range to
-#'   report; `NULL` (the default) reports the whole import. A malformed
-#'   `edition` aborts with class `neoipcr_invalid_edition` whatever its bounds.
-#'   An edition that bounds at least one side runs the reference calculation
-#'   over `x` narrowed to those bounds on a fresh cache, states the
+#' @param edition The birth-weight class or gestational-age range to report:
+#'   one of the published edition names (`"500–999 g"`, `"1000–1499 g"`,
+#'   `"24–27 weeks"`, `"28–31 weeks"`), or a named list of range options
+#'   (`birth_weight_from`, `birth_weight_to`, `gestational_age_from`,
+#'   `gestational_age_to`), each a whole number within R's integer range given
+#'   as an integer, a whole double, or a numeric string, or `NULL` naming the
+#'   side that stays unbounded; `NULL` (the default) reports the whole import.
+#'   A malformed `edition` aborts with class `neoipcr_invalid_edition` whatever
+#'   its bounds. An edition that bounds at least one side runs the reference
+#'   calculation over `x` narrowed to those bounds on a fresh cache, states the
 #'   whole-range import's effective analysis period, records beside it in
 #'   `metadata$effective_analysis_period_is_whole_range_import` that this
 #'   period is the whole-range import's — the result's stamped options, being
@@ -78,6 +79,14 @@
 #'   whole-range import (one that carries no range bound of its own), so an
 #'   already-bound import aborts with the same class; an edition that bounds
 #'   nothing runs the plain calculation over `x` whatever bounds `x` carries.
+#'   Of these, only the bounds of the four published reports — a name's, or a
+#'   list matching one of them, whichever order it names its options in — are
+#'   a part of their division as API-DESIGN.md §13.11.2 names it, the part the
+#'   joint withholding rules of that section judge; any other bounds name no
+#'   such part. The narrowing itself applies to every bounds, published or
+#'   not, and this calculation stores no withholding either way: the joint
+#'   rules of §13.11.2 stand beside it, in code that judges the part a
+#'   published edition names.
 #'   Every run, `edition` or none, aborts with class
 #'   `neoipcr_unmet_import_options` when the patient table lacks `birth_weight`
 #'   or `total_gestation_days`, which the reference calculation reads for every
@@ -268,6 +277,12 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
       dplyr::rename(inf_type = "event_type_key", total = "n"))
   }
 
+  # The reference SSI rate table stands blanked of its suppressed cells when
+  # it is built (§13.10.4); its withheld coordinates are recorded once the
+  # dataset exists, so the index and the stored table agree from the first
+  # serialization.
+  ssi_rate_pair <- .ref_ssi_rate_pair(x, use_cache)
+
   tables <- rlang::list2(
       birth_weight_figure = x|> get_birthweight_figure_data(reference = TRUE),
       gestational_age_figure = x|> get_gestational_age_figure_data(reference = TRUE),
@@ -310,7 +325,7 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
       surgery_rate_table =
         get_ref_surgery_rate_table(x, use_cache),
       ssi_rate_table =
-        get_ref_ssi_rate_table(x, use_cache),
+        ssi_rate_pair$table,
       incidence_density_rate_table =
         get_incidence_density_rate_table(x, use_cache),
       dev_ass_incidence_density_rate_table =
@@ -342,7 +357,7 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
   # nowhere, and `.carried_tables()` lists the result's tables so the stamping
   # covers exactly them. The metadata stands first in the result, ahead of the
   # tables it describes.
-  structure(
+  ref <- structure(
     c(
       list(
         metadata = c(
@@ -366,6 +381,18 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
           list(countries = get_countries_with_wb_class(x)))),
       tables),
     class = c("neoipcr_ref_ds", "neoipcr_rep_ds", "list"))
+  # The cells the reference SSI rate table suppressed are recorded and blanked
+  # on the stored dataset here (§13.10.4): `withhold_cells` records the
+  # coordinate before it blanks the cell's measures, and a dataset whose index
+  # marks a cell still holding a value is refused wherever a calculated
+  # dataset is checked and where it is serialized.
+  for (i in seq_len(nrow(ssi_rate_pair$withheld)))
+    ref <- withhold_cells(
+      ref, "ssi_rate_table",
+      keys = c(row_kind = ssi_rate_pair$withheld$row_kind[[i]],
+               level = ssi_rate_pair$withheld$level[[i]],
+               parent_group = ssi_rate_pair$withheld$parent_group[[i]]))
+  ref
 }
 
 #' Calculate a NeoIPC department report data set
@@ -387,7 +414,10 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
 #' `include_event = "full"` (see [dhis2_dataset_options()]): the
 #' infectious-agent figures read the findings' `pathogen_key`, which the
 #' `"pseudo"` tier leaves out. Another dataset is refused with an error of
-#' class `neoipcr_unmet_import_options`.
+#' class `neoipcr_unmet_import_options`. Every run, on any tier, likewise
+#' aborts with that class when the patient table lacks `birth_weight` or
+#' `total_gestation_days`, which the department calculation reads for every
+#' dataset it builds; the patient table decides, not the options.
 #'
 #' Where the findings hold codes the NeoIPC infectious-agent list lacks, a
 #' warning of class `neoipcr_unknown_infectious_agent_code` is raised once,
@@ -416,6 +446,10 @@ calculate_department_data <- function(x, use_cache = TRUE) {
   assert_validation_summary(x, fn_name = "calculate_department_data")
   assert_reconciliation_summary(x, fn_name = "calculate_department_data")
   assert_hierarchy_pair(x, fn_name = "calculate_department_data")
+  # The department calculation reads the birth-weight and gestational-age
+  # columns of the patient table on every run, as the reference calculation
+  # does (reference-withholding.R).
+  .assert_reference_import_columns(x, fn_name = "calculate_department_data")
   .warn_unknown_infectious_agent_codes(x)
 
   rt <- x |>
@@ -1896,8 +1930,8 @@ rate_definition_versions <- c(
   n_surgical_patients = 1L,
   n_surgical_procedures = 1L,
   n_patients_with_severe_infection = 1L,
-  birth_weight_figure = 1L,
-  gestational_age_figure = 1L,
+  birth_weight_figure = 2L,
+  gestational_age_figure = 2L,
   usage_density_rate_table = 1L,
   patients_exposed_table = 1L,
   antibiotic_utilization_table = 1L,

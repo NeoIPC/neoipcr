@@ -83,7 +83,8 @@ ssi_cell_class <- function(procedures, before = NULL) {
       class = "neoipcr_ssi_min_cell_count",
       .internal = TRUE)
   }
-  procedures <- as.integer(procedures[procedures > 0L])
+  procedures <- procedures[procedures > 0L]
+  procedures <- stats::setNames(as.integer(procedures), names(procedures))
   if (before <= 0L) {
     # An empty cell has no surgical procedure before the exclusions. It needs
     # no protection, counts as no suppressed cell, makes no other cell
@@ -835,7 +836,8 @@ decide_ssi_disclosure <- function(rows) {
       pool_union <- ssi_union_of_counts(
         lapply(pool, function(r) cell_counts[[r]]))
       pool_before <- sum(cell_before[pool])
-      if (identical(ssi_cell_class(pool_union, before = pool_before), "open")) {
+      if (identical(ssi_cell_class(pool_union, before = pool_before),
+                    "open")) {
         break
       }
       outside <- setdiff(groups, pool)
@@ -853,7 +855,8 @@ decide_ssi_disclosure <- function(rows) {
     pool_before <- sum(cell_before[pool])
     groups_with_procedures <- groups[cell_class[groups] != "empty"]
     if (!all(groups_with_procedures %in% pool) &&
-        identical(ssi_cell_class(pool_union, before = pool_before), "open")) {
+        identical(ssi_cell_class(pool_union, before = pool_before),
+                  "open")) {
       status[pool] <- "pooled"
       is_pool[pool] <- TRUE
       # A pooled group shows no strata and no remainder footnote: the pool
@@ -900,7 +903,8 @@ decide_ssi_disclosure <- function(rows) {
       union_counts <- ssi_union_of_counts(
         lapply(withheld, function(r) cell_counts[[r]]))
       union_before <- sum(cell_before[withheld])
-      if (identical(ssi_cell_class(union_counts, before = union_before), "open")) {
+      if (identical(ssi_cell_class(union_counts, before = union_before),
+                    "open")) {
         break
       }
       printed <- setdiff(strata_only, withheld)
@@ -1104,7 +1108,8 @@ decide_ssi_disclosure <- function(rows) {
       fam_before <- sum(vapply(fam_cells, function(cell) {
         cell_before[[cell]] - sum(cell_before[printed_descendant_rows(cell)])
       }, numeric(1L)))
-      if (identical(ssi_cell_class(fam_union, before = fam_before), "open")) {
+      if (identical(ssi_cell_class(fam_union, before = fam_before),
+                    "open")) {
         next
       }
       # The printed cells that leak this family's hidden set: the descendants that
@@ -1185,4 +1190,52 @@ ssi_result <- function(cell_rows, cell_kind, cell_parent, cell_order, status,
     status = unname(status[cell_rows]),
     is_pool = unname(is_pool[cell_rows]),
     shows_footnote = unname(shows_footnote))
+}
+
+#' The disclosure frame over one rate table: `cells` names every cell with its
+#' `key`, `kind`, `parent`, and `order`, and `after` and `before` give the
+#' cells' procedures per department after and before the exclusions as long
+#' tables (`key`, `department`, `n_procedures`), each naming a pair only where
+#' that department contributes. Pairs the exclusions emptied carry zero after
+#' and stand as their own frame rows, since a cell emptied by the exclusions is
+#' decided on what it held before them; a pair neither table names is an empty
+#' cell the decision needs no row for. The frame is what
+#' `decide_ssi_disclosure` reads; the caller applies its statuses.
+#' @noRd
+.ssi_disclosure_frame <- function(cells, after, before) {
+  pairs <- dplyr::bind_rows(
+    after[c("key", "department")],
+    before[c("key", "department")]) |>
+    dplyr::distinct()
+  frame <- pairs |>
+    dplyr::left_join(after, by = c("key", "department"),
+                     relationship = "many-to-one") |>
+    dplyr::left_join(before, by = c("key", "department"),
+                     relationship = "many-to-one") |>
+    dplyr::mutate(
+      procedures = as.integer(dplyr::coalesce(.data$n_procedures.x, 0L)),
+      procedures_before_exclusions =
+        as.integer(dplyr::coalesce(.data$n_procedures.y, 0L))) |>
+    dplyr::left_join(cells, by = "key") |>
+    dplyr::mutate(
+      .keep = "none",
+      row = .data$key, kind = .data$kind, parent = .data$parent,
+      order = .data$order, department = .data$department,
+      procedures = .data$procedures,
+      procedures_before_exclusions = .data$procedures_before_exclusions)
+  # A pair only the after-exclusions table names would decide on a cell held
+  # nothing before the exclusions, which cannot be: the exclusions remove
+  # procedures, never add them. A frame carrying such a pair comes from a
+  # caller that built the two grids over different scopes.
+  if (any(frame$procedures > frame$procedures_before_exclusions)) {
+    rlang::abort(
+      paste0(
+        "The cell `",
+        frame$row[which(frame$procedures >
+                          frame$procedures_before_exclusions)[[1L]]],
+        "` has more procedures after the exclusions than before them."),
+      class = "neoipcr_ssi_min_rows",
+      .internal = TRUE)
+  }
+  frame
 }
