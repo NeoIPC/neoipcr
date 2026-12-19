@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.0.0.9008\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-19 17:35+0100\n"
+"POT-Creation-Date: 2026-12-19 22:48+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -279,12 +279,12 @@ msgid "Not yet categorized"
 msgstr ""
 
 #: R/calc-tables.R:454
-#: R/calc-tables.R:2072
+#: R/calc-tables.R:2086
 msgid "The calculated dataset has no table %s."
 msgstr ""
 
 #: R/calc-tables.R:456
-#: R/calc-tables.R:2074
+#: R/calc-tables.R:2088
 msgid "It was calculated by a version of neoipcr that did not compute this table; calculate it again from its raw dataset."
 msgstr ""
 
@@ -292,27 +292,27 @@ msgstr ""
 msgid "No ATC group"
 msgstr ""
 
-#: R/calc-tables.R:2367
+#: R/calc-tables.R:2381
 msgid "%s must be a data frame."
 msgstr ""
 
-#: R/calc-tables.R:2372
+#: R/calc-tables.R:2386
 msgid "%s lacks a required column:"
 msgstr ""
 
-#: R/calc-tables.R:2374
+#: R/calc-tables.R:2388
 msgid "%s lacks required columns:"
 msgstr ""
 
-#: R/calc-tables.R:2378
+#: R/calc-tables.R:2392
 msgid "%s and %s must be %s columns."
 msgstr ""
 
-#: R/calc-tables.R:2381
+#: R/calc-tables.R:2395
 msgid "Every window needs %s, with neither date missing."
 msgstr ""
 
-#: R/calc-tables.R:2384
+#: R/calc-tables.R:2398
 msgid "Every window must have a non-missing %s."
 msgstr ""
 

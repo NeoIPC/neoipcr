@@ -1936,7 +1936,7 @@ rate_definition_versions <- c(
   patients_exposed_table = 1L,
   antibiotic_utilization_table = 1L,
   surgery_rate_table = 1L,
-  ssi_rate_table = 1L,
+  ssi_rate_table = 2L,
   incidence_density_rate_table = 1L,
   dev_ass_incidence_density_rate_table = 1L,
   n_infections = 1L,

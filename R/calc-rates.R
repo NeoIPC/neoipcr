@@ -1886,8 +1886,9 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # leave with their SSI; the SSIs present at surgery that leave stand in their own
 # count (§13.10.3). The interval rests on the patients as clusters in the
 # dataset edition (§13.1.4 item 4); the `reference` edition intervals its
-# pooled figures over the departments as clusters (item 2) and adds the
-# stored patient-clustering effect as `design_effect` (item 4).
+# pooled figures over the departments as clusters (item 2), adds the
+# stored patient-clustering effect as `design_effect` (item 4) and, after it,
+# the overall row's quartiles over the departments (§13.10.3).
 .ssi_rate_measures <- function(x, use_cache = TRUE, reference = FALSE) {
   # The attribution is a pure function of `x` and four uses below read it: it is
   # computed here once and passed to each. The slot-aware source returns the
@@ -2243,6 +2244,41 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 
   out <- rows |>
     dplyr::left_join(ci, by = "key", na_matches = "na")
+  if (reference) {
+    # The overall row's quartiles over the departments (§13.10.3): the depths,
+    # groups, strata and remainders show none, so only the overall row's grid
+    # enters, over each department's own procedures with the engine's `count`
+    # minimum of five; §13.1.1's display test over the row's pooled figure is
+    # the engine's own. The intervals are the order-statistic ones on the
+    # entering departments' rates (§13.1.4 item 1), which the engine gives
+    # with `type = "none"` for a table to write over its point quartiles.
+    # Every other row matches no quartile row on `key` and carries `NA` in
+    # the block.
+    quartiles <- .department_quartiles(
+      dept_grid |>
+        dplyr::filter(.data$key == "overall") |>
+        dplyr::mutate(
+          .keep = "none",
+          key = .data$key,
+          department_key = .data$department_key,
+          events = .data$n_ssi,
+          denominator = .data$n_procedures) |>
+        dplyr::arrange(.data$department_key),
+      dplyr::filter(rows, .data$key == "overall"),
+      by = "key", scale = 100, type = "none", denominator = "count")
+    if (!is.na(quartiles$q1[[1L]])) {
+      entering <- dept_grid |>
+        dplyr::filter(.data$key == "overall", .data$n_procedures > 0L,
+                      .data$n_procedures >=
+                        quartile_minimum_denominator[["count"]])
+      quartile_ci <- .order_statistic_quartile_ci(
+        entering$n_ssi, entering$n_procedures, multiplier = 100)
+      for (col in c("q1_ci_lower", "q1_ci_upper", "q2_ci_lower",
+                    "q2_ci_upper", "q3_ci_lower", "q3_ci_upper"))
+        quartiles[[col]] <- quartile_ci[[col]]
+    }
+    out <- out |> dplyr::left_join(quartiles, by = "key", na_matches = "na")
+  }
   withheld_rows <- NULL
   if (reference) {
     out$pooled_groups <- dplyr::if_else(out$key == "pooled",
@@ -2253,10 +2289,13 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       decision$status[match(out$key, decision$row)]
     held <- which(status_of %in% c("withheld", "pooled"))
     # A suppressed cell keeps its row and its coordinates and holds no
-    # figure: its counts with its rate, its interval with its flags (§13.10.4).
+    # figure: its counts with its rate, its interval with its flags, and the
+    # overall row's quartiles of §13.10.3 with them (§13.10.4).
     out[held, c("n_procedures", "n_ssi", "n_present_at_surgery", "pooled",
                 "ci_lower", "ci_upper", "sparse_data", "design_effect",
-                "pooled_groups")] <- NA
+                "q1", "q2", "q3", "q1_ci_lower", "q1_ci_upper",
+                "q2_ci_lower", "q2_ci_upper", "q3_ci_lower", "q3_ci_upper",
+                "quartile_departments", "pooled_groups")] <- NA
     withheld_rows <- out[held, c("row_kind", "level", "parent_group")]
   }
   out <- out |>

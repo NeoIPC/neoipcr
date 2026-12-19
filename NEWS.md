@@ -120,7 +120,13 @@ section above it for the next changes.
   a department's own figure takes as its fallback added in `design_effect`
   (§13.1.4 item 4): `NA` wherever that estimate does not stand — a row
   holds no procedures, or nothing can be estimated — the estimated effect
-  elsewhere. Its table carries the class
+  elsewhere. The overall row takes the quartiles of the overall rate over the
+  departments (API design §13.10.3): `q1` to `q3` of the departments' own
+  overall rates per 100 procedures, with their order-statistic intervals
+  (§13.1.4 item 1), the departments entering at 5 procedures and §13.1.1's
+  display test deciding what shows, `quartile_departments` the number of
+  entering departments and every other row standing `NA` in the block. Its
+  table carries the class
   `neoipcr_tbl_ssi_ref` stacked on `neoipcr_tbl_ssi`, so consumers can select
   the edition alone while every reader of the rate table's class sees it too.
   An import below one of the tiers its cells read is refused as for the dataset
@@ -679,8 +685,9 @@ section above it for the next changes.
   the clustering of episodes within patients and within departments, on counts, on a share, and on
   a mean; Kish's effective number of a department's patients; and the sparse-data,
   low-degrees-of-freedom, and few-patients flags beside the measure minima that cut a
-  lower limit. None of it is exported, and the quartile figures take the bootstrap
-  interval.
+  lower limit. None of it is exported; the quartile figures take the
+  order-statistic interval wherever API design §13.1.4 item 1 gives one, and
+  the bootstrap interval elsewhere.
 * The new rule 73, a warning the validation pass keeps the patient for, flags a patient with a
   recorded gestational age and no recorded birth weight. The registration form of a site outside the
   NeoDeco trial asks for a birth weight only where the gestational age is missing, so such a record
