@@ -577,24 +577,85 @@ test_that("a blank day count contributes to no table", {
                      c(whole$n_departments, whole$n_patients),
                      info = other_day$row[i])
   }
-  # Patient 2's stay loses its patient-days to a blank, and department 2's
-  # total with it: the builders of the day family sum the risk time by
-  # department, so a department whose total the blank leaves `NA` is no
-  # positive denominator and its rows are no figures to state contributors
-  # under — department 2 leaves the day counts whole, patient 1's twelve
-  # known days in it with the rest. The counts below are asserted for the
-  # state the department leave-out produces, read from the slot's builder as
-  # the reference slot calls it. The utilization counts are those of the
-  # leave-out: its share rows divide the receiving patients, patient 2's entry
-  # with no days of its own among them, so the table over the leave-out
-  # holds both departments and both patients.
-  # Patient 3 of the extended fixture holds six known days and nothing else,
-  # all of them in the left-out department: neither day count names them,
-  # while a count pooling patients across the left-out department would stand
-  # patient 3 in the utilization table beside the two whose receiving entries
-  # its rows divide.
+  # Patient 2's stay records no patient-days, and the totals sum only the
+  # days of the stays that record them (§13.2), so department 2 stands on
+  # patient 1's twelve and
+  # patient 3's six recorded days — 18 — beside department 1's fourteen. The
+  # counts below read that state: both departments and the patients with
+  # recorded days, patient 1 and patient 3, enter every day-family count;
+  # patient 2, whose only stay records none, enters none of them. The
+  # utilization table joins its receiving frame to these days, patient 2's
+  # entry with no days of its own among them (§13.7).
+  # Patient 3 of the extended fixture holds six known days and nothing else:
+  # they feed the figures printed over department 2 and stand in the day
+  # counts with the rest.
   ds <- make_blank_department_days_patient_ds()
   ds$surveillanceEndData$patient_days[3] <- NA_integer_
+  contrib <- neoipcr:::.table_contributors(ds, use_cache = FALSE)
+  level <- function(slot)
+    contrib[contrib$table == slot & is.na(contrib$row), ]
+  # The department totals: 14 in department 1 (stay 1) and 12 + 6 = 18 in
+  # department 2, stay 3's blank days left out (§13.2); both positive, so
+  # 2 departments. The patients with positive day groups are patient 1
+  # (14 + 12) and patient 3 (6): 2.
+  for (slot in c("usage_density_rate_table", "incidence_density_rate_table",
+                 "abr_infection_rate_table",
+                 "abr_infection_rate_ontology_table")) {
+    expect_identical(level(slot)$n_departments, 2L, info = slot)
+    expect_identical(level(slot)$n_patients, 2L, info = slot)
+  }
+  e <- level("antibiotic_utilization_table")
+  expect_identical(e$n_departments, 2L)
+  # The day frame's patients patient 1 and patient 3, joined with the
+  # receiving patients patient 1 and patient 2: three over two departments.
+  expect_identical(e$n_patients, 3L)
+  e <- level("dev_ass_incidence_density_rate_table")
+  expect_identical(e$n_departments, 1L)
+  expect_identical(e$n_patients, 1L)
+  # The usage table's patient-day rows stand: their denominator pools the
+  # known department totals, 14 + 18 = 32, so every day row prints a figure
+  # and counts the day family, the 2 and 2 derived above.
+  urows <- contrib[contrib$table == "usage_density_rate_table" & !is.na(contrib$row), ]
+  day_rows <- urows$row != "access_share"
+  expect_gt(sum(day_rows), 0L)
+  expect_true(all(urows$n_departments[day_rows] == 2L))
+  expect_true(all(urows$n_patients[day_rows] == 2L))
+  # The Access-share row divides substance-days, a denominator the blank
+  # leaves untouched: the fixture's five substance-days stand on patient 1's
+  # first stay in department 1, so the row counts that one department and
+  # that one patient.
+  access <- urows[urows$row == "access_share", ]
+  expect_identical(c(access$n_departments, access$n_patients), c(1L, 1L))
+  # The day tables read this dataset whole. With both department totals
+  # known, no row is left without its denominator: the utilization table's
+  # rate rows pool the one substance's 5 days over the 32 recorded
+  # patient-days and print 5 / 32 * 1000 on the 1000-day scale.
+  expect_no_error(get_usage_density_rate_table(ds, use_cache = FALSE))
+  util <- get_antibiotic_utilization_table(ds, use_cache = FALSE)
+  expect_gt(nrow(util), 0L)
+  expect_false(any(is.na(util$pooled)))
+  expect_equal(unique(util$pooled), 5 / 32 * 1000)
+  # Through the department entry point, which carries no quartile of its own:
+  # the dataset's 32 recorded days stand, so its Kish effective number weighs
+  # the patients whose stays record days — patient 1's 14 + 12 = 26 and
+  # patient 3's 6 — and drops patient 2, whose stay records none, from the
+  # weights (§13.1.3, API design §13.1.4 item 3): (26 + 6)^2 / (26^2 + 6^2)
+  # = 1024 / 712.
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  expect_equal(own$metadata$kish_effective_patients, 1024 / 712)
+})
+
+test_that("a department that records no days leaves the usage day rows on the days that remain", {
+  # Department 2's every stay now records no patient-days, so its total is
+  # the missing one §13.2 keeps missing and it leaves the day counts — while
+  # the usage table's day rows print their figures over department 1's
+  # recorded fourteen days: the denominator is those days pooled table-wide,
+  # skipping the stays that record none, and the keyed day rows count the
+  # days that remain, not 0 and 0. A plain sum over the department totals
+  # would blank the pooled denominator with department 2's `NA` and leave
+  # the keyed rows without contributors where the table prints.
+  ds <- make_blank_department_days_patient_ds()
+  ds$surveillanceEndData$patient_days[c(2L, 3L, 4L)] <- NA_integer_
   contrib <- neoipcr:::.table_contributors(ds, use_cache = FALSE)
   level <- function(slot)
     contrib[contrib$table == slot & is.na(contrib$row), ]
@@ -604,40 +665,11 @@ test_that("a blank day count contributes to no table", {
     expect_identical(level(slot)$n_departments, 1L, info = slot)
     expect_identical(level(slot)$n_patients, 1L, info = slot)
   }
-  e <- level("antibiotic_utilization_table")
-  expect_identical(e$n_departments, 2L)
-  expect_identical(e$n_patients, 2L)
-  e <- level("dev_ass_incidence_density_rate_table")
-  expect_identical(e$n_departments, 1L)
-  expect_identical(e$n_patients, 1L)
-  # The usage table's patient-day rows print no figure over the blank pooled
-  # denominator, so — as the device rows' blank rule — they count no contributors.
   urows <- contrib[contrib$table == "usage_density_rate_table" & !is.na(contrib$row), ]
   day_rows <- urows$row != "access_share"
   expect_gt(sum(day_rows), 0L)
-  expect_true(all(urows$n_departments[day_rows] == 0L))
-  expect_true(all(urows$n_patients[day_rows] == 0L))
-  # The Access-share row divides substance-days, a denominator the blank leaves
-  # untouched, so it still counts its substance-day contributors.
-  access <- urows[urows$row == "access_share", ]
-  expect_gt(access$n_patients, 0L)
-  # The day tables read this dataset whole. The reference pipeline computes its
-  # departmental patient-days quartile with `stats::quantile()` over the
-  # department totals the blank leaves `NA` and stops there with an unclassed
-  # base-R error, so the counts above are read from the builder. The department
-  # pipeline carries no such quartile and reads the blank as the table that
-  # prints it does: a pooled patient-days that is 0 or `NA` leaves no
-  # denominator, so every rate row prints no rate and states no interval rather
-  # than stopping.
-  expect_no_error(get_usage_density_rate_table(ds, use_cache = FALSE))
-  util <- get_antibiotic_utilization_table(ds, use_cache = FALSE)
-  expect_gt(nrow(util), 0L)
-  expect_true(all(is.na(util$ci_lower)) && all(is.na(util$ci_upper)))
-  # Through the department entry point, which carries no quartile of its own:
-  # the blank reads as no number, exactly as the printing table reads it, so it
-  # yields no rate and its effective-patients estimate is `NA`.
-  own <- calculate_department_data(ds, use_cache = FALSE)
-  expect_true(is.na(own$metadata$kish_effective_patients))
+  expect_true(all(urows$n_departments[day_rows] == 1L))
+  expect_true(all(urows$n_patients[day_rows] == 1L))
 })
 
 test_that("a blank device count keeps the stay's days of the other devices", {
@@ -687,15 +719,15 @@ test_that("a device without a pooled figure leaves the count with its days", {
 })
 
 test_that("the utilization entry leaves a department with no day total and no receiving entry", {
-  # The utilization departments leave by department, not by patient: with
-  # patient 2's stay blanking department 2's day total and no substance
-  # entry standing there either — patient 1's department-1 entry of the stay
-  # ending on event 2 is the receiving frame's only row — department 2 and
-  # its patients, patient 3's six known days among them, stand in the entry
-  # nowhere. A count taken at the patients would still name patient 3,
-  # whose only days leave with the department.
+  # The utilization departments leave by department, not by patient: when
+  # department 2's every stay records no days its total goes missing (§13.2)
+  # and, with no substance entry standing there either — patient 1's
+  # department-1 entry of the stay ending on event 2 is the receiving frame's
+  # only row — department 2 and its patients, patient 3's six days among them,
+  # stand in the entry nowhere. A count taken at the patients would still name
+  # patient 3, whose only days leave with the department.
   ds <- make_blank_department_days_patient_ds()
-  ds$surveillanceEndData$patient_days[3] <- NA_integer_
+  ds$surveillanceEndData$patient_days[c(2L, 3L, 4L)] <- NA_integer_
   ds$substanceDays <- ds$substanceDays[
     ds$substanceDays$event_key == 2L, , drop = FALSE]
   contrib <- neoipcr:::.table_contributors(ds, use_cache = FALSE)

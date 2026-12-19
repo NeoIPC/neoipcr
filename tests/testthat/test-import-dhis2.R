@@ -2943,6 +2943,10 @@ pass_des <- list(
   pro_main_code = pro_main_code_de_id,
   ssi_infection_type = "bRwNwkGZDnx",
   ssi_purulent_superf = "P38wa79hn0H",
+  ssi_sec_bsi        = "SWwmWqVfFX4",
+  ssi_organs_superf  = "vNw0rqjhgW1",
+  ssi_pathogen_1     = "Au49L8nPTTv",
+  ssi_pathogen_sec_1 = "HkACxREEfaT",
   bsi_org1     = "aeua6ZD9pb7",
   bsi_no_pos_culture = "i4yQcpPDttA",
   bsi_ab_treatment   = "NjFq3pakY2I",
@@ -3026,12 +3030,26 @@ pass_procedure <- function(id, enrolment, te, at, code = NULL) {
   pass_event(id, pass_stages$pro, enrolment, te, at, dv)
 }
 
-pass_ssi <- function(id, enrolment, te, at, status = "COMPLETED")
-  pass_event(id, pass_stages$ssi, enrolment, te, at,
-             list(
-               list(dataElement = pass_des$ssi_infection_type, value = "1"),
-               list(dataElement = pass_des$ssi_purulent_superf, value = "true")),
-             status = status)
+# `sec_bsi`, `superficial_agent`, and `agent` record the SSI items beyond the
+# superficial depth and its purulent criterion: the secondary-BSI follow-up
+# answer, the superficial culture result, and an infectious agent in the
+# form's own first slot.
+pass_ssi <- function(id, enrolment, te, at, status = "COMPLETED",
+                     sec_bsi = NULL, superficial_agent = NULL, agent = NULL) {
+  dv <- list(
+    list(dataElement = pass_des$ssi_infection_type, value = "1"),
+    list(dataElement = pass_des$ssi_purulent_superf, value = "true"))
+  if (!is.null(sec_bsi))
+    dv <- c(dv, list(list(dataElement = pass_des$ssi_sec_bsi,
+                          value = as.character(sec_bsi))))
+  if (!is.null(superficial_agent))
+    dv <- c(dv, list(list(dataElement = pass_des$ssi_organs_superf,
+                          value = as.character(superficial_agent))))
+  if (!is.null(agent))
+    dv <- c(dv, list(list(dataElement = pass_des$ssi_pathogen_1,
+                          value = as.character(agent))))
+  pass_event(id, pass_stages$ssi, enrolment, te, at, dv, status = status)
+}
 
 # An SSI form recording a superficial depth no criterion confirms: rule 61,
 # which is none of the eight infection rules, removes its patient for it.
@@ -3424,6 +3442,807 @@ test_that("import_dhis2's pass makes warning 71 name two procedures of an earlie
   expect_equal(nrow(context), 2L)
   expect_setequal(as.character(context$procedure_code),
                   c("PAM.MK.AA", "KBF.LI.AA"))
+})
+
+# ---------------------------------------------------------------------------
+# The stored SSI attribution — the import stores the attribution of the wide
+# read as a slot, so an SSI a readmission outside the period records still
+# counts with the procedure it is attributed to, in that procedure's period
+# and department. The slot holds the period's whole SSI set: every SSI the
+# attribution places on a procedure the dataset keeps, the period's own
+# SSIs among them, each row marked `from_other_period` where its own form
+# stands on a stay the dataset does not hold.
+# ---------------------------------------------------------------------------
+
+# One patient: a stay of the period carrying a coded procedure and a
+# superficial SSI, and a readmission the period drops carrying a second SSI
+# still inside the procedure's follow-up window. The two SSIs stand sixteen
+# days apart, clear of the fourteen-day repeat rule, and the readmission
+# starts the day the first stay's surveillance ends, so the whole record
+# stands a complete read too, which imports the two stays as they are.
+readmission_slot_record <- function(readmission_ssi_at = "2024-01-28",
+                                    undefined = FALSE,
+                                    sec_bsi = NULL, superficial_agent = NULL,
+                                    agent = NULL, sec_agent = NULL) {
+  readmission_form <- if (undefined)
+    pass_ssi_undefined("EVT_S1", "ENR_1", "TE_1", readmission_ssi_at)
+    else
+      pass_ssi("EVT_S1", "ENR_1", "TE_1", readmission_ssi_at,
+               sec_bsi = sec_bsi, superficial_agent = superficial_agent, agent = agent)
+  if (!is.null(sec_agent))
+    readmission_form$dataValues <- c(
+      readmission_form$dataValues,
+      list(list(dataElement = pass_des$ssi_pathogen_sec_1,
+                value = as.character(sec_agent))))
+  list(
+    enrolments = list(
+      pass_enrolment("ENR_0", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-21")),
+    events = list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2024-01-01", 1),
+      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2024-01-05",
+                     code = "PAM.MK.AA"),
+      pass_ssi("EVT_S0", "ENR_0", "TE_1", "2024-01-12"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2024-01-20", 20),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-21", 1),
+      readmission_form,
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-02-05", 16)))
+}
+
+slot_opts <- function(...)
+  pass_opts(surveillance_end_to = as.Date("2024-01-31"), ...)
+
+test_that("import_dhis2 leaves the period's own procedure cells in the dataset, not the wide read's", {
+  # A stay the period drops carries a surgical procedure. The wide read, taken
+  # before the period narrows the dataset, sees that procedure; the returned
+  # dataset holds only the period's stay and its one procedure. The wide read
+  # shares the returned dataset's cache environment, so its procedure cells must
+  # not reach it — were they to, the SSI rate table would count the dropped
+  # stay's procedure among the denominator.
+  record <- list(
+    enrolments = list(
+      pass_enrolment("ENR_0", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-02-10")),
+    events = list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2024-01-01", 1),
+      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2024-01-05", code = "PAM.MK.AA"),
+      pass_ssi("EVT_S0", "ENR_0", "TE_1", "2024-01-12"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2024-01-20", 20),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-02-10", 1),
+      pass_procedure("EVT_P1", "ENR_1", "TE_1", "2024-02-15", code = "PAM.MK.AA"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-02-25", 15)))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  expect_only_period_stay(ds)
+  expect_equal(sum(ds$events$event_type_key == "pro"), 1L)
+
+  # The default cache holds the period's one procedure, not the wide read's two;
+  # a fresh cache agrees.
+  tbl <- get_ssi_rate_table(ds)
+  expect_equal(tbl$n_procedures[tbl$row_kind == "overall"], 1L)
+  tbl_fresh <- get_ssi_rate_table(ds, use_cache = FALSE)
+  expect_equal(tbl_fresh$n_procedures[tbl_fresh$row_kind == "overall"], 1L)
+})
+
+test_that("the slot flags a carried SSI that repeats the period's own infection within fourteen days", {
+  # The period's own SSI of 01-12 and a carried SSI on the dropped readmission
+  # twelve days later, at 01-24, stand within the fourteen days rule 49 takes a
+  # repeat infection by. The stored carried row carries rule 49 among its
+  # flagged rules. This pins that verdict on the row the wide SSI-form run writes;
+  # the carried form's own narrow-rule errors are the merge's concern, tested on
+  # `.ssi_slot_flags()` directly.
+  record <- readmission_slot_record(readmission_ssi_at = "2024-01-24")
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  expect_only_period_stay(ds)
+  carried <- ds$ssiAttribution[ds$ssiAttribution$from_other_period, ]
+  expect_equal(nrow(carried), 1L)
+  expect_true(49L %in% carried$flagged_rule_ids[[1L]])
+})
+
+test_that("import_dhis2 carries a rule-55 SSI of a dropped readmission into no SSI figure", {
+  # A readmission outside the period answers the secondary-BSI item Yes and
+  # records no secondary infectious agent: rule 55 flags its form. Rule 55 takes
+  # the patient, so a readmission the period keeps loses the whole record to it,
+  # and the pass that judges a carried stay holds the readmission to the same
+  # rule: it removes the readmission's patient in its own copy, so the SSI is
+  # never carried and enters no figure. The period's own SSI of 01-12 stands
+  # untouched, and the carried Yes leaves the secondary-BSI follow-up count empty.
+  record <- readmission_slot_record(sec_bsi = "1")
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  expect_only_period_stay(ds)
+  # The readmission loses its patient in the carried stay's pass, so no row of the
+  # slot is carried: only the period's own SSI of 01-12 stands, unflagged.
+  slot <- ds$ssiAttribution[order(ds$ssiAttribution$occurredAt), ]
+  expect_equal(nrow(slot), 1L)
+  expect_false(any(slot$from_other_period))
+  expect_equal(slot$occurredAt, as.Date("2024-01-12"))
+  expect_equal(lengths(slot$flagged_rule_ids), 0L)
+
+  # None of the three SSI figures counts a carried SSI that is never carried: the
+  # rate, the infection counts, and the secondary-BSI denominator each hold only
+  # the in-period SSI of 01-12. The carried Yes leaves the secondary-BSI follow-up
+  # count with it, the record that carried it never arriving.
+  tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
+  expect_equal(tbl$n_ssi[tbl$row_kind == "overall"], 1L)
+  by_type <- get_infection_counts(ds, group_cols = "event_type_key",
+                                  use_cache = FALSE)
+  expect_equal(by_type$n[by_type$event_type_key == "ssi"], 1L)
+  sec <- get_secondary_bsi_rates(ds, use_cache = FALSE)
+  expect_equal(sec$total_n[sec$event_type_key == "ssi"], 1L)
+  expect_equal(sec$followup_n[sec$event_type_key == "ssi"], 0L)
+})
+
+test_that("import_dhis2 carries an unknown-agent SSI of a dropped readmission into no SSI figure", {
+  # A readmission outside the period records its SSI with the unknown agent
+  # (concept key 0): rule 20 flags that finding. Rule 20 takes the patient, so a
+  # readmission the period keeps loses the record to it, and the pass that judges a
+  # carried stay holds the readmission to the same rule — removing its patient in
+  # its own copy, so the SSI is never carried. The form is otherwise a valid SSI,
+  # but the patient-removing rule, not the flag, is what drops it. The period's own
+  # SSI of 01-12, which names no agent, stands.
+  record <- readmission_slot_record(agent = 0)
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  expect_only_period_stay(ds)
+  # No row of the slot is carried; only the period's own SSI of 01-12 stands.
+  slot <- ds$ssiAttribution[order(ds$ssiAttribution$occurredAt), ]
+  expect_equal(nrow(slot), 1L)
+  expect_false(any(slot$from_other_period))
+  expect_equal(slot$occurredAt, as.Date("2024-01-12"))
+
+  # The unknown-agent SSI never arrives to count, so the rate, the infection
+  # counts, and the secondary-BSI denominator hold only the in-period SSI of 01-12.
+  tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
+  expect_equal(tbl$n_ssi[tbl$row_kind == "overall"], 1L)
+  by_type <- get_infection_counts(ds, group_cols = "event_type_key",
+                                  use_cache = FALSE)
+  expect_equal(by_type$n[by_type$event_type_key == "ssi"], 1L)
+  sec <- get_secondary_bsi_rates(ds, use_cache = FALSE)
+  expect_equal(sec$total_n[sec$event_type_key == "ssi"], 1L)
+})
+
+test_that("import_dhis2 loses a carried SSI whose dropped stay a patient-removing SSI form removes", {
+  # A dropped readmission carries a clean SSI of 01-28 and, at 02-01, a second
+  # superficial form no criterion confirms (rule 61, which takes the patient). The
+  # rule-61 form stands inside the procedure's window and inside the readmission, so
+  # it is a carry candidate, and the pass that judges a carried stay holds the
+  # readmission to the rule an in-period stay answers for: rule 61 removes its
+  # patient in that pass, and the clean SSI of 01-28 leaves with it, uncounted. A
+  # second form four days behind the first also draws the rule-49 repeat; 61 is what
+  # drops the patient. The period's own SSI of 01-12 stands.
+  record <- readmission_slot_record()
+  record$events <- c(record$events, list(
+    pass_ssi_undefined("EVT_S2", "ENR_1", "TE_1", "2024-02-01")))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  expect_only_period_stay(ds)
+  # Neither of the readmission's forms is carried: only the period's own SSI of
+  # 01-12 stands, and the rate counts it alone.
+  slot <- ds$ssiAttribution
+  expect_false(any(slot$from_other_period))
+  expect_equal(slot$occurredAt, as.Date("2024-01-12"))
+  tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
+  expect_equal(tbl$n_ssi[tbl$row_kind == "overall"], 1L)
+})
+
+test_that("import_dhis2 keeps one dropped stay's clean carried SSI clear of another dropped stay's patient-removing defect", {
+  # A readmission of 01-21 carries a clean SSI of 01-28. A third dropped stay of the
+  # same patient, unrelated to that SSI, carries its own SSI the window holds to
+  # nothing (rule 19, so it never enters a figure) and an end form whose patient days
+  # disagree with its dates (rule 18, which takes the patient). Each carried stay is
+  # judged against the period stays plus that one carried stay alone, so a carried
+  # stay's defect reaches no other carried stay — unlike two in-period stays of one
+  # patient, where a patient-removing rule takes them together. The first readmission's clean
+  # SSI is therefore carried and counted, and the third stay contributes none of its
+  # own. The period's SSI of 01-12 and the first readmission's of 01-28 are the two.
+  record <- readmission_slot_record()
+  record$enrolments <- c(record$enrolments, list(
+    pass_enrolment("ENR_2", "TE_1", "2024-02-01")))
+  record$events <- c(record$events, list(
+    pass_admission("EVT_A2", "ENR_2", "TE_1", "2024-02-01", 1),
+    pass_ssi("EVT_S2", "ENR_2", "TE_1", "2024-02-05"),
+    pass_end("EVT_E2", "ENR_2", "TE_1", "2024-02-10", 99)))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  expect_only_period_stay(ds)
+  # The first readmission's clean SSI survives its stay's pass untouched by the
+  # third stay's rule-18 defect; the third stay's own SSI (rule 19) never counts.
+  expect_equal(sum(ds$ssiAttribution$from_other_period), 1L)
+  tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
+  expect_equal(tbl$n_ssi[tbl$row_kind == "overall"], 2L)
+})
+
+test_that("import_dhis2 counts an in-period SSI attributed to a procedure of a stay the pass would not keep", {
+  # The SSI of the stay the period keeps falls in the follow-up window of a
+  # surgical procedure on a stay the period drops, so the wide read attributes it
+  # outside the period and the importing period's event-based readers would leave
+  # its own event out. But that outside stay's end form records patient days that
+  # disagree with its dates (rule 18, which takes the patient), so it would not
+  # stand as a stay of the period. `attributed_outside_period` stands only on a
+  # procedure that would stand as a stay of the period — it does not here — so the
+  # SSI counts with its own stay, the mirror of a carried SSI on an ineligible stay.
+  record <- list(
+    enrolments = list(
+      pass_enrolment("ENR_0", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_1", "TE_1", "2023-12-01")),
+    events = list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2024-01-01", 1),
+      pass_ssi("EVT_S0", "ENR_0", "TE_1", "2024-01-12"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2024-01-20", 20),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2023-12-01", 1),
+      pass_procedure("EVT_P1", "ENR_1", "TE_1", "2023-12-20", code = "PAM.MK.AA"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2023-12-28", 99)))
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  expect_only_period_stay(ds)
+  # The outside stay would not survive, so the flag is false and the event-based
+  # infection count holds the in-period SSI with its own stay.
+  expect_false(any(ds$ssiAttribution$attributed_outside_period))
+  counts <- get_infection_counts(
+    ds, group_cols = "event_type_key", use_cache = FALSE)
+  expect_equal(counts$n[counts$event_type_key == "ssi"], 1L)
+})
+
+test_that("import_dhis2 loses the patient of a rule-55 SSI whose stay the period keeps", {
+  # The same record read over a period that keeps both stays: rule 55's finding
+  # comes from the narrow pass, which removes the patient, so the patient is lost
+  # whether or not the wide attribution ran.
+  record <- readmission_slot_record(sec_bsi = "1")
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  opts <- pass_opts(surveillance_end_to = as.Date("2024-02-28"))
+  ds <- import_dhis2(test_conn(), opts)
+
+  # The whole record leaves with the patient.
+  expect_equal(nrow(ds$patients), 0L)
+})
+
+test_that("import_dhis2 stores the SSI set with the SSI a readmission outside the period records", {
+  record <- readmission_slot_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  # The readmission leaves the dataset with its SSI form; the attribution the
+  # wide read made of that SSI stays as a slot row beside the period's own
+  # SSI, both attributed to the procedure of 01-05. The rows stand in the
+  # attribution's event-key order, and the import assigns those keys at
+  # random, so the tests below read the rows by date, not by place.
+  expect_only_period_stay(ds)
+  expect_equal(sum(ds$events$event_type_key == "ssi"), 1L)
+  pro_key <- ds$events$event_key[ds$events$event_type_key == "pro"]
+  slot <- ds$ssiAttribution[order(ds$ssiAttribution$occurredAt), ]
+  expect_equal(nrow(slot), 2L)
+  expect_equal(format(slot$occurredAt, "%Y-%m-%d"),
+               c("2024-01-12", "2024-01-28"))
+  expect_equal(slot$from_other_period, c(FALSE, TRUE))
+  expect_equal(slot$attributed_key, rep(pro_key, 2L))
+  expect_equal(slot$eligible, c(TRUE, TRUE))
+  expect_equal(lengths(slot$flagged_rule_ids), c(0L, 0L))
+  # The slot's rows come from the attribution, so they carry the form
+  # fields and the verdicts the tables decide with: the SSI of the
+  # readmission keeps its depth and its case-definition pass.
+  expect_equal(as.character(slot$infection_type), c("1", "1"))
+  # The wide read's shared verdict and the patient's death date are stored on the
+  # rows, so a later narrowing cannot re-derive them differently. Both SSIs ride
+  # the one procedure's group; this fixture's patient never died, so no date.
+  expect_identical(as.character(slot$shared_group),
+                   rep("inguinal_umbilical_hernia_repair", 2L))
+  expect_identical(as.character(slot$shared_stratum), rep(NA_character_, 2L))
+  expect_s3_class(slot$patient_death_date, "Date")
+  expect_true(all(is.na(slot$patient_death_date)))
+  # Nothing else moved: the validation report is what it was without the
+  # slot — the dropped SSI form is still no finding's subject.
+  expect_equal(nrow(ds$validationResults), 0L)
+})
+
+test_that("import_dhis2's stored attribution places the readmission's SSI in its procedure's cell", {
+  record <- readmission_slot_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  num <- neoipcr:::.ssi_numerator_cells(ds, use_cache = FALSE)
+  expect_equal(nrow(num), 2L)
+  expect_equal(unique(num$department_key), 1L)
+  expect_identical(
+    as.character(unique(num$shared_group)),
+    "inguinal_umbilical_hernia_repair")
+
+  # The same record whole, both stays inside the period, counts the same two
+  # SSIs: the narrowed dataset and the whole one cannot disagree.
+  record2 <- readmission_slot_record()
+  m2 <- new_dhis2_mock(pass_fixtures(record2$enrolments, record2$events))
+  httr2::local_mocked_responses(m2$mock)
+  whole <- import_dhis2(test_conn(), pass_opts())
+  num_whole <- neoipcr:::.ssi_numerator_cells(whole, use_cache = FALSE)
+  expect_equal(nrow(num_whole), 2L)
+  expect_equal(sort(num$department_key), sort(num_whole$department_key))
+})
+
+test_that("import_dhis2's SSI figures count the readmission's SSI with the period's own", {
+  record <- readmission_slot_record(
+    sec_bsi = "1", superficial_agent = "1", agent = "42", sec_agent = "42")
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  # The infection counts, the secondary-BSI answers, and the way the
+  # infectious-agent tables read an SSI form all hold both SSIs.
+  counts <- neoipcr:::get_infection_counts(
+    ds, group_cols = "event_type_key", use_cache = FALSE)
+  expect_equal(counts$n[counts$event_type_key == "ssi"], 2L)
+
+  sec <- neoipcr:::get_secondary_bsi_rates(ds, use_cache = FALSE)
+  expect_equal(sec$total_n[sec$event_type_key == "ssi"], 2L)
+  expect_equal(sec$followup_n[sec$event_type_key == "ssi"], 1L)
+  expect_equal(sec$n[sec$event_type_key == "ssi"], 1L)
+
+  recording <- neoipcr:::.infectious_agent_recording(ds)
+  expect_equal(nrow(recording), 2L)
+  carried <- ds$ssiAttribution$event_key[ds$ssiAttribution$from_other_period]
+  expect_true(recording$primary_counts[recording$event_key == carried])
+  expect_true(recording$secondary_counts[recording$event_key == carried])
+  expect_true(recording$tested[recording$event_key == carried])
+  expect_true(recording$positive[recording$event_key == carried])
+})
+
+test_that("import_dhis2 stores the infectious-agent codes of a readmission's SSI with their slot sides", {
+  # The readmission's SSI names code 42 in its own slot and Escherichia
+  # coli (1807) in its secondary-BSI slot. Its findings leave with its
+  # stay, so the slot row is the dataset's only trace of these codes.
+  record <- readmission_slot_record(sec_bsi = "1", superficial_agent = "1",
+                                    agent = "42", sec_agent = "1807")
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  slot <- ds$ssiAttribution[order(ds$ssiAttribution$occurredAt), ]
+  # The period's own SSI names no agent; the readmission's names the two,
+  # each kept with the side it stood in. Their order within the row is the
+  # findings' own and of no consequence to the readers, so the pairs are
+  # what stands asserted, keyed by code.
+  expect_equal(slot$named_agent_keys[[1L]], integer(0))
+  expect_equal(slot$named_agent_secondary[[1L]], logical(0))
+  pairs <- data.frame(
+    pathogen_key = slot$named_agent_keys[[2L]],
+    secondary_bsi = slot$named_agent_secondary[[2L]])
+  pairs <- pairs[order(pairs$pathogen_key), ]
+  rownames(pairs) <- NULL
+  expect_equal(pairs, data.frame(pathogen_key = c(42L, 1807L),
+                                 secondary_bsi = c(FALSE, TRUE)))
+  expect_false(any(ds$infectiousAgentFindings$event_key %in%
+                     slot$event_key[[2L]]))
+})
+
+test_that("the infectious-agent tables count a readmission's SSI with the agent its slot stores", {
+  # The readmission's SSI names one agent in its own slot, no secondary-BSI
+  # item: a valid carried SSI, read by both per-agent tables.
+  record <- readmission_slot_record(superficial_agent = "1", agent = "1807")
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  carried <- ds$ssiAttribution$event_key[ds$ssiAttribution$from_other_period]
+  closure <- neoipcr:::internal_infectious_agent_closure
+  path <- closure$node_id[closure$version == "ontology" &
+                          closure$input_id == 1807L]
+  r <- neoipcr:::get_infectious_agent_detection_rates(
+    ds, rows = "ontology", use_cache = FALSE)
+  own <- r$rows[r$rows$node_id %in% path, ]
+  expect_equal(nrow(own), length(path))
+  expect_equal(own$n, rep(1L, length(path)))
+
+  d <- neoipcr:::get_infectious_agent_detections(ds, use_cache = FALSE)
+  expect_equal(d$concept_key[d$event_key == carried], 1807L)
+  expect_equal(d$department_key[d$event_key == carried], 1L)
+  expect_false(d$tested_3gcr[d$event_key == carried])
+})
+
+# A carried SSI that answers the secondary-BSI item Yes and names a SECONDARY
+# infectious agent beside its own-slot agent, provisioned apart from the
+# one-agent record above so the secondary path has its own fixture. Its form
+# passes rule 55 (a secondary infectious agent is present); the readmission lies outside
+# the period, so the stored slot row is the only trace of these codes.
+carried_secondary_agent_slot_record <- function() {
+  ssi_form <- pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-01-28",
+                       sec_bsi = "1", superficial_agent = "1", agent = "42")
+  ssi_form$dataValues <- c(
+    ssi_form$dataValues,
+    list(list(dataElement = pass_des$ssi_pathogen_sec_1, value = "1807")))
+  list(
+    enrolments = list(
+      pass_enrolment("ENR_0", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-21")),
+    events = list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2024-01-01", 1),
+      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2024-01-05",
+                     code = "PAM.MK.AA"),
+      pass_ssi("EVT_S0", "ENR_0", "TE_1", "2024-01-12"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2024-01-20", 20),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-21", 1),
+      ssi_form,
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-02-05", 16)))
+}
+
+test_that("the infectious-agent tables count a carried SSI's secondary-BSI agent from its slot", {
+  # The readmission's SSI names code 42 in its own slot and code 1807
+  # (Escherichia coli) in its secondary-BSI slot. Both per-agent tables must
+  # read the secondary agent from the slot, not only the own-slot agent.
+  record <- carried_secondary_agent_slot_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  carried <- ds$ssiAttribution$event_key[ds$ssiAttribution$from_other_period]
+  expect_equal(length(carried), 1L)
+  rec <- neoipcr:::.infectious_agent_recording(ds)
+  expect_true(rec$secondary_counts[rec$event_key == carried])
+
+  d <- neoipcr:::get_infectious_agent_detections(ds, use_cache = FALSE)
+  expect_setequal(d$concept_key[d$event_key == carried], c(42L, 1807L))
+
+  closure <- neoipcr:::internal_infectious_agent_closure
+  r <- neoipcr:::get_infectious_agent_detection_rates(
+    ds, rows = "ontology", use_cache = FALSE)
+  path <- closure$node_id[closure$version == "ontology" &
+                          closure$input_id == 1807L]
+  own <- r$rows[r$rows$node_id %in% path, ]
+  expect_equal(nrow(own), length(path))
+  expect_equal(own$n, rep(1L, length(path)))
+})
+
+test_that("import_dhis2 leaves an SSI the wide read attributed to a procedure of another period out of the period its form stands in, so the two periods do not count it twice", {
+  # §13.1.5: an SSI counts with the stay of the procedure it is attributed to.
+  # The 01-28 SSI stands on the readmission's stay (ENR_1) and falls in the
+  # window of the 01-05 procedure (EVT_P0, ENR_0); the two stays lie on
+  # opposite sides of each period window here. The record's SSI names one
+  # agent (42), so the per-agent readers see it too.
+  #
+  # Period A (`surveillance_end_from = 01-21`) keeps ENR_1's stay and drops
+  # ENR_0: the SSI's own form is an event of the dataset, its attributed
+  # procedure is not. Period B (`slot_opts`, `surveillance_end_to = 01-31`)
+  # keeps ENR_0 and drops ENR_1: the SSI is carried to its procedure there.
+  # Counting the SSI with the procedure means period A leaves its own event
+  # out and period B counts it once; without the attributed_outside_period
+  # verdict period A would also count it, and the two periods would sum it twice.
+  record_a <- readmission_slot_record(superficial_agent = "1", agent = "1807")
+  m_a <- new_dhis2_mock(pass_fixtures(record_a$enrolments, record_a$events))
+  httr2::local_mocked_responses(m_a$mock)
+  period_a <- import_dhis2(
+    test_conn(), pass_opts(surveillance_end_from = as.Date("2024-01-21")))
+
+  # Non-vacuity: period A really holds the SSI form as its own in-period
+  # event — one SSI, named 42 — and marks it attributed outside. Without this
+  # the count assertions below would pass for an empty dataset.
+  ssi_a <- period_a$events$event_key[period_a$events$event_type_key == "ssi"]
+  expect_equal(length(ssi_a), 1L)
+  expect_true(ssi_a %in% period_a$infectiousAgentFindings$event_key)
+  expect_true(neoipcr:::.ssi_attributed_outside_keys(period_a) == ssi_a)
+  expect_false(any(period_a$ssiAttribution$from_other_period))
+
+  # Every event-based reader leaves it out: no infection, no secondary-BSI
+  # denominator, and no detection.
+  counts_a <- neoipcr:::get_infection_counts(
+    period_a, group_cols = "event_type_key", use_cache = FALSE)
+  expect_equal(counts_a$n[counts_a$event_type_key == "ssi"], 0L)
+  sec_a <- neoipcr:::get_secondary_bsi_rates(period_a, use_cache = FALSE)
+  expect_equal(sec_a$total_n[sec_a$event_type_key == "ssi"], 0L)
+  expect_equal(nrow(neoipcr:::get_infectious_agent_detections(
+    period_a, use_cache = FALSE)), 0L)
+  # It enters no SSI rate cell: the period holds no stay to group it by.
+  expect_equal(nrow(neoipcr:::.ssi_numerator_cells(
+    period_a, use_cache = FALSE)), 0L)
+
+  # Period B carries the same SSI to its procedure and counts it there, once.
+  record_b <- readmission_slot_record(superficial_agent = "1", agent = "1807")
+  m_b <- new_dhis2_mock(pass_fixtures(record_b$enrolments, record_b$events))
+  httr2::local_mocked_responses(m_b$mock)
+  period_b <- import_dhis2(test_conn(), slot_opts())
+  carried_b <- period_b$ssiAttribution$event_key[
+    period_b$ssiAttribution$from_other_period]
+  expect_equal(neoipcr:::.ssi_attributed_outside_keys(period_b), integer(0))
+  counts_b <- neoipcr:::get_infection_counts(
+    period_b, group_cols = "event_type_key", use_cache = FALSE)
+  # The 01-12 form (in period B) plus the carried 01-28 SSI: two, the same SSI
+  # period A left out. Across the two imports the 01-28 SSI is counted once.
+  expect_equal(counts_b$n[counts_b$event_type_key == "ssi"], 2L)
+  det_b <- neoipcr:::get_infectious_agent_detections(
+    period_b, use_cache = FALSE)
+  expect_true(carried_b %in% det_b$event_key)
+})
+
+# One patient: a stay of the period, and a readmission the period drops that is
+# ineligible for the surveillance — a transfer on day 130 of life, past the 120-
+# day window — carrying its own SSI. `filter_admissions()` removes that read-
+# mission's admission form, so as an in-period stay it would leave with the
+# orphan removal that follows the pass; its SSI must therefore count in no period,
+# not ride its attributed procedure into the earlier one.
+ineligible_readmission_record <- function() {
+  list(
+    enrolments = list(
+      pass_enrolment("ENR_0", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-21")),
+    events = list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2024-01-01", 1),
+      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2024-01-05", code = "PAM.MK.AA"),
+      pass_ssi("EVT_S0", "ENR_0", "TE_1", "2024-01-12"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2024-01-20", 20),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-21", 130, type = 3),
+      pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-01-28"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-02-05", 16)))
+}
+
+ssi_count <- function(ds) {
+  nc <- neoipcr:::get_infection_counts(
+    ds, group_cols = "event_type_key", use_cache = FALSE)
+  nc$n[nc$event_type_key == "ssi"]
+}
+
+test_that("import_dhis2 leaves an ineligible readmission's carried SSI out of the period it rides into, as it does when the period covers the stay", {
+  # The ineligible readmission's SSI stands on a stay the period drops. As an
+  # in-period stay it leaves with the orphan removal, so its carried slot row
+  # must gate on the same survival and count nowhere — the period that covers
+  # the stay already leaves it out; the earlier period must too.
+  m_before <- new_dhis2_mock(pass_fixtures(
+    ineligible_readmission_record()$enrolments,
+    ineligible_readmission_record()$events))
+  httr2::local_mocked_responses(m_before$mock)
+  before <- import_dhis2(test_conn(),
+    slot_opts(include_ineligible_patients = FALSE))
+
+  # The gate changes nothing but the slot: the period keeps ENR_0 alone, its one
+  # procedure, and reports no validation finding (the ineligible readmission
+  # leaves by the orphan removal, which writes none).
+  expect_only_period_stay(before)
+  expect_equal(sum(before$events$event_type_key == "pro"), 1L)
+  expect_equal(nrow(before$validationResults), 0L)
+  # The ineligible SSI no longer rides the procedure into this period: the slot
+  # holds only the period's own SSI, carried by nothing.
+  expect_false(any(before$ssiAttribution$from_other_period))
+  expect_equal(nrow(before$ssiAttribution), 1L)
+  expect_equal(ssi_count(before), 1L)
+
+  m_cover <- new_dhis2_mock(pass_fixtures(
+    ineligible_readmission_record()$enrolments,
+    ineligible_readmission_record()$events))
+  httr2::local_mocked_responses(m_cover$mock)
+  covering <- import_dhis2(test_conn(),
+    pass_opts(surveillance_end_to = as.Date("2024-02-28"),
+              include_ineligible_patients = FALSE))
+  # The period that covers the stay counts the period's own SSI once; the
+  # ineligible readmission left with the orphan removal and is no carried row.
+  expect_equal(ssi_count(covering), 1L)
+  expect_false(any(covering$ssiAttribution$from_other_period))
+})
+
+test_that("import_dhis2 counts an ineligible readmission's SSI in both periods once its admission is kept", {
+  # Under include_ineligible_patients = TRUE the readmission's admission form
+  # stays, so the gate (which runs the pass, not the day of life itself) keeps the
+  # stay: its SSI rides into the earlier period and counts in the period that
+  # covers it — two each, so the gate is a survival pass, not a day-of-life test.
+  m_before <- new_dhis2_mock(pass_fixtures(
+    ineligible_readmission_record()$enrolments,
+    ineligible_readmission_record()$events))
+  httr2::local_mocked_responses(m_before$mock)
+  before <- import_dhis2(test_conn(),
+    slot_opts(include_ineligible_patients = TRUE))
+  expect_equal(ssi_count(before), 2L)
+
+  m_cover <- new_dhis2_mock(pass_fixtures(
+    ineligible_readmission_record()$enrolments,
+    ineligible_readmission_record()$events))
+  httr2::local_mocked_responses(m_cover$mock)
+  covering <- import_dhis2(test_conn(),
+    pass_opts(surveillance_end_to = as.Date("2024-02-28"),
+              include_ineligible_patients = TRUE))
+  expect_equal(ssi_count(covering), 2L)
+})
+
+test_that("import_dhis2 loses a carried SSI the case definition removes its stay for", {
+  # The readmission's SSI records a depth no criterion confirms: rule 61 takes the
+  # patient, so the pass that judges a carried stay drops the readmission and its
+  # SSI is never carried, exactly as an in-period form loses its whole record to 61.
+  # The period's own SSI of 01-12 stands, and the dataset keeps the patient: the
+  # narrow pass judges only the period's stay, whose form is clean.
+  record <- readmission_slot_record(undefined = TRUE)
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  slot <- ds$ssiAttribution[order(ds$ssiAttribution$occurredAt), ]
+  # No row of the slot is carried: only the period's own SSI of 01-12 stands.
+  expect_equal(nrow(slot), 1L)
+  expect_false(any(slot$from_other_period))
+  expect_equal(slot$occurredAt, as.Date("2024-01-12"))
+  expect_equal(lengths(slot$flagged_rule_ids), 0L)
+
+  expect_equal(nrow(neoipcr:::.ssi_numerator_cells(ds, use_cache = FALSE)),
+               1L)
+  counts <- neoipcr:::get_infection_counts(
+    ds, group_cols = "event_type_key", use_cache = FALSE)
+  expect_equal(counts$n[counts$event_type_key == "ssi"], 1L)
+  # The patient record stands: the 61 verdict removed the patient only in the
+  # carried stay's own pass; the narrow pass, judging the period's clean stay,
+  # keeps it.
+  expect_equal(as.character(ds$patients$patient_id), "PAT_1")
+})
+
+test_that("write_json serializes the stored SSI attribution", {
+  record <- readmission_slot_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  # The slot member alone: an imported dataset carries the server's system
+  # identifier in `metadata$system$id` as a `uuid` object, which `write_json()`
+  # has never serialized — its declared remit is the tables and the metadata
+  # block `calculate_reference_data()` returns, not a whole imported dataset.
+  # What the slot adds to the JSON contract is its member's shape.
+  json <- write_json(list(ssiAttribution = ds$ssiAttribution))
+  parsed <- jsonlite::fromJSON(as.character(json))$ssiAttribution
+  parsed <- parsed[order(parsed$occurredAt), ]
+  expect_equal(nrow(parsed), 2L)
+  expect_equal(as.logical(parsed$from_other_period), c(FALSE, TRUE))
+  expect_equal(as.character(parsed$occurredAt),
+               c("2024-01-12", "2024-01-28"))
+})
+
+test_that("filter_dataset takes a stored attribution row with the procedure it was attributed to", {
+  record <- readmission_slot_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(),
+                     slot_opts(patient_columns = c("id", "birth_weight")))
+
+  # The birth-weight bound of a narrower read drops the patient with its
+  # procedure; both attribution rows follow the procedure, the carried one
+  # included.
+  narrower <- slot_opts(patient_columns = c("id", "birth_weight"),
+                        birth_weight_from = 1500)
+  filtered <- neoipcr:::filter_dataset(ds, narrower)
+  expect_equal(nrow(filtered$patients), 0L)
+  expect_equal(nrow(filtered$ssiAttribution), 0L)
+})
+
+# Two stays of one patient inside the import's window: `ENR_0` carries the
+# procedure and ends 01-20; the readmission `ENR_2` carries an SSI the wide read
+# attributes to that procedure and ends 01-28. The import stores the SSI as one
+# in-period slot row — its own event stands in the dataset — so a later narrowing
+# can remove that row by the procedure clause alone, or by the own-event clause
+# alone, with the patient and the other condition surviving in each case.
+cascade_slot_record <- function() {
+  list(
+    enrolments = list(
+      pass_enrolment("ENR_0", "TE_1", "2024-01-01"),
+      pass_enrolment("ENR_2", "TE_1", "2024-01-21")),
+    events = list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2024-01-01", 1),
+      pass_procedure("EVT_P0", "ENR_0", "TE_1", "2024-01-05",
+                     code = "PAM.MK.AA"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2024-01-20", 20),
+      pass_admission("EVT_A2", "ENR_2", "TE_1", "2024-01-21", 1),
+      pass_ssi("EVT_S2", "ENR_2", "TE_1", "2024-01-25"),
+      pass_end("EVT_E2", "ENR_2", "TE_1", "2024-01-28", 8)))
+}
+
+test_that("filter_dataset drops a stored attribution row by the procedure clause when the patient and own event stay", {
+  record <- cascade_slot_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  # The SSI stands as one in-period row, its own event in the dataset.
+  expect_equal(nrow(ds$ssiAttribution), 1L)
+  expect_false(ds$ssiAttribution$from_other_period)
+
+  # Narrow to stays ending on or after 01-25: `ENR_0` and its procedure leave,
+  # the readmission, its SSI event, and the patient stay. Only the procedure
+  # clause can then remove the row — the patient and own-event clauses hold.
+  narrower <- slot_opts(surveillance_end_from = as.Date("2024-01-25"))
+  filtered <- neoipcr:::filter_dataset(ds, narrower)
+  expect_equal(nrow(filtered$patients), 1L)                       # patient holds
+  expect_gte(sum(filtered$events$event_type_key == "ssi"), 1L)   # own event holds
+  expect_equal(sum(filtered$events$event_type_key == "pro"), 0L) # procedure gone
+  expect_equal(nrow(filtered$ssiAttribution), 0L)
+})
+
+test_that("filter_dataset drops a stored attribution row by the own-event clause when the patient and procedure stay", {
+  record <- cascade_slot_record()
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  expect_equal(nrow(ds$ssiAttribution), 1L)
+  expect_false(ds$ssiAttribution$from_other_period)
+
+  # Narrow to stays ending on or before 01-24: the readmission and its SSI event
+  # leave, the procedure's stay, its procedure, and the patient stay. Only the
+  # own-event clause can then remove the row — the documented asymmetry that a
+  # narrowing keeping the attributed procedure still loses the SSI with its form.
+  narrower <- pass_opts(surveillance_end_to = as.Date("2024-01-24"))
+  filtered <- neoipcr:::filter_dataset(ds, narrower)
+  expect_equal(nrow(filtered$patients), 1L)                       # patient holds
+  expect_gte(sum(filtered$events$event_type_key == "pro"), 1L)   # procedure holds
+  expect_equal(sum(filtered$events$event_type_key == "ssi"), 0L) # own event gone
+  expect_equal(nrow(filtered$ssiAttribution), 0L)
+})
+
+test_that("filter_dataset keeps a stored attribution row attributed outside the period", {
+  # The two-period record of §13.1.5 read as period A (`surveillance_end_from =
+  # 01-21`): the 01-28 SSI's own form is an in-period event while its attributed
+  # procedure (ENR_0's, on the other side of the window) is not, so its row
+  # stands `from_other_period` false and `attributed_outside_period` true. The
+  # event-based readers leave that event out through the stored verdict; a later
+  # narrowing that keeps the SSI's own event and its patient must keep the row,
+  # though the period holds neither the procedure nor a stay to group it by, or
+  # the exclusion lapses and the two periods would count the SSI twice again.
+  record <- readmission_slot_record(superficial_agent = "1", agent = "1807")
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  period_a <- import_dhis2(
+    test_conn(), pass_opts(surveillance_end_from = as.Date("2024-01-21")))
+
+  # Premise: one in-period row, attributed outside, its key in the exclusion.
+  outside <- neoipcr:::.ssi_attributed_outside_keys(period_a)
+  expect_equal(nrow(period_a$ssiAttribution), 1L)
+  expect_false(period_a$ssiAttribution$from_other_period)
+  expect_true(period_a$ssiAttribution$attributed_outside_period)
+  expect_equal(length(outside), 1L)
+
+  # Narrow the window's end in, keeping the readmission, its SSI event, and the
+  # patient. Only the procedure clause could then remove the row, and it must not.
+  narrower <- pass_opts(surveillance_end_from = as.Date("2024-01-21"),
+                        surveillance_end_to = as.Date("2024-02-10"))
+  filtered <- neoipcr:::filter_dataset(period_a, narrower)
+  # The narrowing keeps the SSI's own event and patient, so the procedure
+  # clause is the only term that could remove the row.
+  expect_gte(sum(filtered$events$event_type_key == "ssi"), 1L)
+  expect_equal(nrow(filtered$patients), 1L)
+  expect_equal(nrow(filtered$ssiAttribution), 1L)
+  expect_equal(neoipcr:::.ssi_attributed_outside_keys(filtered), outside)
+})
+
+test_that("write_json refuses a whole imported dataset carrying the slot but serializes the slot's member", {
+  # write_json's remit is the tables and the metadata block
+  # calculate_reference_data() returns, not a whole imported dataset: one
+  # carries the server's system identifier as a `uuid` object jsonlite has no
+  # method for, so the whole dataset is refused. The SSI attribution slot does
+  # not change that — it adds a member, not a serialization path — so the
+  # boundary is the dataset, not the slot: the slot's member serializes on its
+  # own, and the refusal is the pre-existing whole-dataset limit, not a new
+  # hazard the slot brings. No shipped path hands the slot to a write_json
+  # consumer (the calculated datasets carry no ssiAttribution and a whole dataset
+  # is refused), so this pins only that the member's columns survive write_json
+  # and jsonlite re-reads them, not a value contract: write_json's `auto_unbox`
+  # varies the JSON type of the slot's list columns row to row.
+  record <- readmission_slot_record(superficial_agent = "1", agent = "1807")
+  m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), slot_opts())
+
+  expect_gt(ncol(ds$ssiAttribution), 0L)  # non-vacuity: the slot stands
+  expect_error(write_json(ds))  # the whole dataset is refused, not the member
+  member <- write_json(list(ssiAttribution = ds$ssiAttribution))  # member serializes
+  parsed <- jsonlite::fromJSON(as.character(member))$ssiAttribution
+  expect_setequal(names(parsed), names(ds$ssiAttribution))  # every column survives
 })
 
 test_that("import_dhis2 breaks a same-date pair of infections alike in its pass and in a later validate()", {

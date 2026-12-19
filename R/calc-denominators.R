@@ -209,7 +209,20 @@ get_risk_time <- function(x, group_cols = NULL, use_cache = TRUE) {
           dplyr::join_by("enrollment_key")),
       dplyr::join_by("patient_key")) |>
     dplyr::group_by(dplyr::across(tidyselect::all_of(group_cols))) |>
-    dplyr::summarise(dplyr::across(!"total_gestation_days" & tidyselect::ends_with("_days"), sum), .groups = "drop") |>
+    dplyr::summarise(
+      # The total sums the days of the stays that record them; a total built
+      # from the blanks of stays that have forms stands missing (§13.2). With
+      # no forms there is nothing recorded and nothing missing: the sum of no
+      # days is the known 0. The other day columns keep the plain sum, where
+      # only a blank of their own leaves such a total missing.
+      patient_days = if (dplyr::n() > 0L && all(is.na(.data$patient_days)))
+        NA_integer_
+      else
+        sum(.data$patient_days, na.rm = TRUE),
+      dplyr::across(
+        !tidyselect::any_of(c("patient_days", "total_gestation_days")) &
+          tidyselect::ends_with("_days"), sum),
+      .groups = "drop") |>
     dplyr::mutate(
       dplyr::across(
         !tidyselect::all_of(c(group_cols,"patient_days")),
@@ -219,6 +232,13 @@ get_risk_time <- function(x, group_cols = NULL, use_cache = TRUE) {
     dplyr::rename_with(~ stringr::str_remove_all(.x, "days_")) |>
     cache(x, cache_key)
 }
+
+# The patient-day totals known of the stays, for the figure that weighs
+# patients by their days: a total built from blanks alone is missing and
+# counts as none there, which is all a 0 of it would contribute (§13.2).
+# Callers pass a vector whose own total is known and positive, so one
+# entry at least stands known.
+.known_day_totals <- function(m) m[!is.na(m)]
 
 # The stored day columns of the eight exposure factors the reports' table of
 # exposed patients counts, in that table's order. The Access, Watch, and

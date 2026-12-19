@@ -96,6 +96,73 @@ attrib_ds <- function(procedures = list(), ssis = list(), death = NULL,
         make_test_surveillance_end_data(integer(0)))
 }
 
+# One row of the stored SSI attribution slot, for a dataset assembled by hand.
+# It carries every column the stored slot has, the shared verdict (group,
+# stratum, remainder) and the patient's stored death date included, as a stored
+# row written by the import does. Each defaults to the value a row that names no
+# placement holds — the shared verdict `NA`, the death date `NA`, and the
+# attributed-outside flag `FALSE` — and a test overrides one when it means to
+# exercise that stored placement. The slot is
+# part of the persisted dataset format,
+# so a test may build it as an input the way it builds any other stored
+# member. `day` and `attributed_day` are the SSI's and the attributed
+# procedure's offsets from the same 2024-01-01 origin `attrib_ds()` uses;
+# `flagged` holds the rule ids the import found against the SSI form; the
+# form fields and the named-agent flags stand where the form recorded them,
+# and `named_agent_keys` holds the infectious-agent codes of the form's
+# findings with `named_agent_secondary` saying, per code, whether the finding
+# stood in the form's secondary-BSI slot — both parallel to one another.
+attrib_slot_row <- function(event_key, day, attributed_key,
+                            attributed_day = day, patient_key = 1L,
+                            type = "1", present = FALSE,
+                            sec_bsi = NULL, organisms_superf = NULL,
+                            named_agent = FALSE, named_own_agent = FALSE,
+                            named_sec_agent = FALSE,
+                            named_agent_keys = NULL,
+                            named_agent_secondary = NULL,
+                            eligible = TRUE, flagged = integer(),
+                            voided = FALSE,
+                            from_other_period = TRUE) {
+  # A blank item is `NA`, not no rows: an empty factor here would make the
+  # one row shrink to none, as the size-1 columns recycle down to it.
+  yes_no <- \(v) factor(if (is.null(v)) NA_character_ else as.character(v),
+                        levels = c("1", "0", "-1"))
+  date <- as.Date("2024-01-01") + day
+  tibble::tibble(
+    patient_key = as.integer(patient_key),
+    event_key = as.integer(event_key),
+    occurredAt = date,
+    infection_type = attrib_ssi_type(type),
+    infection_present = present,
+    sec_bsi = yes_no(sec_bsi),
+    organisms_superf = yes_no(organisms_superf),
+    organisms_deep = yes_no(NULL),
+    organisms_organ = yes_no(NULL),
+    named_agent = named_agent,
+    named_own_agent = named_own_agent,
+    named_sec_agent = named_sec_agent,
+    named_agent_keys = list(as.integer(named_agent_keys)),
+    named_agent_secondary = list(as.logical(named_agent_secondary)),
+    held_by_form = TRUE,
+    form_holder_keys = list(as.integer(attributed_key)),
+    holder_keys = list(as.integer(attributed_key)),
+    attributed_key = as.integer(attributed_key),
+    attributed_date = as.Date("2024-01-01") + attributed_day,
+    same_date_keys = list(as.integer(attributed_key)),
+    other_holder_keys = list(integer(0)),
+    voided = voided,
+    voided_by_key = NA_integer_,
+    eligible = eligible,
+    attributed_is_death_procedure = FALSE,
+    patient_death_date = as.Date(NA),
+    shared_group = factor(NA_character_, levels = .procedure_group_levels),
+    shared_stratum = factor(NA_character_, levels = .ssi_stratum_levels),
+    all_in_remainder = FALSE,
+    flagged_rule_ids = list(as.integer(flagged)),
+    from_other_period = from_other_period,
+    attributed_outside_period = FALSE)
+}
+
 # A full-tier dataset the cells build, so that only a lowered import option can
 # refuse it: the guard sits ahead of the cache and the hierarchy check. Both SSI
 # rate editions test their tier guard by lowering one option of this dataset.

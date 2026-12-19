@@ -301,3 +301,159 @@ test_that(".ssi_unpaired_death_procedure_keys ignores a death form on a cancelle
     neoipcr:::.ssi_unpaired_death_procedure_keys(cancelled, death_paired = integer(0)),
     integer(0))
 })
+
+test_that(".ssi_unpaired_death_procedure_keys reads the stored death date where a slot stands", {
+  # The patient's death form stood on a stay the period dropped, so the dataset
+  # holds no death form and the recompute sees no death, keeping the day-30
+  # procedure. The slot row carries the patient's earliest death date as the wide
+  # read found it, and the unpaired procedure that shares it leaves (§13.10.1).
+  # The day-30 procedure carries no SSI, so it is unpaired; the SSI stands on the
+  # earlier procedure. A patient with no SSI at all holds no slot row and so no
+  # stored death date — that boundary is named in the slot's schema comment.
+  ds <- attrib_ds(procedures = list(
+    attrib_procedure(day = 0L, main = "PAK.FC.AA"),
+    attrib_procedure(day = 30L, main = "PAK.FC.AA")))
+  ds$ssiAttribution <- attrib_slot_row(
+      event_key = 3L, day = 5L, attributed_key = 1L) |>
+    dplyr::mutate(patient_death_date = as.Date("2024-01-01") + 30L)
+
+  expect_identical(
+    neoipcr:::.ssi_unpaired_death_procedure_keys(ds, death_paired = integer(0)),
+    2L)
+})
+
+test_that(".ssi_unpaired_death_procedure_keys recomputes a death date the slot holds no row for", {
+  # A patient who died with no SSI holds no slot row, so no stored death date:
+  # their death form stands on a stay the period kept, and their unpaired
+  # procedure on that date still leaves the denominator, found from the death
+  # form's own date and not from the attribution. The foreign patient's slot row
+  # here keeps the stored path taken, so the slot's narrower verdict must not
+  # hide this patient's recomputed death date (§13.10.1, the schema comment).
+  ds <- attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "PAK.FC.AA")),
+    death = 20L, end_enrollment = 1L)
+  ds$ssiAttribution <- attrib_slot_row(
+      event_key = 99L, day = 5L, attributed_key = 1L, patient_key = 99L) |>
+    dplyr::mutate(patient_death_date = as.Date("2024-01-01") + 3L)
+
+  expect_identical(
+    neoipcr:::.ssi_unpaired_death_procedure_keys(ds, death_paired = integer(0)),
+    1L)
+})
+
+test_that(".ssi_unpaired_death_procedure_keys takes the stored death date over a contradictory kept form", {
+  # A second, contradictory death form survived on a kept stay at a later date,
+  # while the wide read's earliest death date (a dropped earlier form) is the
+  # earlier one the slot stores. The recompute would exclude the procedure on the
+  # kept later date; the stored wide verdict excludes the procedure on the earlier
+  # date instead, and the SSI with its procedure stays in the rate.
+  ds <- attrib_ds(
+    procedures = list(
+      attrib_procedure(day = 10L, main = "PAK.FC.AA"),
+      attrib_procedure(day = 20L, main = "PAK.FC.AA")),
+    death = 20L, end_enrollment = 1L)
+  # The SSI is paired to the day-20 procedure; the day-10 procedure is the
+  # unpaired one on the wide earliest death date the slot stores.
+  ds$ssiAttribution <- attrib_slot_row(
+      event_key = 3L, day = 25L, attributed_key = 2L) |>
+    dplyr::mutate(patient_death_date = as.Date("2024-01-01") + 10L)
+
+  expect_identical(
+    neoipcr:::.ssi_unpaired_death_procedure_keys(ds, death_paired = 2L),
+    1L)
+})
+
+# The direct test of `.ssi_leaving_procedures()`, the slot's present-at-surgery
+# read of the forms that leave the rate with their procedures.
+
+test_that(".ssi_leaving_procedures removes a present-at-surgery procedure only the slot carries", {
+  # A present-at-surgery SSI whose form left the dataset with its stay is known
+  # only to the stored slot, which carries the form's own infection_present on its
+  # row. Its attributed procedure leaves the rate with the SSI (§13.10.1); a
+  # present-at-surgery read that looked only in x$ssiData, where that form no
+  # longer stands, would keep the procedure and count its SSI in the rate.
+  ds <- attrib_ds(procedures = list(
+    attrib_procedure(day = 10L, main = "PAK.FC.AA")))
+  ds$ssiAttribution <- attrib_slot_row(
+    event_key = 2L, day = 12L, attributed_key = 1L, present = TRUE)
+
+  expect_identical(
+    neoipcr:::.ssi_leaving_procedures(ds, neoipcr:::.ssi_attribution_source(ds)),
+    1L)
+})
+
+test_that("the SSI numerator attributes over what a dataset without the stored attribution holds", {
+  # A persisted dataset predating the slot is attributed as it always was,
+  # on what it holds.
+  # NEOIPC-PERMANENT(dataset-format): the fallback it pins is the reader
+  # `.ssi_attribution_source()` in R/ssi-attribution.R.
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)),
+                  ssis = list(attrib_ssi(day = 15L)))
+  expect_null(ds$ssiAttribution)
+
+  num <- neoipcr:::.ssi_numerator_cells(ds)
+  expect_identical(nrow(num), 1L)
+})
+
+test_that("the SSI numerator counts the stored attribution's rows the events do not carry", {
+  # The SSI stands on a stay outside the dataset: only the slot row names it,
+  # attributed to the one procedure the dataset holds. The stored shared verdict
+  # comes with the row, as the import writes it.
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- attrib_slot_row(event_key = 2L, day = 15L,
+                                       attributed_key = 1L) |>
+    dplyr::mutate(
+      shared_group = factor("inguinal_umbilical_hernia_repair",
+                            levels = .procedure_group_levels))
+
+  num <- neoipcr:::.ssi_numerator_cells(ds)
+  expect_identical(nrow(num), 1L)
+  expect_identical(unname(num$department_key), 1L)
+  expect_identical(as.character(num$shared_group),
+                   "inguinal_umbilical_hernia_repair")
+})
+
+test_that("the SSI numerator reads the stored shared verdict, not a recompute over what the dataset holds", {
+  # The slot stores the shared group, stratum, and remainder the import computed
+  # over the wide read (§13.10.1). A same-date candidate that stood on a stay the
+  # period dropped is absent from the dataset's procedures, so recomputing
+  # .ssi_shared_levels() over those procedures reads the dropped candidate's group
+  # as NA and lets the SSI fall to the overall row alone. Reading the stored
+  # verdict keeps it in the group the import placed it in. The stored
+  # `same_date_keys` are candidate identifiers the reader does not re-resolve
+  # against the narrowed data; the key 99 names a procedure the dataset does not
+  # hold.
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- attrib_slot_row(
+      event_key = 2L, day = 15L, attributed_key = 1L) |>
+    dplyr::mutate(
+      same_date_keys = list(as.integer(c(1L, 99L))),
+      shared_group = factor("inguinal_umbilical_hernia_repair",
+                            levels = .procedure_group_levels),
+      shared_stratum = factor("clean", levels = .ssi_stratum_levels),
+      all_in_remainder = FALSE)
+
+  num <- neoipcr:::.ssi_numerator_cells(ds)
+  # The recomputed group for the key 99 candidate is NA; the stored verdict is the
+  # group. Reading NA here would place the SSI in no group row.
+  expect_identical(as.character(num$shared_group),
+                   "inguinal_umbilical_hernia_repair")
+  expect_identical(as.character(num$shared_stratum), "clean")
+})
+
+test_that("the SSI numerator leaves out the stored attribution's ineligible and flagged rows", {
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 10L)))
+  ds$ssiAttribution <- dplyr::bind_rows(
+    # Voided, so ineligible: attributed but out of the rate.
+    attrib_slot_row(event_key = 2L, day = 15L, attributed_key = 1L,
+                    eligible = FALSE, voided = TRUE),
+    # A repeat the import's pass flagged: out of the tables and the rate.
+    attrib_slot_row(event_key = 3L, day = 40L, attributed_key = 1L,
+                    flagged = 49L),
+    # The plain row beside them: the two above leave this single one.
+    attrib_slot_row(event_key = 4L, day = 20L, attributed_key = 1L))
+
+  num <- neoipcr:::.ssi_numerator_cells(ds)
+  expect_identical(nrow(num), 1L)
+  expect_identical(num$event_key[[1L]], 4L)
+})

@@ -5,7 +5,7 @@
 #' the readers own every tibble's shape, so this function's job is to
 #' **assert invariants** -- not to scrub columns.
 #'
-#' Scope is currently narrow: four invariant families are asserted here
+#' Scope is currently narrow: five invariant families are asserted here
 #' as a final net.
 #'
 #' 1. **Hierarchy keys** under `include_<level> == "no"` -- the key
@@ -24,6 +24,9 @@
 #' 4. **Trials** -- `trials` must be empty unless the caller opted into
 #'    trials (`include_trials`), and `departmentTrials` also unless
 #'    departments are present.
+#' 5. **SSI attribution columns** -- `ssiAttribution` must carry no column
+#'    its compiled schema lacks, since a carried row stands on no stay the
+#'    dataset holds and no other table's guard reaches it.
 #'
 #' Everything else (per-entity id / link / patient narrowing, factor
 #' levels, metadata-tibble nulling) is owned by the schemas + readers
@@ -106,6 +109,9 @@ assert_data_protection <- function(x, dataset_options)
   # A department's trials narrow down which department a pseudonymized key
   # stands for, so they travel only on the caller's explicit opt-in.
   .assert_trials_absent(x, dataset_options)
+
+  # The stored SSI attribution's columns.
+  .assert_ssi_attribution_cols(x, dataset_options)
 
   x
 }
@@ -312,4 +318,37 @@ assert_serializable_dataset_options <- function(opts, allow_department_filter)
         ), .internal = TRUE)
     }
   }
+}
+
+
+#' Assert that the stored SSI attribution carries no column its schema lacks.
+#'
+#' A carried row of the slot stands on no stay the dataset holds: its form
+#' left with the readmission's stay, and only the attribution stays. A
+#' column the schema does not declare under the requested options — a
+#' patient attribute the pseudonymization tiers strip everywhere else —
+#' would therefore survive inside the dataset on no other table's guard. A
+#' dataset persisted before the slot carries no member, and one the
+#' validation pass did not run on carries 0×0 columns; both are shape, not
+#' rows, and pass.
+#'
+#' @noRd
+.assert_ssi_attribution_cols <- function(x, dataset_options)
+{
+  slot <- x$ssiAttribution
+  if (is.null(slot) || ncol(slot) == 0L)
+    return(invisible(NULL))
+
+  undeclared <- setdiff(
+    names(slot), schema_codes(ssiAttribution_cols, dataset_options))
+  if (length(undeclared) == 0L)
+    return(invisible(NULL))
+
+  rlang::abort(c(
+    "Data-protection violation: `ssiAttribution` carries undeclared column(s).",
+    "x" = paste(undeclared, collapse = ", "),
+    "i" = paste0("The slot stores what `finalize_to_schema()` selected ",
+                 "under the requested options; a column beyond its schema ",
+                 "was added to the rows and names no figure.")
+  ), .internal = TRUE)
 }

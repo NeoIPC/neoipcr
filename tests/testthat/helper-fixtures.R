@@ -2473,11 +2473,12 @@ make_two_department_patient_ds <- function() {
 
 # The two-department fixture with a third patient added: their one completed
 # stay sits in department 2 with six known patient-days and holds no substance
-# and no device entry. Their days all stand in the department patient 2's
-# blanked stay empties of a known total, so the day counts — which read their
-# patients from within the departments they count — hold them nowhere; only a
-# count pooling patients across the left-out department would name a patient
-# whose only days leave with it.
+# and no device entry. Department 2 therefore holds recorded days outside
+# patient 2's stay: blanking that stay leaves the department on stay 1's
+# twelve plus these six, so a known total stands (§13.2). The day counts —
+# which read their patients from within the departments they count — hold
+# this patient with their days; the substance and device counts, which read
+# their patients from those entries, hold them nowhere.
 make_blank_department_days_patient_ds <- function() {
   ds <- make_two_department_patient_ds()
   ds$patients <- make_test_patients(3, department_key = c(1L, 2L, 2L))

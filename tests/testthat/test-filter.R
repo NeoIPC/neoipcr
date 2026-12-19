@@ -316,21 +316,9 @@ test_that("filter_countries filters by code", {
   expect_equal(as.character(result$code), "C1")
 })
 
-# --- filter_dataset (new signature: takes dhis2_dataset_options) ---
-#
-# Pre phase-c-audit the function took individual args
-# (`birth_weight_from`, `include_ineligible_patients`, …) AND passed the
-# full `neoipcr_ds` to `filter_patients`/`filter_countries` (which
-# expect component tibbles). Both are fixed in C3: the signature takes
-# a `dhis2_dataset_options` object, and the helpers get `x$patients` /
-# `x$metadata$countries` respectively. Tests below cover the happy
-# paths that the old signature either crashed on or failed to exercise.
+# --- filter_dataset (internal) ---
 
 test_that("filter_dataset(opts) with default opts does not crash", {
-  # The old signature crashed here (passing full `x` to
-  # `filter_patients` → `dplyr::filter` on a list). Default opts has
-  # `include_ineligible_patients = FALSE`, which under the old code
-  # was the bug-trigger path.
   ds <- make_populated_test_ds()
   opts <- dhis2_dataset_options()
   result <- neoipcr:::filter_dataset(ds, opts, remove_orphans = FALSE)
@@ -435,6 +423,44 @@ test_that("a set period leaves no open stay standing, and every surviving stay k
     dplyr::pull(.data$department_key)
   expect_setequal(as.character(form_departments),
                   as.character(risk$enrollment_department_key))
+})
+
+test_that("filter_dataset clears the reader cache so a narrowed read recomputes", {
+  # A reader caches its figure on the dataset (`get_risk_time` stores it under a
+  # constant key). Narrowing the rows leaves that figure in place under the very
+  # key a later read looks up, so the narrowed dataset answers with the
+  # pre-narrowing figure. filter_dataset must invalidate the cache it made stale.
+  ds <- make_populated_test_ds()
+  wide <- neoipcr:::get_risk_time(ds, use_cache = TRUE)
+
+  # The populated fixture ends its three stays on 2024-01-15, -16 and -17; the
+  # 16th drops the first stay and the patient it leaves behind unenrolled.
+  opts <- dhis2_dataset_options(
+    surveillance_end_from       = as.Date("2024-01-16"),
+    include_ineligible_patients = TRUE)
+  narrowed <- neoipcr:::filter_dataset(ds, opts, remove_orphans = TRUE)
+  expect_lt(nrow(narrowed$patients), nrow(ds$patients))
+
+  # The read under test: on the narrowed dataset, with the cache on. It is taken
+  # before the honest recompute so a cache write cannot refill the entry first.
+  cached <- neoipcr:::get_risk_time(narrowed, use_cache = TRUE)
+  # The figure the narrowed rows actually support.
+  honest <- neoipcr:::get_risk_time(narrowed, use_cache = FALSE)
+
+  # Non-vacuity: the narrowing moves the figure, so the assertion below can
+  # only hold if the cache was invalidated, not because both reads are equal.
+  expect_false(identical(wide, honest))
+  # No reader returns a pre-narrowing figure after filter_dataset().
+  expect_identical(cached, honest)
+  # The narrowed dataset re-caches on its own environment: the cached read left
+  # its figure behind rather than recomputing on every call.
+  expect_true("risk_time" %in% ls(narrowed$.cache))
+  # Isolation: the narrowed dataset does not share the original's cache, so the
+  # recompute above cannot disturb it. A fresh environment leaves two distinct
+  # environments; `clean_cache()` would have left them the same one.
+  expect_false(identical(ds$.cache, narrowed$.cache))
+  # Re-reading the original still returns the figure computed over its rows.
+  expect_identical(neoipcr:::get_risk_time(ds, use_cache = TRUE), wide)
 })
 
 # --- apply_postfilter (internal) ---

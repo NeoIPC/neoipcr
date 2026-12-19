@@ -452,3 +452,22 @@ test_that("get_ref_ssi_rate_table refuses an import below each tier its cells re
     expect_match(conditionMessage(cnd), "get_ref_ssi_rate_table", fixed = TRUE)
   }
 })
+
+test_that("the reference SSI rate table counts a carried SSI from the stored attribution", {
+  # The SSI's own event left with its readmission stay and survives only in the
+  # stored slot, attributed to the procedure the period kept. The reference
+  # edition places the SSI by the slot's verdict, as the dataset edition and
+  # every other SSI figure do; recomputing the attribution over the dataset's
+  # events would miss it, since the SSI's own event is no longer there.
+  ds <- attrib_ds(procedures = list(
+    attrib_procedure(day = 10L, main = "PAK.FC.AA")))
+  ds$ssiAttribution <- attrib_slot_row(
+    event_key = 2L, day = 15L, attributed_key = 1L)
+
+  ref <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  expect_identical(unname(ref$n_ssi[ref$row_kind == "overall"]), 1L)
+
+  # The two editions agree: the reference counts the same SSI the dataset does.
+  dataset <- get_ssi_rate_table(ds, use_cache = FALSE)
+  expect_identical(unname(dataset$n_ssi[dataset$row_kind == "overall"]), 1L)
+})

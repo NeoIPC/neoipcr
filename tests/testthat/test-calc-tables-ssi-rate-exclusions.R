@@ -134,6 +134,45 @@ test_that("a present-at-surgery SSI on the date of death places on its stratum",
   expect_identical(unname(stratum$n_present_at_surgery), 1L)
 })
 
+test_that("the present-at-surgery placement reads the shared verdict the slot stored", {
+  # A stored slot row places its present-at-surgery SSI by the shared group the
+  # import left in the slot, not a verdict re-derived from the dataset's cells.
+  # Recomputed, this SSI stands on the abdominal clean-contaminated stratum (the
+  # test above); a stored verdict naming the inguinal hernia group sends the count
+  # there instead, off the abdominal rows, so the count follows the slot.
+  wc <- \(v) factor(v, levels = c("1", "2", "3", "4"))
+  ds <- make_test_ds(
+    patients = make_test_patients(1), enrollments = make_test_enrollments(1),
+    events = make_test_events(n = 3L, enrollment_keys = rep(1L, 3L),
+      patient_keys = rep(1L, 3L), event_type_keys = c("pro", "ssi", "end"),
+      occurredAt = as.Date("2024-01-01") + c(30L, 30L, 30L),
+      enrollment_department_key = rep(1L, 3L)),
+    surgeryData = make_test_surgery_data(1L, main_procedure_code = "PAK.FC.AA",
+      wound_class = wc("2"), primary_closure = TRUE),
+    ssiData = make_test_ssi_data(2L, infection_type = attrib_ssi_type("1"),
+      infection_present = TRUE),
+    surveillanceEndData = make_test_surveillance_end_data(3L,
+      reason = factor("2", levels = c("1", "2"))))
+  ds$ssiAttribution <-
+    attrib_slot_row(event_key = 2L, day = 30L, attributed_key = 1L,
+                    present = TRUE, eligible = TRUE,
+                    from_other_period = FALSE) |>
+    dplyr::mutate(
+      shared_group = factor("inguinal_umbilical_hernia_repair",
+                            levels = .procedure_group_levels),
+      shared_stratum = factor(NA_character_, levels = .ssi_stratum_levels),
+      all_in_remainder = FALSE)
+  tbl <- get_ssi_rate_table(ds)
+  overall <- tbl[tbl$row_kind == "overall", ]
+  inguinal <- tbl[tbl$row_kind == "group" &
+                    tbl$level == "inguinal_umbilical_hernia_repair", ]
+  abdominal <- tbl[tbl$row_kind == "group" &
+                     tbl$level == "abdominal_surgery", ]
+  expect_identical(unname(overall$n_present_at_surgery), 1L)
+  expect_identical(unname(inguinal$n_present_at_surgery), 1L)
+  expect_identical(unname(abdominal$n_present_at_surgery), 0L)
+})
+
 test_that("a present-at-surgery SSI on the date of death places on the remainder", {
   # The death-date pair is a procedure in no stratum (not closed): its
   # present-at-surgery count stands on the abdominal group and its remainder.

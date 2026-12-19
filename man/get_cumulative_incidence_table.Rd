@@ -57,6 +57,12 @@ than to the admitted cohort, and is the measure a trial asks for when its
 study periods are calendar windows per site.
 }
 \details{
+Where \code{event_types} includes \code{"ssi"}, an SSI the import carried from a stay
+outside the period is dated at the operation it is attributed to, not at its
+own onset, so it counts in the window holding that operation even where the
+infection's onset falls after the window's end — an SSI is placed by its
+operation for the window as it is for the period and the department.
+
 The default \code{event_types}, primary sepsis/BSI plus pneumonia, is the
 "severe infection" composite (\code{si}) that
 \code{\link[=get_incidence_density_rate_table]{get_incidence_density_rate_table()}} reports. The confidence interval is the

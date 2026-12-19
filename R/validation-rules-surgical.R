@@ -418,8 +418,9 @@ validation_rule_71 <- function(x, exceptions)
 # because some form does hold them, yet the attribution voided the one that
 # took them, or only a puncture, an unplaced code, a form without any code,
 # or a procedure on the date of death stood there. The SSI present at the
-# surgery on the date of death leaves with its procedure, as decision 5 of
-# `R/ssi-attribution.R` states and the Protocol expects, and stays silent.
+# surgery on the date of death leaves with its procedure, as the death-date
+# handling in `R/ssi-attribution.R` gives it and the Protocol expects, and
+# stays silent.
 # The warning leaves the infection out of the rate alone; wherever else
 # SSIs count, and in `n_infections`, it counts.
 validation_rule_72 <- function(x, exceptions)

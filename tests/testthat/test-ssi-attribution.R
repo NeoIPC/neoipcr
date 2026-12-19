@@ -578,3 +578,38 @@ test_that("rule 19 reports what the core finds unheld by any form window", {
     procedures = list(attrib_procedure(day = 0L, main = "PAK.JB.AE")),
     ssis = list(attrib_ssi(day = 40L))), NULL)), 1L)
 })
+
+# --- .ssi_slot_flags merges the three flag sources for a slot row ---
+
+test_that(".ssi_slot_flags folds a carry-gate rule the wide sources lack", {
+  # Event 3 appears in neither wide source, and the carry gate holds rule 777
+  # on it — a rule neither the wide findings nor the SSI-form error rules carry.
+  # The merge is where a carried form's own narrow error reaches its row, so the
+  # carry flag must land; drop it from the bind and this fails.
+  res <- neoipcr:::.ssi_slot_flags(
+    wide_ssi_flags = tibble::tibble(event_key = c(1L, 1L), rule_id = c(19L, 49L)),
+    v_ssi = tibble::tibble(event_key = 2L, rule_id = 55L),
+    carry_flags = tibble::tibble(event_key = 3L, rule_id = 777L))
+  expect_true(any(res$event_key == 3L & res$rule_id == 777L))
+})
+
+test_that(".ssi_slot_flags keeps a rule the wide sources already hold once", {
+  # The same (event, rule) arriving as both a wide finding and a carry flag is
+  # one row, not two.
+  res <- neoipcr:::.ssi_slot_flags(
+    wide_ssi_flags = tibble::tibble(event_key = 1L, rule_id = 19L),
+    v_ssi = tibble::tibble(event_key = integer(0), rule_id = integer(0)),
+    carry_flags = tibble::tibble(event_key = 1L, rule_id = 19L))
+  expect_equal(sum(res$event_key == 1L & res$rule_id == 19L), 1L)
+})
+
+test_that(".ssi_slot_flags leaves out the v_ssi rules outside the SSI-form set", {
+  # v_ssi carries every validation finding; only its SSI-form error rules belong
+  # on a slot row. Rule 55 (an error rule) joins; rule 999 (not one) does not.
+  res <- neoipcr:::.ssi_slot_flags(
+    wide_ssi_flags = tibble::tibble(event_key = integer(0), rule_id = integer(0)),
+    v_ssi = tibble::tibble(event_key = c(2L, 2L), rule_id = c(55L, 999L)),
+    carry_flags = tibble::tibble(event_key = integer(0), rule_id = integer(0)))
+  expect_true(any(res$event_key == 2L & res$rule_id == 55L))
+  expect_false(any(res$event_key == 2L & res$rule_id == 999L))
+})
