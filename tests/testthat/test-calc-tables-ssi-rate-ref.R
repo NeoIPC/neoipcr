@@ -582,14 +582,16 @@ test_that("a department below the five-procedure minimum leaves the overall quar
 })
 
 test_that("§13.1.1's display test hides the overall quartiles of a thin pooled rate", {
-  # All six departments reach the five-procedure minimum and enter, yet the
-  # pooled rate is thin against their denominators: one site infection each,
-  # one department standing over a hundred procedures and pulling the mean
-  # well above the median. The denominator in which the pooled rate gives an
-  # event then exceeds the median denominator, so the row shows no quartile
-  # while the entering departments still stand counted.
+  # All six departments reach the five-procedure minimum and enter, and the
+  # overall cell stands open under §13.10.4 — no department holds more than
+  # half of the 80 procedures — so the display test alone keeps the
+  # quartiles down: one site infection each, one department standing over
+  # thirty procedures and pulling the mean well above the median. The
+  # denominator in which the pooled rate gives an event then exceeds the
+  # median denominator, so the row shows no quartile while the entering
+  # departments still stand counted.
   ds <- make_ssi_rate_quartiles_test_ds(
-    procs_per_department = c(10L, 10L, 10L, 10L, 10L, 100L),
+    procs_per_department = c(30L, 10L, 10L, 10L, 10L, 10L),
     ssi_per_department = rep(1L, 6L),
     patients_per_department = rep(1L, 6L))
   reference <- get_ref_ssi_rate_table(ds)
