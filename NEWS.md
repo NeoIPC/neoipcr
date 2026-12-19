@@ -165,7 +165,22 @@ section above it for the next changes.
   A reference mark keeps its exact value only where the bin it falls in holds infants
   of at least 3 departments and otherwise prints at its bin, and the axis runs from
   the edges of the outermost bins, never from the exact extremes, which would place
-  an infant within half a bin. A department's own figure keeps its curve from exact
+  an infant within half a bin. Both the department's and the reference curve stand
+  on one scale, the mass on each grid point: a stored value is the density times the
+  grid step, the difference of the two stored `x` next to it, so a report turns a
+  value into a count per bin by the department's records times the bin width over
+  the grid step, and each curve stands at its true height beside the department's
+  counts, its values summing, below one, to the mass of the interval its grid
+  points cover. A department computes its curve with a bandwidth of at least one
+  bin's, as the reference does, so a run of near-equal records keeps the curve
+  within the height of their bars, and records all sharing one value keep it
+  visible above that value instead of flattening far below its bar. The version
+  of both figures' rate definitions rises to 2: the
+  counts came into `location_parameters`, the reference dataset dropped its
+  `frequency` piece, and both curves now stand on the mass on their grid
+  points, so `get_benchmark_data()` joins neither figure across datasets
+  calculated on either side of these changes.
+  A department's own figure keeps its curve from exact
   values, its marks at their exact quartiles and its counts per bin, but it too now
   reads gestational age as its completed week and stores, beside its marks, the
   records it reads and those left without the variable, so a thin tail is never read
