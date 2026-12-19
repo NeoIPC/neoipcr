@@ -755,6 +755,47 @@ test_that("a stratum open beneath a group withheld from the start prints without
   expect_setequal(withheld, c("g0", "g2", "s2"))
 })
 
+test_that("the cascade withholds another group's leaked stratum in the pass after a release", {
+  # g0 (one department) and g1 (a department holding more than half) are below the
+  # minimum from the start, so neither reaches the strata step and g1's open stratum
+  # p prints beneath the withheld group. G is open, its stratum h below and its open
+  # stratum s joined to close G's total: while G prints, h plus s is open, so G's own
+  # family asks for nothing. The first pass finds the overall family's hidden set —
+  # g0 plus the residue of g1 that p does not show — below the minimum, and withholds
+  # G, the only leaked cell that lifts that set to the minimum; the release returns s
+  # to the printed side. The pass after reads the table with s printed: G now hides
+  # only h, the overall hidden set is still below the minimum, and both p and the
+  # released s leak it and would meet the minimum together — the smaller one, p,
+  # falls, and s is left to print. With p gone g1 hides its whole count, the overall
+  # hidden set meets the minimum, and the cascade stops (§13.10.4). Without the
+  # release, G's whole count hides behind its withheld strata, the overall hidden set
+  # already meets the minimum, and p is left printed.
+  rows <- rbind(
+    rows_of(overall = list(kind = "overall", order = 0,
+                           counts = c(a = 25, b = 18, c = 18, d = 25))),
+    rows_of(g0 = list(kind = "group", parent = "overall", order = 1,
+                      counts = c(d = 25))),
+    rows_of(
+      g1 = list(kind = "group", parent = "overall", order = 2,
+                counts = c(a = 11, b = 5, c = 5)),
+      p = list(kind = "stratum", parent = "g1", order = 1,
+               counts = c(a = 6, b = 5, c = 5)),
+      q = list(kind = "stratum", parent = "g1", order = 2, counts = c(a = 5))),
+    rows_of(
+      G = list(kind = "group", parent = "overall", order = 3,
+               counts = c(a = 14, b = 13, c = 13)),
+      h = list(kind = "stratum", parent = "G", order = 1, counts = c(a = 5, b = 5, c = 5)),
+      s = list(kind = "stratum", parent = "G", order = 2,
+               counts = c(a = 9, b = 8, c = 8))))
+  out <- neoipcr:::decide_ssi_disclosure(rows)
+  expect_equal(out$status[out$row == "overall"], "printed")
+  expect_equal(out$status[out$row == "s"], "printed")
+  expect_equal(out$status[out$row == "p"], "withheld")
+  withheld <- out$row[out$status == "withheld"]
+  expect_setequal(withheld, c("g0", "g1", "p", "q", "G", "h"))
+  expect_false(any(out$is_pool))
+})
+
 test_that("the cascade withholds the smaller strata of a group it withholds and prints the largest", {
   # g1 below beside g2, whose three open strata sb, sa and sm all could print. The
   # cascade withholds g2, then descends: the first pass withholds the fewest printed
