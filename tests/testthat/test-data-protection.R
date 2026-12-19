@@ -126,6 +126,27 @@ test_that("assert_data_protection aborts when world_bank_class_key leaks under i
     "x\\$metadata\\$countries")
 })
 
+test_that("assert_data_protection aborts when the pseudonymized patient tier returns patient_id", {
+  # The full fixture's patients carry `patient_id`; a reader that re-attaches it
+  # at the pseudonymized tier, where the "id" column is unselected, is the
+  # regression this net catches.
+  expect_error(
+    guard_with(include_patient = "pseudo", patient_columns = "sex"),
+    "patient_id")
+})
+
+test_that("assert_data_protection passes the full patient tier carrying patient_id", {
+  expect_no_error(guard_with(include_patient = "full", patient_columns = "id"))
+})
+
+test_that("assert_data_protection passes a pseudonymized tier without patient_id", {
+  ds <- base_ds
+  ds$patients <- ds$patients |>
+    dplyr::select(!tidyselect::any_of("patient_id"))
+  expect_no_error(guard_with(ds = ds, include_patient = "pseudo",
+                             patient_columns = "sex"))
+})
+
 # --- pseudo / full modes must not trip the "absent" assertion ---------
 
 test_that("assert_data_protection passes under include_department = 'pseudo' with key present", {

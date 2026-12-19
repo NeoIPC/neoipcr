@@ -11,8 +11,8 @@ get_incidence_density_rate_table(x, use_cache = TRUE, include_quartiles = TRUE)
 \item{x}{The data set which can be either a neoipcr_ds or a neoipcr_rep_ds
 object. In case of a neoipcr_rep_ds it has to be a neoipcr_ref_ds if
 include_quartiles is TRUE. A \code{neoipcr_ds} must be imported with
-\code{include_event = "full"}: the sepsis kinds read each finding's
-\code{pathogen_key}, which the pseudonymized tier leaves out.}
+\code{include_event} not \code{"no"}: the sepsis kinds read each finding's
+\code{pathogen_key}, which the pseudonymized tier carries.}
 
 \item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
 

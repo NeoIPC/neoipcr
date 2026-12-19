@@ -132,10 +132,10 @@
 # `filter_patients()` reads both as well (its `gest_age` text only completes the
 # stored total where it stands beside it). Both columns are
 # therefore needed for every run, with an edition or without one. An import that
-# left one out is refused here, naming the column and the option and attribute
-# that bring it, rather than crashing unclassed on the missing column inside the
-# calculation. The patient table decides, not the attached options, which a
-# dataset persisted by an earlier build can misdescribe.
+# left one out is refused here, naming the column and the `patient_columns`
+# attribute that brings it, rather than crashing unclassed on the missing
+# column inside the calculation. The patient table decides, not the attached
+# options, which a dataset persisted by an earlier build can misdescribe.
 .assert_reference_import_columns <- function(x,
                                              fn_name = "calculate_reference_data",
                                              call = rlang::caller_env()) {
@@ -153,8 +153,8 @@
       c(gettextf("%s needs %s, which the import does not carry.",
                   paste0("`", fn_name, "()`"),
                   paste0("`", paste(missing, collapse = "`, `"), "`")),
-        "i" = gettextf("Re-import with %s and %s in %s.",
-                       "`include_patient = \"full\"`", shown, "`patient_columns`")),
+        "i" = gettextf("Re-import with %s in %s.",
+                       shown, "`patient_columns`")),
       class = "neoipcr_unmet_import_options", call = call)
   }
   invisible(TRUE)

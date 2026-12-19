@@ -754,6 +754,21 @@ test_that("apply_postfilter: a value row alone does not keep its org unit alive"
   expect_setequal(result$metadata$departmentAttributeValues$department_key, 1L)
 })
 
+test_that("apply_postfilter drops a stay whose org unit is not imported at the pseudonymized enrolment tier", {
+  # The stay is read through the pseudonymized tiers, so its enrolment carries
+  # `department_key` only because the tier admits it -- the precondition that
+  # makes the post-filter's department step drop a foreign stay here exactly as
+  # it does at the full tier, so both tiers count the same stays. Stay 3 stands
+  # in an organisation unit the departments metadata never imported.
+  ds <- make_pseudo_foreign_stay_ds()
+  expect_true("department_key" %in% names(ds$enrollments))
+
+  result <- neoipcr:::apply_postfilter(ds)
+
+  expect_setequal(result$enrollments$enrollment_key, c(1L, 2L))
+  expect_false(3L %in% result$enrollments$enrollment_key)
+})
+
 test_that("apply_postfilter tolerates absent or 0x0 attribute-value tables", {
   ds <- make_populated_test_ds()
   ds$metadata$departmentAttributeValues <- NULL

@@ -456,22 +456,19 @@ test_that("calculate_department_data aborts when include_department = 'no'", {
     "include_department")
 })
 
-test_that("the calculation functions refuse pseudonymized events, naming the option and the reason", {
-  # The findings carry `pathogen_key` and `secondary_bsi` only under the full
-  # event tier; the fixture's tibbles are full, so only the precondition can
-  # refuse the dataset.
+test_that("the calculation functions run on a pseudonymized event tier", {
+  # Under the "pseudo" tier the findings carry `pathogen_key` and the events
+  # carry the links, hierarchy, `occurredAt`, and `event_type_key`; a
+  # rare infectious agent's small cells are the published
+  # figures' own disclosure controls' concern, not the import tier's, so a
+  # dataset imported with `include_event = "pseudo"` calculates. The
+  # fixture's tibbles are full and only the recorded option is set to
+  # "pseudo", so this pins the precondition alone; a dataset below any
+  # required tier is still refused (the `"no"` cases above).
   ds <- make_calc_test_ds()
   ds$metadata$dataset_options$include_event <- "pseudo"
-  for (calculate in list(calculate_department_data, calculate_reference_data)) {
-    cnd <- expect_error(calculate(ds), class = "neoipcr_unmet_import_options")
-    expect_match(conditionMessage(cnd),
-                 "`include_event` is \"pseudo\"; need one of \"full\".",
-                 fixed = TRUE)
-    expect_match(conditionMessage(cnd), "`pathogen_key`", fixed = TRUE)
-    expect_match(conditionMessage(cnd),
-                 "a rare infectious agent can single out a patient",
-                 fixed = TRUE)
-  }
+  expect_no_error(calculate_department_data(ds, use_cache = FALSE))
+  expect_no_error(calculate_reference_data(ds, use_cache = FALSE))
 })
 
 test_that("calculate_department_data aborts when dataset_options is NULL", {

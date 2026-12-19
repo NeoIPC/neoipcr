@@ -23,16 +23,13 @@ test_that("every per-event-type tibble is 0x0 under include_event = 'no'", {
   }
 })
 
-test_that("pseudo events carries only event_key + payload (link/hierarchy absent via inheritance)", {
-  # Under pseudo events, events_cols has only event_key. The
-  # inheritance rule on per-event-type cols therefore keeps enrollment_key
-  # / patient_key / hierarchy keys ABSENT because events doesn't carry
-  # them — the rule only materializes a key on the child when the
-  # parent doesn't. So the child tibble has event_key + payload only.
+test_that("pseudo events child inherits links/hierarchy from events and materializes isTest", {
+  # events carries enrollment_key / patient_key and the hierarchy
+  # keys under "pseudo", so a per-event-type child inherits them (absent
+  # directly) exactly as it does under "full". It still materializes
+  # isTest, which events carries only under "full".
   opts <- dhis2_dataset_options(
     include_event = "pseudo",
-    # Orthogonal gates deliberately open — the inheritance rule
-    # governs presence, not these.
     include_enrollment       = "full",
     include_patient          = "full",
     include_department       = "full",
@@ -40,18 +37,12 @@ test_that("pseudo events carries only event_key + payload (link/hierarchy absent
     include_country          = "full",
     include_world_bank_class = "full",
     include_test_data        = TRUE)
-  # Under pseudo-event, events_cols is just event_key. The inheritance
-  # rule keeps link/hierarchy keys absent on children when the parent
-  # schema doesn't carry them — but events only has event_key, so the
-  # children should materialize them. Verify for admissionData.
   schema <- neoipcr:::compile_schema(neoipcr:::admissionData_cols, opts)
   expect_true("event_key" %in% names(schema))
-  # Under pseudo events (events has no enrollment_key/patient_key/
-  # hierarchy-pair/isTest), the children materialize them directly per
-  # the inheritance rule.
-  expect_true("enrollment_key" %in% names(schema))
-  expect_true("patient_key"    %in% names(schema))
-  expect_true(all(neoipcr:::.hierarchy_leg_names() %in% names(schema)))
+  expect_false("enrollment_key" %in% names(schema))
+  expect_false("patient_key"    %in% names(schema))
+  expect_false(any(neoipcr:::.hierarchy_leg_names() %in% names(schema)))
+  expect_true("isTest" %in% names(schema))
 })
 
 test_that("full events keeps per-event-type lean (hierarchy / links reached via events)", {
@@ -279,24 +270,32 @@ test_that("findings_cols / substanceDays_cols / unknownPathogenNames_cols are 0x
   }
 })
 
-test_that("findings_cols pseudo-mode keeps PK + event_key + inherited link/hierarchy only (payload absent)", {
+test_that("findings_cols pseudo-mode keeps PK + event_key + the infectious agent + secondary-BSI + isTest", {
   opts <- dhis2_dataset_options(
     include_event      = "pseudo",
     include_enrollment = "full",
     include_patient    = "full",
     include_test_data  = TRUE)
   schema <- neoipcr:::compile_schema(neoipcr:::findings_cols, opts)
-  # PK + event_key always
+  # PK + event_key always.
   expect_true("agent_finding_key" %in% names(schema))
   expect_true("event_key"         %in% names(schema))
-  # Inherited (events carries only event_key under pseudo → children
-  # materialize enrollment_key / patient_key + isTest directly).
-  expect_true("enrollment_key"    %in% names(schema))
-  expect_true("patient_key"       %in% names(schema))
+  # The infectious agent, the secondary-BSI flag, and the five resistance
+  # markers survive "pseudo" so the seven infectious-agent tables run on a
+  # pseudonymized import; the output protects them through the minimum-cell
+  # and withholding rules.
+  expect_true("pathogen_key"      %in% names(schema))
+  expect_true("secondary_bsi"     %in% names(schema))
+  for (marker in c("3gcr", "car", "cor", "mrsa", "vre"))
+    expect_true(marker %in% names(schema), info = marker)
+  # The link and hierarchy keys are inherited from events, which now
+  # carries them under "pseudo"; isTest is materialized (events has it
+  # only under "full").
+  expect_false("enrollment_key"   %in% names(schema))
+  expect_false("patient_key"      %in% names(schema))
   expect_true("isTest"            %in% names(schema))
-  # Payload atoms absent under pseudo (they require include_event = "full").
-  for (col in c("secondary_bsi", "pathogen_key", "index", "source",
-                "multiple", "3gcr", "car", "cor", "mrsa", "vre")) {
+  # The rest of the payload needs "full".
+  for (col in c("index", "source", "multiple")) {
     expect_false(col %in% names(schema), info = col)
   }
 })
@@ -378,8 +377,9 @@ test_that("substanceDays_cols: five audit companions on each of a slot's two val
   for (col in expected[endsWith(expected, "At")])
     expect_s3_class(full[[col]], "POSIXct")
 
-  # Without the audit options there are none; under pseudo events the
-  # payload is gone and its companions with it.
+  # Without the audit options there are none. Under pseudo events the
+  # substance code and its days survive for `get_risk_time()`, and their
+  # audit companions stay out with the rest of the full-only payload.
   bare <- neoipcr:::compile_schema(
     neoipcr:::substanceDays_cols,
     dhis2_dataset_options(include_event = "full"))
@@ -389,7 +389,8 @@ test_that("substanceDays_cols: five audit companions on each of a slot's two val
     dhis2_dataset_options(
       include_event = "pseudo", include_user = "pseudo",
       include_timestamps = TRUE))
-  expect_false(any(c("substance_code", "days", expected) %in% names(pseudo)))
+  expect_true(all(c("substance_code", "days") %in% names(pseudo)))
+  expect_false(any(expected %in% names(pseudo)))
 })
 
 test_that("unknownPathogenNames_cols full-mode: agent_finding_key + name only", {

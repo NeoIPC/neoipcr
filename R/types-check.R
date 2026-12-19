@@ -120,9 +120,8 @@ check_neoipcr_bnch_ds <- function(x, require_scalar = TRUE, allow_null = FALSE) 
 #       include_department = c("pseudo", "full"),
 #       include_patient    = c("pseudo", "full"),
 #       include_enrollment = c("pseudo", "full"),
-#       include_event      = "full"
-#     ), reasons = calculation_option_reasons(),
-#     fn_name = "calculate_department_data")
+#       include_event      = c("pseudo", "full")
+#     ), fn_name = "calculate_department_data")
 #     ...
 #   }
 assert_options_for <- function(x, required, fn_name, reasons = list()) {
@@ -164,27 +163,46 @@ assert_options_for <- function(x, required, fn_name, reasons = list()) {
     class = "neoipcr_unmet_import_options")
 }
 
-# Why the calculation functions need the import options they need, for the
-# `reasons` of `assert_options_for()`.
-calculation_option_reasons <- function()
-  list(include_event = gettextf(
-    "The infectious-agent figures read each finding's %s, which the findings carry under %s only: a rare infectious agent can single out a patient in a pseudonymized dataset, so the %s tier leaves it out.",
-    "`pathogen_key`", "`include_event = \"full\"`", "\"pseudo\""))
-
 # Option values as `assert_options_for()` shows them: a string in double
 # quotes, any other value as code, so that the flag `TRUE` does not read as
 # the string "TRUE".
 .shown_option_values <- function(values)
   if (is.character(values)) paste0('"', values, '"') else paste0("`", values, "`")
 
-# Assert that a dataset's events table carries the hierarchy pair
-# wherever the current schema materializes it: `event_hierarchy_col()`
-# (R/schema-events.R) keeps the `event_` and the `enrollment_` leg of
-# an organisation-unit level only under `include_event = "full"` with
-# the level's own tier non-"no", so the dataset's tiers are read here
-# before the legs are demanded, and an options block that cannot be
-# read is refused rather than taken for consent. Below the full event
-# tier the legs' absence is the shape of a current import. A dataset
+# Assert that a dataset carries the patient columns `get_risk_time()` needs to
+# bin the newborn and preterm denominators: `birth_weight` and
+# `total_gestation_days`. These are not read at the pseudonymized tier on their
+# own: there they are opt-in through `patient_columns`, so a pseudonymized
+# import carries them only when its `patient_columns` name them. Where they are
+# absent, `get_risk_time()` refuses with the class
+# `neoipcr_unmet_import_options` and names the re-import that selects them,
+# rather than failing deep inside the join. `fn_name` names the caller in the
+# message, as above.
+assert_eligibility_columns <- function(x, fn_name) {
+  needed <- c("birth_weight", "total_gestation_days")
+  absent <- needed[!needed %in% names(x$patients)]
+  if (length(absent) == 0L) return(invisible(x))
+  rlang::abort(
+    c(
+      gettextf("%s() needs the patients' %s.", fn_name,
+               paste0("`", needed, "`", collapse = "` and `")),
+      "x" = gettextf("Its patients table lacks %s.",
+                     paste0("`", absent, "`", collapse = ", ")),
+      "i" = gettextf("Re-import via %s selecting these in %s (the total gestation days come from `gestational_age`).",
+                     "`import_dhis2(dhis2_dataset_options(...))`",
+                     "`patient_columns`")),
+    class = "neoipcr_unmet_import_options")
+}
+
+# Assert that a dataset imported at the event tier carries the
+# hierarchy pair wherever the schema materializes it: `event_hierarchy_col()`
+# (R/schema-events.R) keeps the `event_` and the `enrollment_` leg of an
+# organisation-unit level with the level's own tier non-"no", so this check
+# reads the dataset's tiers before demanding the legs, and an options block
+# that cannot be read is refused rather than taken for consent. It demands
+# the pair wherever the events table exists — at the pseudonymized and the full
+# tier alike, since the table carries both legs at either — and inspects no legs
+# where the events tier is "no". A dataset
 # stored before the pair existed otherwise dies deep in the
 # calculations, or — for the tables that happen not to read the legs
 # on their path — builds as-is over the pre-pair keys, so every
@@ -219,9 +237,12 @@ assert_hierarchy_pair <- function(x, fn_name) {
                           paste0("\"", tiers, "\"", collapse = ", ")))
   }
 
-  # Below this tier the schema leaves the legs off the events table,
-  # so demanding them there would refuse a current import.
-  if (!identical(read_tier("include_event"), "full"))
+  # Where the events tier is "no" there is no events table to inspect. At
+  # both the pseudonymized and the full tier the table carries the pair
+  # wherever a level's own tier is non-"no", so the legs are demanded at each;
+  # a dataset written before the pair existed is refused at either tier rather
+  # than crashing in the calculations.
+  if (identical(read_tier("include_event"), "no"))
     return(invisible(x))
 
   absent <- character()

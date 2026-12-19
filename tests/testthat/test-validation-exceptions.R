@@ -676,26 +676,44 @@ test_that("resolve_validation_exceptions refuses blank identifiers in a list bui
   }
 })
 
-test_that("resolve_validation_exceptions needs the full patient, enrollment and event tiers", {
-  # The joins read the patient ids, the enrollments' patient link and the
-  # events' type, which the pseudonymized tiers do not carry; the patient
-  # tier is asserted as an option, not inferred from a column that happens
-  # to be present.
+test_that("resolve_validation_exceptions needs the tiers and the id it joins on", {
+  # The joins read the enrollments' patient link and the events' type, which
+  # the "no" tier leaves out, and the patients' id. The pseudonymized tiers
+  # carry those links and are accepted; only the tier that drops a column the
+  # list joins on is refused by name. The patient tier is asserted as an
+  # option, not inferred from a column that happens to be present.
   ds <- resolvable_ds()
-  ds$metadata$dataset_options$include_patient <- "pseudo"
+  ds$metadata$dataset_options$include_patient <- "no"
   expect_error(
     neoipcr::resolve_validation_exceptions(ds, written_exceptions()),
     regexp = "include_patient")
   ds <- resolvable_ds()
-  ds$metadata$dataset_options$include_enrollment <- "pseudo"
+  ds$metadata$dataset_options$include_enrollment <- "no"
   expect_error(
     neoipcr::resolve_validation_exceptions(ds, written_exceptions()),
     regexp = "include_enrollment")
   ds <- resolvable_ds()
-  ds$metadata$dataset_options$include_event <- "pseudo"
+  ds$metadata$dataset_options$include_event <- "no"
   expect_error(
     neoipcr::resolve_validation_exceptions(ds, written_exceptions()),
     regexp = "include_event")
+  # The pseudonymized tiers are accepted: the resolver runs on the links they
+  # carry, on the state the import resolves an exception list in.
+  ds <- resolvable_ds()
+  ds$metadata$dataset_options$include_patient    <- "pseudo"
+  ds$metadata$dataset_options$include_enrollment <- "pseudo"
+  ds$metadata$dataset_options$include_event      <- "pseudo"
+  expect_no_error(
+    neoipcr::resolve_validation_exceptions(ds, written_exceptions()))
+  # A returned pseudonymized dataset carries no id to match on, so the
+  # resolver refuses it by that name rather than by tier: the caller passes
+  # the list to the import, which resolves it while the id is still in hand.
+  ds <- resolvable_ds()
+  ds$metadata$dataset_options$include_patient <- "pseudo"
+  ds$patients$patient_id <- NULL
+  expect_error(
+    neoipcr::resolve_validation_exceptions(ds, written_exceptions()),
+    class = "neoipcr_validation_needs_facts")
 })
 
 test_that("resolve_validation_exceptions checks the list's shape", {

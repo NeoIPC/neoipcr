@@ -422,8 +422,9 @@ findings_cols <- with_entity_gate(
 
       # Inherited link FKs from events_cols, the hierarchy pair and
       # isTest from the shared child declaration (same pattern as
-      # per-event-type data: under fat-events these are absent; under
-      # pseudo events they materialize directly).
+      # per-event-type data: the children omit the hierarchy pair because
+      # events carries it in every tier that has them, and reach it
+      # through the `event_key` join).
       col_inherited_from("enrollment_key",       "include_enrollment",
                          events_cols),
       col_inherited_from("patient_key",          "include_patient",
@@ -434,10 +435,10 @@ findings_cols <- with_entity_gate(
     # Finding-specific payload.
     list(schema_col(
       "secondary_bsi", logical(),
-      include_when = \(opts) opts$include_event == "full"),
+      include_when = \(opts) opts$include_event != "no"),
     schema_col(
       "pathogen_key", integer(),
-      include_when = \(opts) opts$include_event == "full"),
+      include_when = \(opts) opts$include_event != "no"),
     schema_col(
       "index", integer(),
       include_when = \(opts) opts$include_event == "full"),
@@ -456,32 +457,36 @@ findings_cols <- with_entity_gate(
       include_when = \(opts) opts$include_event == "full"),
 
     # Resistance markers — fixed 3-level factors remapped from the
-    # DHIS2 1/0/-1 codes.
+    # DHIS2 1/0/-1 codes. They survive the pseudonymized tier so the seven
+    # infectious-agent tables run on a pseudonymized import. A small cell of
+    # a rare infectious agent is the published figures' disclosure controls'
+    # concern, not the import tier's: the tier decides only what the dataset
+    # holds, as for the infectious-agent keys admitted beside these.
     schema_col(
       "3gcr", factor(),
       factor_levels = c("no", "yes", "not_tested"),
       levels_source = "fixed",
-      include_when = \(opts) opts$include_event == "full"),
+      include_when = \(opts) opts$include_event != "no"),
     schema_col(
       "car", factor(),
       factor_levels = c("no", "yes", "not_tested"),
       levels_source = "fixed",
-      include_when = \(opts) opts$include_event == "full"),
+      include_when = \(opts) opts$include_event != "no"),
     schema_col(
       "cor", factor(),
       factor_levels = c("no", "yes", "not_tested"),
       levels_source = "fixed",
-      include_when = \(opts) opts$include_event == "full"),
+      include_when = \(opts) opts$include_event != "no"),
     schema_col(
       "mrsa", factor(),
       factor_levels = c("no", "yes", "not_tested"),
       levels_source = "fixed",
-      include_when = \(opts) opts$include_event == "full"),
+      include_when = \(opts) opts$include_event != "no"),
       schema_col(
         "vre", factor(),
         factor_levels = c("no", "yes", "not_tested"),
         levels_source = "fixed",
-        include_when = \(opts) opts$include_event == "full"))
+        include_when = \(opts) opts$include_event != "no"))
   ),
   gate = \(opts) opts$include_event != "no"
 )
@@ -501,17 +506,23 @@ findings_cols <- with_entity_gate(
 # `days_updatedAt`, …), declared the same way as on the per-event-type
 # data tibbles.
 #
-# Gate: `include_event != "no"`. The payload and its companions need
+# Gate: `include_event != "no"`. The `index` and the audit companions need
 # `include_event == "full"`, so under pseudo events the tibble keeps
-# only `event_key` and what it inherits from `events_cols` (link and
-# hierarchy keys, and `isTest` under `include_test_data`), as
-# `findings_cols` does beside its own `agent_finding_key`; the
-# per-event-type data tibbles keep their payload under pseudo events.
+# `event_key`, the substance code and its days, the `isTest` it materializes
+# under `include_test_data` (events carries that only under "full"), and the
+# link and hierarchy keys it inherits from `events_cols` — absent here
+# because events carries them in every tier that has them. `substance_code`
+# and `days` survive the pseudonymized tier so `get_risk_time()` reaches the
+# exposure days on a pseudonymized import: the substance code is a public
+# reference code and the days a count, neither an identifier. `findings_cols`
+# beside it additionally keeps the infectious agent and the secondary-BSI
+# flag under pseudo.
 
 substance_days_col <- function(name, type)
 {
-  base_when <- \(opts) opts$include_event == "full"
-  event_data_attribute_cols(schema_col(name, type, base_when), base_when)
+  payload_when <- \(opts) opts$include_event != "no"
+  audit_when   <- \(opts) opts$include_event == "full"
+  event_data_attribute_cols(schema_col(name, type, payload_when), audit_when)
 }
 
 substanceDays_cols <- with_entity_gate(

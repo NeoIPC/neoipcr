@@ -492,8 +492,9 @@ test_that("gap 9: per-event-type data inherits from events", {
   expect_false("event_department_key" %in% names(schema_full))
   expect_false("enrollment_department_key" %in% names(schema_full))
 
-  # Under pseudo events: per-event-type data materializes hierarchy
-  # keys directly (events only has event_key).
+  # Under pseudo events: the events table carries both sides of every hierarchy
+  # level itself, so per-event-type data reaches them
+  # through the `event_key` join and carries no hierarchy key of its own.
   opts_pseudo <- neoipcr::dhis2_dataset_options(
     include_event            = "pseudo",
     include_enrollment       = "full",
@@ -506,10 +507,19 @@ test_that("gap 9: per-event-type data inherits from events", {
     neoipcr:::admissionData_cols, opts_pseudo)
   expect_true("event_key" %in% names(schema_pseudo))
   for (leg in c("event_", "enrollment_")) {
-    expect_true(paste0(leg, "department_key") %in% names(schema_pseudo))
-    expect_true(paste0(leg, "hospital_key") %in% names(schema_pseudo))
-    expect_true(paste0(leg, "country_key") %in% names(schema_pseudo))
-    expect_true(paste0(leg, "world_bank_class_key") %in% names(schema_pseudo))
+    expect_false(paste0(leg, "department_key") %in% names(schema_pseudo))
+    expect_false(paste0(leg, "hospital_key") %in% names(schema_pseudo))
+    expect_false(paste0(leg, "country_key") %in% names(schema_pseudo))
+    expect_false(paste0(leg, "world_bank_class_key") %in% names(schema_pseudo))
+  }
+  # The hierarchy per-event-type data lacks lives on `events` at the same
+  # tier, reached by `event_key`: both sides of all four levels.
+  events_pseudo <- neoipcr:::compile_schema(neoipcr:::events_cols, opts_pseudo)
+  for (leg in c("event_", "enrollment_")) {
+    expect_true(paste0(leg, "department_key") %in% names(events_pseudo))
+    expect_true(paste0(leg, "hospital_key") %in% names(events_pseudo))
+    expect_true(paste0(leg, "country_key") %in% names(events_pseudo))
+    expect_true(paste0(leg, "world_bank_class_key") %in% names(events_pseudo))
   }
 })
 

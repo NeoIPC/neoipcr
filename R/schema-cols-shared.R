@@ -230,22 +230,22 @@ attribute_cols <- function(base_col, base_when)
 # of the two meanings "Per-attribute companion columns" above gives. Who
 # created and last updated the patient stands in the patient's own
 # `createdBy` and `updatedBy`.
-tea_attribute_cols <- function(base_col, base_when)
+tea_attribute_cols <- function(base_col, base_when, companion_when = base_when)
 {
   name <- base_col$name
   list(
     base_col,
     schema_col(
       paste0(name, "_storedBy"),  integer(),
-      \(opts) base_when(opts) && opts$include_user != "no"
+      \(opts) companion_when(opts) && opts$include_user != "no"
     ),
     schema_col(
       paste0(name, "_createdAt"), as.POSIXct(character()),
-      \(opts) base_when(opts) && isTRUE(opts$include_timestamps)
+      \(opts) companion_when(opts) && isTRUE(opts$include_timestamps)
     ),
     schema_col(
       paste0(name, "_updatedAt"), as.POSIXct(character()),
-      \(opts) base_when(opts) && isTRUE(opts$include_timestamps)
+      \(opts) companion_when(opts) && isTRUE(opts$include_timestamps)
     )
   )
 }

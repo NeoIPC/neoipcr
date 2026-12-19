@@ -29,11 +29,12 @@ value; a dataset as calculated carries it empty.
 }
 \details{
 The dataset must have been imported with \code{include_department},
-\code{include_patient}, and \code{include_enrollment} not \code{"no"} and with
-\code{include_event = "full"} (see \code{\link[=dhis2_dataset_options]{dhis2_dataset_options()}}): the
-infectious-agent figures read the findings' \code{pathogen_key}, which the
-\code{"pseudo"} tier leaves out. Another dataset is refused with an error of
-class \code{neoipcr_unmet_import_options}.
+\code{include_patient}, \code{include_enrollment}, and \code{include_event} each not
+\code{"no"} (see \code{\link[=dhis2_dataset_options]{dhis2_dataset_options()}}): the calculations group on the
+department, weight on the patients and enrolments, and read the events'
+dates, types, and links, and under the \code{"pseudo"} event tier the findings
+carry the infectious-agent \code{pathogen_key}. A dataset below any of these
+tiers is refused with an error of class \code{neoipcr_unmet_import_options}.
 
 Where the findings hold codes the NeoIPC infectious-agent list lacks, a
 warning of class \code{neoipcr_unknown_infectious_agent_code} is raised once,

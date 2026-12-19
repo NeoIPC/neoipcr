@@ -365,11 +365,8 @@ quartile_cols <- c(
   paste0("tested_", department_quartile_cols),
   share_quartile_cols)
 
-# `include_event` is the event tiers the table accepts: the infectious-agent
-# tables read the findings' `pathogen_key`, which only the full tier carries.
 check_ds_and_try_get_table <- function(
-    x, table_name, use_cache, include_quartiles,
-    include_event = c("pseudo", "full")) {
+    x, table_name, use_cache, include_quartiles) {
   # Only the reference dataset contains quartiles, so we have to be strict here
   if (include_quartiles) {
     check_neoipcr_ds_or_ref_ds(x)
@@ -387,10 +384,8 @@ check_ds_and_try_get_table <- function(
       include_department = c("pseudo", "full"),
       include_patient    = c("pseudo", "full"),
       include_enrollment = c("pseudo", "full"),
-      include_event      = include_event
-    ), reasons = if (identical(include_event, "full"))
-      calculation_option_reasons() else list(),
-    fn_name = table_name)
+      include_event      = c("pseudo", "full")
+    ), fn_name = table_name)
 
   # First try, if it's a report dataset because in that case it already contains
   # the table and we can just return it (potentially after removing the quartile
@@ -1913,11 +1908,12 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
 #' clustering in the patients with a positive denominator of the row, falling
 #' back to a design effect of 1 (§13.1.4 item 4).
 #'
-#' @param x A `neoipcr_ds` imported with `include_enrollment = "full"` and
-#'  `include_event = "full"`, and with `include_patient` and
-#'  `include_department` not `"no"`: the events table's own columns, the stay's
-#'  department, the enrolment status the cancelled-stay exclusion reads and the
-#'  patient key the rows cluster on are what its cells read.
+#' @param x A `neoipcr_ds` imported with `include_patient`,
+#'  `include_enrollment`, `include_event`, and `include_department` each not
+#'  `"no"`: the events table's own columns, the stay's department, the
+#'  enrolment status the cancelled-stay exclusion reads, and the patient key
+#'  the rows cluster on are what its cells read; each arrives at the
+#'  pseudonymized tier.
 #' @param use_cache Use the per-dataset cache to short-circuit recomputation.
 #'
 #' @returns A tibble with the columns `row_kind`, `level`, `parent_group`,
@@ -1931,21 +1927,21 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
 
   # The cells read columns gated across four import tiers. The surgery form's
   # wound class, closure and codes reach the strata from the per-event-type
-  # payload, kept even under a pseudonymized import. The full event tier supplies
+  # payload, kept even under a pseudonymized import. The event tier supplies
   # the events table's own `event_type_key` and `occurredAt` (the SSIs and their
   # dates); the events `patient_key` the cells carry and the design effect
   # clusters on additionally needs `include_patient` not `"no"`, and the events
   # `enrollment_department_key` the cells key on needs `include_department` not
-  # `"no"`. The full enrolment tier supplies the `status` the cancelled-stay
-  # exclusion reads; below it that column is absent, so a cancelled stay an
-  # import kept under `include_incomplete` reads completed and its procedures are
-  # counted into the denominator. Refuse an import below any tier here, naming
-  # it, rather than fail in the cells on a missing column or miscount a cancelled
-  # stay.
+  # `"no"`. The cancelled-stay exclusion reads the enrolments' `status`, which
+  # the enrolment tier supplies at `"pseudo"` or `"full"` whenever the import
+  # asked for incomplete or cancelled enrolments — the only case in which a
+  # cancelled stay stands to be excluded. Refuse an import below any tier here,
+  # naming it, rather than fail in the cells on a missing column or count a
+  # cancelled stay's procedures into the denominator.
   assert_options_for(x, required = list(
     include_patient    = c("pseudo", "full"),
-    include_enrollment = "full",
-    include_event      = "full",
+    include_enrollment = c("pseudo", "full"),
+    include_event      = c("pseudo", "full"),
     include_department = c("pseudo", "full")
   ), fn_name = "get_ssi_rate_table")
 
@@ -1983,12 +1979,12 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
 #' (at least 1) where it stands.
 #'
 #' @param ref A `neoipcr_ds` or `neoipcr_ref_ds`. A `neoipcr_ds` must be
-#'  imported with `include_enrollment = "full"` and `include_event = "full"`,
-#'  and with `include_patient` and `include_department` not `"no"`: the events
-#'  table's own columns, the stay's department, the enrolment status the
-#'  cancelled-stay exclusion reads, and the patient key the rows cluster on are
-#'  what its cells read. A classed `neoipcr_ref_ds` needs no tiers: it is
-#'  answered from its stored slot.
+#'  imported with `include_patient`, `include_enrollment`, `include_event`,
+#'  and `include_department` each not `"no"`: the events table's own columns,
+#'  the stay's department, the enrolment status the cancelled-stay exclusion
+#'  reads, and the patient key the rows cluster on are what its cells read;
+#'  each arrives at the pseudonymized tier. A classed `neoipcr_ref_ds` needs
+#'  no tiers: it is answered from its stored slot.
 #' @param use_cache Use the cache. Ignored if `ref` is a `neoipcr_ref_ds` object
 #'
 #' @returns A tibble with the columns of [get_ssi_rate_table()] and, added last,
@@ -2024,8 +2020,8 @@ get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
   # path above needs no tiers and stays unaffected.
   assert_options_for(ref, required = list(
     include_patient    = c("pseudo", "full"),
-    include_enrollment = "full",
-    include_event      = "full",
+    include_enrollment = c("pseudo", "full"),
+    include_event      = c("pseudo", "full"),
     include_department = c("pseudo", "full")
   ), fn_name = "get_ref_ssi_rate_table")
 
@@ -2052,8 +2048,8 @@ get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
 #' @param x The data set which can be either a neoipcr_ds or a neoipcr_rep_ds
 #'  object. In case of a neoipcr_rep_ds it has to be a neoipcr_ref_ds if
 #'  include_quartiles is TRUE. A `neoipcr_ds` must be imported with
-#'  `include_event = "full"`: the sepsis kinds read each finding's
-#'  `pathogen_key`, which the pseudonymized tier leaves out.
+#'  `include_event` not `"no"`: the sepsis kinds read each finding's
+#'  `pathogen_key`, which the pseudonymized tier carries.
 #' @param use_cache Use the cache. Ignored if x is a neoipcr_rep_ds object
 #' @param include_quartiles Include quartile columns (q1, q2, q3) in the output.
 #'  Set to FALSE for department-level reports to simplify output.
@@ -2082,7 +2078,7 @@ get_incidence_density_rate_table <- function(
     x, use_cache = TRUE, include_quartiles = TRUE) {
   cache_key <- "incidence_density_rate_table"
   if(!is.null(r <- x |> check_ds_and_try_get_table(
-    cache_key, use_cache, include_quartiles, include_event = "full")))
+    cache_key, use_cache, include_quartiles)))
     return(r)
 
   # The pooled rates and the departments' quartiles over patient-days: every
@@ -2234,9 +2230,9 @@ get_dev_ass_incidence_density_rate_table <- function(
 #' Wilson score interval, the house method for a proportion of discrete
 #' entities.
 #'
-#' @param x A `neoipcr_ds` object imported with `include_enrollment = "full"`
-#'  and `include_event = "full"`, and with `include_patient` and
-#'  `include_department` not `"no"`: the admission date, the event date and
+#' @param x A `neoipcr_ds` object imported with `include_patient`,
+#'  `include_enrollment`, `include_event`, and `include_department` each not
+#'  `"no"`: the admission date, the event date and
 #'  the department link are what this computation reads. The admission date
 #'  is the enrollment date (`enrolledAt`): in the NeoIPC data model the
 #'  enrollment is the admission, and an admission event dated differently is
@@ -2271,8 +2267,8 @@ get_cumulative_incidence_table <- function(
   check_neoipcr_ds(x)
   assert_options_for(x, required = list(
     include_patient    = c("pseudo", "full"),
-    include_enrollment = "full",
-    include_event      = "full",
+    include_enrollment = c("pseudo", "full"),
+    include_event      = c("pseudo", "full"),
     include_department = c("pseudo", "full")
   ), fn_name = "get_cumulative_incidence_table")
   assert_hierarchy_pair(x, fn_name = "get_cumulative_incidence_table")
@@ -2408,7 +2404,7 @@ get_infectious_agent_detection_rate_per_inf_type_table <- function(
     x, use_cache = TRUE, include_quartiles = TRUE) {
   cache_key <- "infectious_agent_detection_rate_per_inf_type_table"
   if(!is.null(r <- x |> check_ds_and_try_get_table(
-    cache_key, use_cache, include_quartiles, include_event = "full")))
+    cache_key, use_cache, include_quartiles)))
     return(r)
 
   types <- testing_infection_types
@@ -2537,7 +2533,7 @@ get_infectious_agent_detection_rate_per_agent_table <- function(
   rows <- rlang::arg_match(rows)
   cache_key <- infectious_agent_detection_table_names[[rows]]
   if(!is.null(r <- x |> check_ds_and_try_get_table(
-    cache_key, use_cache, include_quartiles, include_event = "full")))
+    cache_key, use_cache, include_quartiles)))
     return(r)
 
   d <- get_infectious_agent_detection_rates(x, rows = rows, use_cache = use_cache)
@@ -2680,7 +2676,7 @@ get_abr_infection_rate_table <- function(
   rows <- rlang::arg_match(rows)
   cache_key <- abr_infection_rate_table_names[[rows]]
   if(!is.null(r <- x |> check_ds_and_try_get_table(
-    cache_key, use_cache, include_quartiles, include_event = "full")))
+    cache_key, use_cache, include_quartiles)))
     return(r)
 
   d <- get_infectious_agent_resistance_rates(
@@ -2876,7 +2872,7 @@ get_infectious_agent_resistance_rate_table <- function(
   rows <- rlang::arg_match(rows)
   cache_key <- infectious_agent_resistance_rate_table_names[[rows]]
   if(!is.null(r <- x |> check_ds_and_try_get_table(
-    cache_key, use_cache, include_quartiles, include_event = "full")))
+    cache_key, use_cache, include_quartiles)))
     return(r)
 
   d <- get_infectious_agent_resistance_rates(
@@ -2988,7 +2984,7 @@ get_resistance_test_rate_table <- function(
     x, use_cache = TRUE, include_quartiles = TRUE) {
   cache_key <- "resistance_test_rate_table"
   if(!is.null(r <- x |> check_ds_and_try_get_table(
-    cache_key, use_cache, include_quartiles, include_event = "full")))
+    cache_key, use_cache, include_quartiles)))
     return(r)
 
   r <- .infectious_agent_rate_columns(
@@ -3048,7 +3044,7 @@ get_secondary_bsi_rate_table <- function(
     x, use_cache = TRUE, include_quartiles = TRUE) {
   cache_key <- "secondary_bsi_rate_table"
   if(!is.null(r <- x |> check_ds_and_try_get_table(
-    cache_key, use_cache, include_quartiles, include_event = "full")))
+    cache_key, use_cache, include_quartiles)))
     return(r)
 
   # Calculate pooled rates

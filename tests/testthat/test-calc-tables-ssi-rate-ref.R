@@ -439,8 +439,8 @@ test_that("get_ref_ssi_rate_table refuses an import below each tier its cells re
   # classed reference dataset needs no tiers and is unaffected.
   lowered <- list(
     include_patient    = "no",
-    include_enrollment = "pseudo",
-    include_event      = "pseudo",
+    include_enrollment = "no",
+    include_event      = "no",
     include_department = "no")
   for (option in names(lowered)) {
     ds <- ssi_guard_ds()
@@ -470,4 +470,31 @@ test_that("the reference SSI rate table counts a carried SSI from the stored att
   # The two editions agree: the reference counts the same SSI the dataset does.
   dataset <- get_ssi_rate_table(ds, use_cache = FALSE)
   expect_identical(unname(dataset$n_ssi[dataset$row_kind == "overall"]), 1L)
+})
+
+test_that("get_ref_ssi_rate_table takes the pseudonymized tiers as the option alone", {
+  # Same cells as the dataset edition, so this pins only that its guard accepts
+  # the pseudonymized tiers: `ssi_guard_ds()`'s tibbles are full and just the
+  # recorded option is set to "pseudo". The genuinely narrowed import is computed
+  # in the next test; the stored-slot path of a classed reference dataset stays
+  # unaffected by tiers either way.
+  ds <- ssi_guard_ds()
+  for (option in c("include_patient", "include_enrollment", "include_event",
+                   "include_department"))
+    ds$metadata$dataset_options[[option]] <- "pseudo"
+  expect_no_error(get_ref_ssi_rate_table(ds, use_cache = FALSE))
+})
+
+test_that("get_ref_ssi_rate_table computes from a genuinely narrowed pseudonymized import", {
+  # The reference edition shares the cells and the four tiers, so the same
+  # genuinely narrowed pseudonymized import computes its table: two eligible SSIs
+  # over two procedures, non-degenerate (§13.10.1). The dataset edition's
+  # "computes from a genuinely narrowed pseudonymized import" test pins the
+  # narrowed shape; sharing the cells, this edition pins the figures.
+  ds <- make_pseudo_ssi_ds()
+  tbl <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  overall <- tbl[tbl$row_kind == "overall", ]
+  expect_identical(unname(overall$n_procedures), 2L)
+  expect_identical(unname(overall$n_ssi), 2L)
+  expect_equal(overall$pooled, 2 / 2 * 100)
 })

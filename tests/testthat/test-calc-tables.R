@@ -557,34 +557,21 @@ for (entry in table_fns) {
   })
 }
 
-test_that("the infectious-agent table builders refuse pseudonymized events, and the others take them", {
-  # The findings carry `pathogen_key` and `secondary_bsi` only under the full
-  # event tier; the fixture's tibbles are full, so only the precondition can
-  # refuse the dataset.
+test_that("every table builder takes a pseudonymized event tier", {
+  # Under the "pseudo" tier the findings carry `pathogen_key` and
+  # `secondary_bsi` and the events carry the dates, types, and links, and a rare
+  # infectious agent's small cells are the published figures' own disclosure
+  # controls' concern, not the import tier's — so every wired table computes from
+  # a pseudonymized import. The fixture's tibbles are full and only the recorded
+  # option is set to "pseudo", so this pins the precondition alone.
   ds <- calc_ds
   ds$metadata$dataset_options$include_event <- "pseudo"
-  needs_full_events <- c(
-    "get_incidence_density_rate_table",
-    "get_infectious_agent_detection_rate_per_inf_type_table",
-    "get_infectious_agent_detection_rate_per_agent_table",
-    "get_infectious_agent_detection_rate_per_agent_table over the full ontology",
-    "get_abr_infection_rate_table",
-    "get_abr_infection_rate_table over the full ontology",
-    "get_infectious_agent_resistance_rate_table",
-    "get_infectious_agent_resistance_rate_table over the full ontology",
-    "get_resistance_test_rate_table",
-    "get_secondary_bsi_rate_table")
   for (entry in table_fns) {
     build <- if (entry$has_q)
       \() entry$fn(ds, use_cache = FALSE, include_quartiles = FALSE)
     else
       \() entry$fn(ds, use_cache = FALSE)
-    if (entry$name %in% needs_full_events) {
-      cnd <- expect_error(build(), class = "neoipcr_unmet_import_options")
-      expect_match(conditionMessage(cnd), "`pathogen_key`", fixed = TRUE)
-    } else {
-      expect_no_error(build(), class = "neoipcr_unmet_import_options")
-    }
+    expect_no_error(build())
   }
 })
 
@@ -1842,6 +1829,8 @@ test_that("get_cumulative_incidence_table rejects malformed windows, unknown eve
 
   expect_error(get_cumulative_incidence_table(calc_ds, windows, event_types = "adm"))
 
+  # Enrolment at the pseudonymized tier is accepted (the columns the table reads
+  # reach there); only below it is the dataset refused.
   narrowed <- calc_ds
   narrowed$metadata$dataset_options <- dhis2_dataset_options(
     include_department = "full",
@@ -1849,6 +1838,8 @@ test_that("get_cumulative_incidence_table rejects malformed windows, unknown eve
     include_patient    = "full",
     include_enrollment = "pseudo",
     include_event      = "full")
+  expect_no_error(get_cumulative_incidence_table(narrowed, windows))
+  narrowed$metadata$dataset_options$include_enrollment <- "no"
   expect_error(
     get_cumulative_incidence_table(narrowed, windows), "include_enrollment")
 })

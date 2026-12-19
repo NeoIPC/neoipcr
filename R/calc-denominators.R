@@ -75,7 +75,7 @@ get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
   surgeryData <- dplyr::filter(
     surgeryData, as.character(.data$pro_cat) %in% .procedure_group_levels)
 
-  # On the full event tier, once the department and patient links stand, the
+  # On the event tier, once the department and patient links stand, the
   # events table carries, under these very names, the stay-leg hierarchy
   # columns the denominators group by and the patient key they count. The
   # !any_of(names(stays)) exclusion drops the enrolments' own copies of those
@@ -132,7 +132,7 @@ get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
       "main_procedure_code", "side_procedure_code_1",
       "side_procedure_code_2", "wound_class", "implant", "primary_closure")
 
-  # The rate table is imported at the full event tier with the patient and
+  # The rate table is imported at the event tier with the patient and
   # department links, so the events table here carries both the patient key and
   # the stay-leg department the cells keep. As in get_surgery_counts(), the
   # !any_of(names(stays)) exclusion drops the enrolments' own copies of those
@@ -182,6 +182,12 @@ get_risk_time <- function(x, group_cols = NULL, use_cache = TRUE) {
 
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
       return(r)
+
+  # The newborn and preterm bins below read the patients' birth weight and
+  # total gestation days, which a pseudonymized import carries only where its
+  # `patient_columns` select them — birth weight by `birth_weight`, the total
+  # gestation days by `gestational_age`. Refuse before the join reads them.
+  assert_eligibility_columns(x, "get_risk_time")
 
   enrollments <- .enrollment_hierarchy_cols(x$enrollments)
   x$patients |>

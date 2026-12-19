@@ -15,7 +15,15 @@ get_trackedEntities_request <- function(
     req_base <- req_base |>
     httr2::req_url_query(program = programId)
 
-    if(!("enrollments" %in% dataset_options$include_incomplete))
+    # A patient is fetched only for a stay the caller named. An open stay is an
+    # ask under `include_incomplete` "enrollments" and a cancelled stay under
+    # `include_cancelled_enrollments`; a patient held by either carries no
+    # completed stay, so the request narrows to the completed program status
+    # only where the caller named neither, or the patient of an open or
+    # cancelled stay alone would be left out of the fetch altogether.
+    wants_incomplete <- "enrollments" %in% dataset_options$include_incomplete
+    wants_cancelled <- isTRUE(dataset_options$include_cancelled_enrollments)
+    if (!wants_incomplete && !wants_cancelled)
       req_base <- req_base |>
       httr2::req_url_query(programStatus = "COMPLETED")
   }

@@ -164,7 +164,8 @@ section above it for the next changes.
    forms of stays no cancellation ended wherever they run, a form not yet completed neither counting nor being a base
    and a cancelled stay neither judging nor being judged, in the pass and in a later `validate()` alike, and no other
    rule of the pass judges a cancelled stay or builds on one. What the dataset
-  returns is unchanged — exactly what `include_incomplete` and the period select — and a finding is stored and counted
+   returns is exactly what `include_incomplete`, `include_cancelled_enrollments`,
+   and the period select — and a finding is stored and counted
   only where it names a record of the stays the dataset held before the pass removed what its errors flag. An error of
   rules 19, 29, 30, 33, 34, 37, 38, and 49 now removes the infection it flags, with its forms and agents, and keeps the
   patient record, which one early or repeat infection should not condemn; every other error still removes its patient,
@@ -301,9 +302,9 @@ section above it for the next changes.
   the side the record's own organisation unit shows, `event_department_key` with its `event_hospital_key`,
   `event_country_key`, and `event_world_bank_class_key`, beside the stay's side, `enrollment_department_key` and its
   counterparts, replacing the plain `department_key` and its chain those tables held. The import resolves the pair
-  before the schema projects the tiers, and the tiers place it where a chain breaks: on `events` at the full tier,
-  and directly on the form-data tables at the pseudonymized, where the inherited links and hierarchy keys they
-  declare are now materialized instead of left `NA`. Patient records keep their own keys as they are: a patient
+  before the schema projects the tiers, and the tiers place it on `events` wherever events are present — at both the
+  full and the pseudonymized tier — and the form-data tables inherit the pair from their event rather than declaring
+  it of their own. Patient records keep their own keys as they are: a patient
   holds no single stay. This is a breaking change for dataset readers: a reader of a stored dataset that joined
   the events or a form-data table on the plain `department_key` finds that column gone, and the pre-alpha package
   offers no migration.
@@ -524,11 +525,12 @@ section above it for the next changes.
   followed up, answered Yes or No; `total_n`, all infections of the type), and the reference table
   the quartiles of the departments' shares (`followup_q1`, `followup_q2`, `followup_q3`) over the
   departments with at least 5 infections of the type, `NA` with fewer than 5 such departments.
-* `calculate_department_data()` and `calculate_reference_data()` require `include_event = "full"`
-  and refuse a dataset imported with `"pseudo"`: its findings carry no `pathogen_key` or
-  `secondary_bsi`, since a rare infectious agent can single out a patient in a pseudonymized
-  dataset, and the infectious-agent figures need them. The refusal of these and every other import
-  option a function requires has the class `neoipcr_unmet_import_options`.
+* `calculate_department_data()` and `calculate_reference_data()` take a dataset imported at the
+  pseudonymized tier: they require `include_department`, `include_patient`, `include_enrollment`, and
+  `include_event` each not `"no"`, and under `include_event = "pseudo"` the findings carry the
+  infectious-agent `pathogen_key` and `secondary_bsi` the infectious-agent figures need, so a
+  pseudonymized dataset now computes them. A dataset below any of these tiers is refused with an error
+  of class `neoipcr_unmet_import_options`.
 * `calculate_department_data()` and `calculate_reference_data()` stamp each table of the dataset
   they return with the version of the definitions of its rates, in `metadata$rate_definitions`
   (`table`, `version`), beside the digests of what the table reads from the bundled infectious-agent
@@ -770,6 +772,19 @@ section above it for the next changes.
   or with `"siblings"` left out of `patient_columns`, as rule 58's text is: the pass reads both
   attributes whatever `patient_columns` selects, and the dataset now holds only the patient attributes
   that were asked for.
+* `include_cancelled_enrollments = TRUE` asks for the stays a cancellation ended on its own, and the
+  import reads what that ask needs of the other tables: it sends its patient request without the
+  completed-program-status narrowing, so a patient held only by a cancelled stay is read rather than
+  left out, and it returns no stay still open among the completed and cancelled ones it was asked for,
+  whether the validation pass ran or not.
+* `patient_columns = "sex"` returns the sex of the patients under `include_patient = "pseudo"` as under
+  `"full"`: the pseudonymized tier reads the sex attribute into its wide patient read rather than only
+  at the full tier.
+* `include_incomplete = "enrollments"` now names the open stays alone: a `CANCELLED` stay no longer
+  comes back under it, where a cancelled enrolment once rode in with the open ones. Ask for cancelled
+  stays with `include_cancelled_enrollments = TRUE`, which brings them with their events, forms, and
+  notes. This is a breaking change for a reader of what an incomplete-enrolments import returns, and
+  the pre-alpha package offers no compatibility path for the old, wider reading.
 * The documentation of `validate()` names the NeoIPC coordinating centre where it said "the network".
 
 # neoipcr 0.0.0.9006

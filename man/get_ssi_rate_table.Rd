@@ -7,11 +7,12 @@
 get_ssi_rate_table(x, use_cache = TRUE)
 }
 \arguments{
-\item{x}{A \code{neoipcr_ds} imported with \code{include_enrollment = "full"} and
-\code{include_event = "full"}, and with \code{include_patient} and
-\code{include_department} not \code{"no"}: the events table's own columns, the stay's
-department, the enrolment status the cancelled-stay exclusion reads and the
-patient key the rows cluster on are what its cells read.}
+\item{x}{A \code{neoipcr_ds} imported with \code{include_patient},
+\code{include_enrollment}, \code{include_event}, and \code{include_department} each not
+\code{"no"}: the events table's own columns, the stay's department, the
+enrolment status the cancelled-stay exclusion reads, and the patient key
+the rows cluster on are what its cells read; each arrives at the
+pseudonymized tier.}
 
 \item{use_cache}{Use the per-dataset cache to short-circuit recomputation.}
 }

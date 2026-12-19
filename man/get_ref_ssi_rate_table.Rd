@@ -8,12 +8,12 @@ get_ref_ssi_rate_table(ref, use_cache = TRUE)
 }
 \arguments{
 \item{ref}{A \code{neoipcr_ds} or \code{neoipcr_ref_ds}. A \code{neoipcr_ds} must be
-imported with \code{include_enrollment = "full"} and \code{include_event = "full"},
-and with \code{include_patient} and \code{include_department} not \code{"no"}: the events
-table's own columns, the stay's department, the enrolment status the
-cancelled-stay exclusion reads, and the patient key the rows cluster on are
-what its cells read. A classed \code{neoipcr_ref_ds} needs no tiers: it is
-answered from its stored slot.}
+imported with \code{include_patient}, \code{include_enrollment}, \code{include_event},
+and \code{include_department} each not \code{"no"}: the events table's own columns,
+the stay's department, the enrolment status the cancelled-stay exclusion
+reads, and the patient key the rows cluster on are what its cells read;
+each arrives at the pseudonymized tier. A classed \code{neoipcr_ref_ds} needs
+no tiers: it is answered from its stored slot.}
 
 \item{use_cache}{Use the cache. Ignored if \code{ref} is a \code{neoipcr_ref_ds} object}
 }

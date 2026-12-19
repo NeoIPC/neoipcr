@@ -196,3 +196,81 @@ test_that("assert_data_protection passes for schema-compliant trial shapes under
                      opts$include_trials, opts$include_department))
   }
 })
+
+
+# ---- Option combinations across the widened pseudo tier ----------------
+#
+# A cancelled stay stands on its own under `include_cancelled_enrollments`,
+# and a surrogate org-unit key reaches the entity tables wherever its tier is
+# not "no". The guardian's dataset-level invariant must hold across those
+# combinations, not only under a single gate moved at a time.
+
+test_that("assert_data_protection passes when cancelled stays are asked, under every patient / enrollment tier", {
+  for (opts in iter_dataset_options(c(
+    "include_cancelled_enrollments", "include_enrollment", "include_patient"))) {
+    ds <- .schema_compliant_ds(opts)
+    expect_error(
+      neoipcr:::assert_data_protection(ds, opts), NA,
+      info = sprintf("cancelled=%s, enrollment=%s, patient=%s",
+                     opts$include_cancelled_enrollments,
+                     opts$include_enrollment, opts$include_patient))
+  }
+})
+
+# The four org-unit tiers varied together with the patient link pinned at
+# "pseudo": a surrogate org-unit key reaches the entity tables wherever its
+# tier is not "no", so the guardian is exercised to confirm those keys never
+# read as personal data.
+test_that("assert_data_protection passes at the pseudo patient tier under every org-unit tier combination", {
+  tiers <- c("no", "pseudo", "full")
+  grid <- expand.grid(department = tiers, hospital = tiers,
+                      country = tiers, world_bank_class = tiers,
+                      stringsAsFactors = FALSE)
+  for (i in seq_len(nrow(grid))) {
+    opts <- dhis2_dataset_options(
+      include_patient          = "pseudo",
+      include_department       = grid$department[i],
+      include_hospital         = grid$hospital[i],
+      include_country          = grid$country[i],
+      include_world_bank_class = grid$world_bank_class[i])
+    ds <- .schema_compliant_ds(opts)
+    expect_error(
+      neoipcr:::assert_data_protection(ds, opts), NA,
+      info = sprintf("dept=%s hosp=%s country=%s wbc=%s",
+                     grid$department[i], grid$hospital[i],
+                     grid$country[i], grid$world_bank_class[i]))
+  }
+})
+
+# The property the import's patient-id guard leans on: the pseudo patient
+# tier never carries the raw patient id, whatever the org-unit tiers. The
+# "full" control keeps the assertion from passing vacuously — the column
+# exists there, so its absence at pseudo is a real gate, not a misnaming.
+test_that("patients schema never carries patient_id at the pseudo tier, under every org-unit tier combination", {
+  tiers <- c("no", "pseudo", "full")
+  grid <- expand.grid(department = tiers, hospital = tiers,
+                      country = tiers, world_bank_class = tiers,
+                      stringsAsFactors = FALSE)
+  for (i in seq_len(nrow(grid))) {
+    base <- list(
+      include_department       = grid$department[i],
+      include_hospital         = grid$hospital[i],
+      include_country          = grid$country[i],
+      include_world_bank_class = grid$world_bank_class[i])
+    info <- sprintf("dept=%s hosp=%s country=%s wbc=%s",
+                    grid$department[i], grid$hospital[i],
+                    grid$country[i], grid$world_bank_class[i])
+
+    pseudo <- do.call(dhis2_dataset_options,
+                      c(list(include_patient = "pseudo"), base))
+    pseudo_cols <- names(
+      neoipcr:::compile_schema(neoipcr:::patients_cols, pseudo))
+    expect_false("patient_id" %in% pseudo_cols, info = info)
+
+    full <- do.call(dhis2_dataset_options,
+                    c(list(include_patient = "full"), base))
+    full_cols <- names(
+      neoipcr:::compile_schema(neoipcr:::patients_cols, full))
+    expect_true("patient_id" %in% full_cols, info = info)
+  }
+})

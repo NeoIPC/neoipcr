@@ -48,14 +48,19 @@ pro_main_code_de_id <- "surgMainCd1"
 # necrotizing enterocolitis and pneumonia stages, which the baseline program
 # lacks, so an import can hold NEC and HAP events at all. `procedure_codes`
 # adds the main ICHI-code data element to the surgical stage, which the
-# baseline program likewise lacks, so a form can carry its code.
+# baseline program likewise lacks, so a form can carry its code. `sex` gives
+# the baseline program's sex attribute its option set (by code, which the
+# baseline omits) with two options, so an import that selects sex reads it as a
+# factor rather than text; a real instance carries the option set, the baseline
+# graph does not.
 build_metadata_response <- function(version = "2.40.3.2",
                                     org_unit_attributes = FALSE,
                                     surveillance_end = FALSE,
                                     patient_eligibility = FALSE,
                                     reconciliation = FALSE,
                                     nec_hap = FALSE,
-                                    procedure_codes = FALSE) {
+                                    procedure_codes = FALSE,
+                                    sex = FALSE) {
   read_fx <- function(name)
     jsonlite::fromJSON(
       testthat::test_path("fixtures", name), simplifyVector = FALSE)
@@ -111,6 +116,23 @@ build_metadata_response <- function(version = "2.40.3.2",
   am <- read_fx("antimicrobials.json")
   md$options        <- c(md$options, am$options)
   md$optionGroupSets <- c(md$optionGroupSets, am$optionGroupSets)
+  # The sex option set: the baseline program's sex attribute names an option
+  # set by id only, so a selected sex never gains factor levels and stays text.
+  # Give it a code and two options here, on the same serialization path as every
+  # other fixture merge, so the reader pins sex to a factor as a real instance's
+  # option set would.
+  if (sex) {
+    tea <- md$programs[[1]]$programTrackedEntityAttributes
+    sex_at <- which(vapply(tea, function(a)
+      identical(a$trackedEntityAttribute$code, "NEOIPC_TEA_SEX"), logical(1)))
+    tea[[sex_at]]$trackedEntityAttribute$optionSet$code <- "NEOIPC_SEX"
+    md$programs[[1]]$programTrackedEntityAttributes <- tea
+    md$options <- c(md$options, list(
+      list(code = "M", displayName = "Male", displayFormName = "Male",
+           sortOrder = 1L, optionSet = list(id = "R2yCnsqxamL", code = "NEOIPC_SEX")),
+      list(code = "F", displayName = "Female", displayFormName = "Female",
+           sortOrder = 2L, optionSet = list(id = "R2yCnsqxamL", code = "NEOIPC_SEX"))))
+  }
   # The reconciliation and NEC/HAP fixtures both carry the shared
   # NEOIPC_YES_NO_NO_FOLLOWUP set, so its rows arrive twice when both
   # flags are on; DHIS2 lists each option once, and a reader that feeds

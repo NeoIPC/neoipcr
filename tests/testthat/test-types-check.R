@@ -77,13 +77,27 @@ test_that("assert_options_for shows a logical option value as code, not as a str
                "`include_test_data` is `FALSE`; need one of `TRUE`.", fixed = TRUE)
 })
 
-test_that("assert_hierarchy_pair takes a current dataset whose events sit at the pseudo tier", {
-  # `event_hierarchy_col()` (R/schema-events.R) materializes the pair
-  # only under `include_event = "full"`, so the legs being absent at
-  # that tier is the shape of a current import, not of an older one.
+test_that("assert_hierarchy_pair refuses a pre-pair dataset whose events sit at the pseudo tier", {
+  # `assert_hierarchy_pair()` demands the pair wherever the events table
+  # exists, at the pseudonymized tier as at the full one, since a
+  # pseudonymized events table carries both legs (R/types-check.R). A dataset
+  # written before the pair existed stripped its pseudonymized events to the
+  # bare `event_key`, and the calculations that group by the stay's side died
+  # deep inside; it is now refused at the entry with the re-import named.
   ds <- make_calc_test_ds()
   ds$metadata$dataset_options$include_event <- "pseudo"
   ds$events <- ds$events["event_key"]
+  cnd <- expect_error(
+    neoipcr:::assert_hierarchy_pair(ds, fn_name = "f"),
+    class = "neoipcr_missing_hierarchy_pair")
+  expect_match(conditionMessage(cnd), "event_department_key", fixed = TRUE)
+})
+
+test_that("assert_hierarchy_pair takes a pseudonymized dataset that carries the pair", {
+  # A pseudonymized events table carries both legs of every imported level,
+  # so a current one passes at that tier as it does at the full tier.
+  ds <- make_calc_test_ds()
+  ds$metadata$dataset_options$include_event <- "pseudo"
   expect_no_error(
     neoipcr:::assert_hierarchy_pair(ds, fn_name = "f"))
 })

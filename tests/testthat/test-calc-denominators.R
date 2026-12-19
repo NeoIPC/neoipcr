@@ -49,6 +49,35 @@ test_that("a stay's days stay with its department when the patient record stands
   expect_equal(risk_time$patient_days, c(45L, 70L))
 })
 
+test_that("get_risk_time refuses a dataset without the eligibility columns", {
+  # A pseudonymized import carries the patients' birth weight and total
+  # gestation days only where its `patient_columns` name them. Without them the
+  # newborn and preterm bins cannot be computed, so `get_risk_time()` refuses
+  # with the classed refusal that names the re-import, rather than failing deep
+  # inside the join.
+  ds <- make_test_ds()
+  ds$patients <- tibble::tibble(patient_key = 1L)
+  # Through get_risk_time() itself, not assert_eligibility_columns() directly:
+  # asserting the helper alone would stay green if get_risk_time stopped
+  # calling it and let the join read the missing columns.
+  cnd <- expect_error(
+    neoipcr:::get_risk_time(ds, use_cache = FALSE),
+    class = "neoipcr_unmet_import_options")
+  expect_match(conditionMessage(cnd), "birth_weight", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "total_gestation_days", fixed = TRUE)
+})
+
+test_that("assert_eligibility_columns takes a dataset that carries the eligibility columns", {
+  # The guard's accept branch on its own: every get_risk_time() call in this
+  # file on a fixture that names the columns exercises it end to end, so it is
+  # checked directly here rather than through a whole denominator build.
+  ds <- make_test_ds()
+  ds$patients <- tibble::tibble(
+    patient_key = 1L, birth_weight = 1200L, total_gestation_days = 180L)
+  expect_no_error(
+    neoipcr:::assert_eligibility_columns(ds, "get_risk_time"))
+})
+
 # --- Each patient's days of exposure ---
 
 exposure_ds <- make_exposure_patients_test_ds()
@@ -506,4 +535,36 @@ test_that("a dataset without entries gives empty receiving counts", {
   expect_s3_class(sub, "tbl_df")
   expect_equal(nrow(sub), 0L)
   expect_true(all(c("code", "patient_key") %in% names(sub)))
+})
+
+# --- The calculations on a genuinely narrowed pseudonymized import ---
+
+test_that("a pseudonymized import keeps the columns the calculations read, without identifiers", {
+  # `make_pseudo_calc_test_ds()` narrows every tibble through its own
+  # pseudonymized schema. It must keep what the calculations need — the
+  # substance code and days for the exposure days, the five resistance
+  # markers for the infectious-agent tables, the form status so an open form is
+  # not read as complete, and both legs of each hierarchy level — and hold no
+  # identifier: no raw patient id, no DHIS2 event id. Each of these columns is
+  # absent before the tier change that admits it, so the shape assertions fail
+  # without that change.
+  ds <- make_pseudo_calc_test_ds()
+  expect_true(all(c("substance_code", "days") %in% names(ds$substanceDays)))
+  expect_true(all(c("3gcr", "car", "cor", "mrsa", "vre") %in%
+                    names(ds$infectiousAgentFindings)))
+  expect_true("status" %in% names(ds$events))
+  expect_true(all(c("event_department_key", "enrollment_department_key") %in%
+                    names(ds$events)))
+  expect_false("patient_id" %in% names(ds$patients))
+  expect_false("event" %in% names(ds$events))
+})
+
+test_that("the reference and department calculations run on the pseudonymized import", {
+  # The tier change is faithful only if the calculations run on a narrowed
+  # import, not a full one wearing pseudo options. Each entry runs over the
+  # days, markers, and status the narrowed import now carries and refuses no
+  # column it is entitled to read.
+  ds <- make_pseudo_calc_test_ds()
+  expect_no_error(calculate_reference_data(ds, use_cache = FALSE))
+  expect_no_error(calculate_department_data(ds, use_cache = FALSE))
 })

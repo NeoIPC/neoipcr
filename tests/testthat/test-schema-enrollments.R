@@ -10,11 +10,9 @@ test_that("enrollments_cols: 'no' mode returns 0x0 via the entity gate", {
   expect_equal(nrow(schema), 0L)
 })
 
-test_that("enrollments_cols: 'pseudo' mode is strictly enrollment_key only", {
+test_that("enrollments_cols: 'pseudo' mode carries the key plus what the calculations read", {
   opts <- dhis2_dataset_options(
     include_enrollment       = "pseudo",
-    # Every orthogonal gate is open, yet pseudo stays 1-col because
-    # every non-PK atom compounds with `include_enrollment == "full"`.
     include_patient          = "full",
     include_dhis2_ids        = c("enrollments", "patients"),
     include_incomplete       = "enrollments",
@@ -26,7 +24,18 @@ test_that("enrollments_cols: 'pseudo' mode is strictly enrollment_key only", {
     include_country          = "full",
     include_world_bank_class = "full")
   schema <- neoipcr:::compile_schema(neoipcr:::enrollments_cols, opts)
-  expect_identical(names(schema), "enrollment_key")
+  # With incomplete enrolments imported, "pseudo" carries the key, the
+  # patient link, the admission date, the status, and the four
+  # organisation-unit keys — and nothing that identifies a stay.
+  expect_identical(
+    names(schema),
+    c("enrollment_key", "patient_key", "enrolledAt", "status",
+      "department_key", "hospital_key", "country_key",
+      "world_bank_class_key"))
+  for (id in c("enrollment", "followUp", "createdBy", "updatedBy",
+               "completedBy", "storedBy", "occurredAt", "createdAt",
+               "updatedAt", "completedAt", "deleted", "isTest"))
+    expect_false(id %in% names(schema))
 })
 
 test_that("enrollments_cols: 'full' minimal — enrollment_key + patient_key + enrolledAt + followUp", {
@@ -217,9 +226,24 @@ test_that("make_test_enrollments output matches enrollments_cols schema (full mo
 })
 
 test_that("make_test_enrollments output matches enrollments_cols schema (pseudo mode)", {
-  opts <- dhis2_dataset_options(include_enrollment = "pseudo")
+  fixture_opts <- list(
+    include_enrollment       = "pseudo",
+    include_patient          = "full",
+    include_incomplete       = character(),
+    include_dhis2_ids        = character(),
+    include_department       = "pseudo",
+    include_hospital         = "pseudo",
+    include_country          = "pseudo",
+    include_world_bank_class = "pseudo")
+  opts <- do.call(dhis2_dataset_options, fixture_opts)
   schema <- neoipcr:::compile_schema(neoipcr:::enrollments_cols, opts)
-  fixture <- make_test_enrollments(n = 2, include_enrollment = "pseudo")
+  fixture <- do.call(make_test_enrollments, c(list(n = 2), fixture_opts))
   expect_schema_matches(fixture, schema)
-  expect_identical(names(fixture), "enrollment_key")
+  # Pseudo narrows to the key plus the link, admission date, and the
+  # four organisation-unit keys; with no incomplete opt-in, no status.
+  expect_identical(
+    names(fixture),
+    c("enrollment_key", "patient_key", "enrolledAt",
+      "department_key", "hospital_key", "country_key",
+      "world_bank_class_key"))
 })

@@ -18,14 +18,15 @@ test_that("patient_attribute_cols(trackable = FALSE) emits base atom only", {
   expect_identical(purrr::map_chr(cols, "name"), "inactive")
 })
 
-test_that("patient_attribute_cols gates every atom by include_patient == 'full'", {
+test_that("patient_attribute_cols admits a selected attribute under 'pseudo' and keeps its per-TEA companions 'full'-only", {
   cols <- neoipcr:::patient_attribute_cols("sex", factor(),
     factor_levels = character(), levels_source = "data")
   # Open every orthogonal companion-column gate so the for-loop
-  # iterates under a full-permissive opts. The companions have
-  # *additional* predicates (include_user for _storedBy,
-  # include_timestamps for the two timestamps); those are tested
-  # separately below.
+  # iterates under a permissive opts. The companions have *additional*
+  # predicates (include_user for _storedBy, include_timestamps for the
+  # two timestamps); those are tested separately below. The base atom
+  # follows the widened patient tier (present at "pseudo"); the three
+  # per-TEA companions stay gated to "full".
   opts_no     <- dhis2_dataset_options(include_patient    = "no",
                                        patient_columns    = "sex",
                                        include_user       = "full",
@@ -38,7 +39,10 @@ test_that("patient_attribute_cols gates every atom by include_patient == 'full'"
                                        patient_columns    = "sex",
                                        include_user       = "full",
                                        include_timestamps = TRUE)
-  for (c in cols) {
+  expect_false(cols[[1]]$include_when(opts_no))
+  expect_true(cols[[1]]$include_when(opts_pseudo))
+  expect_true(cols[[1]]$include_when(opts_full))
+  for (c in cols[-1]) {
     expect_false(c$include_when(opts_no))
     expect_false(c$include_when(opts_pseudo))
     expect_true(c$include_when(opts_full))
@@ -155,13 +159,16 @@ test_that("patients_cols: 'no' mode returns 0x0 via the entity gate", {
   expect_equal(nrow(schema), 0L)
 })
 
-test_that("patients_cols: 'pseudo' mode is strictly patient_key only", {
+test_that("patients_cols: 'pseudo' carries the key plus every selected attribute and no companion", {
   opts <- dhis2_dataset_options(
     include_patient = "pseudo",
-    # Even with every orthogonal opt-in set, pseudo stays 1-col —
-    # compound predicates on every non-PK atom AND against
-    # include_patient == "full".
-    patient_columns          = c("id", "sex", "birth_weight"),
+    # The widened pseudo tier admits every `patient_columns` token but
+    # "id". Every orthogonal id / user / timestamp / hierarchy opt-in is
+    # set, and only the selected attributes ride: the entity-level id,
+    # user and timestamp columns, the per-TEA companions, the
+    # `department_key` link and the inherited hierarchy keys all stay
+    # gated to `include_patient == "full"`.
+    patient_columns          = c("sex", "birth_weight"),
     include_dhis2_ids        = "patients",
     include_user             = "full",
     include_timestamps       = TRUE,
@@ -169,6 +176,64 @@ test_that("patients_cols: 'pseudo' mode is strictly patient_key only", {
     include_hospital         = "full",
     include_country          = "full",
     include_world_bank_class = "full")
+  schema <- neoipcr:::compile_schema(neoipcr:::patients_cols, opts)
+  # `department_key` rides at "pseudo" too (a surrogate org-unit key, its own
+  # `include_department` gate open here); the id, the entity-level user /
+  # timestamp columns, the per-TEA companions and the inherited hierarchy
+  # keys do not.
+  expect_setequal(names(schema),
+                  c("patient_key", "sex", "birth_weight", "department_key"))
+})
+
+test_that("patients_cols: 'pseudo' carries department_key wherever a department tier is present, never under 'no'", {
+  full <- neoipcr:::compile_schema(
+    neoipcr:::patients_cols,
+    dhis2_dataset_options(include_patient = "pseudo",
+                          include_department = "full"))
+  expect_true("department_key" %in% names(full))
+  # A pseudonymized department is still a department tier: the key is the
+  # surrogate an exception list's records join on within their department.
+  pseudo_dept <- neoipcr:::compile_schema(
+    neoipcr:::patients_cols,
+    dhis2_dataset_options(include_patient = "pseudo",
+                          include_department = "pseudo"))
+  expect_true("department_key" %in% names(pseudo_dept))
+  none <- neoipcr:::compile_schema(
+    neoipcr:::patients_cols,
+    dhis2_dataset_options(include_patient = "pseudo",
+                          include_department = "no"))
+  expect_false("department_key" %in% names(none))
+})
+
+test_that("patients_cols: 'pseudo' carries patient_id only while an exception list is resolved", {
+  no_list <- neoipcr:::compile_schema(
+    neoipcr:::patients_cols,
+    dhis2_dataset_options(include_patient = "pseudo"))
+  expect_false("patient_id" %in% names(no_list))
+  # The schema admits the id only for `resolve_validation_exceptions()`; the
+  # import reads it for that matching and drops it before the dataset
+  # returns, so a returned pseudonymized dataset never carries it.
+  list_opts <- dhis2_dataset_options(
+    include_patient          = "pseudo",
+    include_invalid_patients = tibble::tibble(
+      RULE_ID           = integer(),
+      NEOIPC_PATIENT_ID = character(),
+      ENROLMENT_DATE    = as.Date(character()),
+      EVENT_TYPE        = character(),
+      EVENT_DATE        = as.Date(character())))
+  with_list <- neoipcr:::compile_schema(neoipcr:::patients_cols, list_opts)
+  expect_true("patient_id" %in% names(with_list))
+})
+
+test_that("patients_cols: 'pseudo' with an empty selection carries the key alone", {
+  # Empty `patient_columns` expands to every choice only at "full". At
+  # "pseudo" it selects nothing, so the tibble stays key-only even with
+  # the orthogonal opt-ins open.
+  opts <- dhis2_dataset_options(
+    include_patient    = "pseudo",
+    include_user       = "full",
+    include_timestamps = TRUE,
+    include_dhis2_ids  = "patients")
   schema <- neoipcr:::compile_schema(neoipcr:::patients_cols, opts)
   expect_identical(names(schema), "patient_key")
 })
@@ -397,9 +462,15 @@ test_that("make_test_patients output matches patients_cols schema (full mode, al
 })
 
 test_that("make_test_patients output matches patients_cols schema (pseudo mode)", {
-  opts <- dhis2_dataset_options(include_patient = "pseudo")
+  opts <- dhis2_dataset_options(include_patient = "pseudo",
+                                include_department = "no")
   schema <- neoipcr:::compile_schema(neoipcr:::patients_cols, opts)
-  fixture <- make_test_patients(n = 2, include_patient = "pseudo")
+  # The same empty selection and department tier the schema compiles from:
+  # at "pseudo" with no department tier, no attribute is requested, so both
+  # the schema and the fixture stay key-only.
+  fixture <- make_test_patients(n = 2, include_patient = "pseudo",
+                                patient_columns = character(),
+                                include_department = "no")
   expect_schema_matches(fixture, schema)
   expect_identical(names(fixture), "patient_key")
 })

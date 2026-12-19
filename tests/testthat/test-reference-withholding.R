@@ -376,6 +376,96 @@ test_that("a patient column the reference calculation reads is required of every
     ds(both, opts = list(include_ineligible_patients = TRUE))))
 })
 
+test_that("a class or range edition computes the same report on a pseudonymized import", {
+  # The pseudonymized tiers carry everything the reference calculation bins and
+  # joins but the identifiers only the full tier adds, so the same three stays
+  # read through the pseudonymized schemas must answer for the same report: a
+  # protection tier withholds who, never a computed figure. Both the birth-weight
+  # class and the gestational-age range editions run on a patient table that is
+  # narrower yet still holds the two columns the calculation reads, brought by the
+  # import's `patient_columns` opt-in. Two metadata slots differ by construction and
+  # are set aside before the comparison: `metadata$calculated`, the moment each call
+  # records, and `metadata$dataset_options`, the tier each import declares. Among
+  # what remains, every reference table, count, and metadata slot agrees; the one
+  # further difference is `metadata$countries`: the full report carries the country
+  # its benchmark was read against with its display name and World Bank class, and
+  # the pseudonymized report holds `NULL` there because that tier withholds both
+  # readable columns. The benchmark itself is the same one, because the selection
+  # keys on `world_bank_class_key`, which the pseudonymized schema keeps, so no rate
+  # moves.
+  editions <- list(
+    class = list(birth_weight_from = 1000L, birth_weight_to = 1499L),
+    range = list(gestational_age_from = 26L, gestational_age_to = 31L))
+
+  raw_full <- make_calc_test_ds()
+  x_full <- neoipcr:::filter_dataset(raw_full, raw_full$metadata$dataset_options)
+  raw_pseudo <- make_pseudo_calc_test_ds()
+  x_pseudo <- neoipcr:::filter_dataset(raw_pseudo, raw_pseudo$metadata$dataset_options)
+
+  # The pseudonymized import is genuinely narrowed and still carries both columns
+  # the calculation reads: not a full import wearing pseudo options.
+  expect_false("patient_id" %in% names(x_pseudo$patients))
+  expect_true(all(c("birth_weight", "total_gestation_days") %in% names(x_pseudo$patients)))
+
+  # The differing slot is pinned to its exact value at each tier before the rest of
+  # the report is compared, so the difference is asserted rather than dropped from
+  # the comparison. That value is the same for both editions: the one row the
+  # benchmark was read against, holding the country's display name and World Bank
+  # class in its two columns.
+  for (edition in editions) {
+    full_report <- calculate_reference_data(x_full, edition = edition, use_cache = FALSE)
+    pseudo_report <- calculate_reference_data(x_pseudo, edition = edition, use_cache = FALSE)
+    full_report$metadata$calculated <- NULL
+    pseudo_report$metadata$calculated <- NULL
+    full_report$metadata$dataset_options <- NULL
+    pseudo_report$metadata$dataset_options <- NULL
+
+    expect_null(pseudo_report$metadata$countries)
+    expect_s3_class(full_report$metadata$countries, "neoipcr_enr")
+    expect_identical(dim(full_report$metadata$countries), c(1L, 2L))
+    expect_identical(as.character(full_report$metadata$countries$name), "Country 2")
+    expect_identical(as.character(full_report$metadata$countries$wb_class), "LM")
+
+    rest_full <- full_report
+    rest_pseudo <- pseudo_report
+    rest_full$metadata$countries <- NULL
+    rest_pseudo$metadata$countries <- NULL
+    expect_identical(rest_pseudo, rest_full)
+  }
+})
+
+test_that("the reference route refuses an import missing a column it reads, at either tier", {
+  # The column check is driven by the patient table, never the protection tier, so
+  # a pseudonymized import that did not opt into a column the calculation bins on
+  # is refused exactly as a full import missing one, both naming the missing
+  # column. The tier guard runs ahead of the column check and accepts both tiers,
+  # so an import that reaches the column check is refused there whatever its tier.
+  edition <- list(birth_weight_from = 1000L, birth_weight_to = 1499L)
+  raw_full <- make_calc_test_ds()
+  x_full <- neoipcr:::filter_dataset(raw_full, raw_full$metadata$dataset_options)
+  raw_pseudo <- make_pseudo_calc_test_ds()
+  x_pseudo <- neoipcr:::filter_dataset(raw_pseudo, raw_pseudo$metadata$dataset_options)
+
+  for (drop in c("birth_weight", "total_gestation_days")) {
+    narrowed_pseudo <- x_pseudo
+    narrowed_pseudo$patients[[drop]] <- NULL
+    narrowed_full <- x_full
+    narrowed_full$patients[[drop]] <- NULL
+    pseudo_err <- expect_error(
+      calculate_reference_data(narrowed_pseudo, edition = edition, use_cache = FALSE),
+      class = "neoipcr_unmet_import_options")
+    full_err <- expect_error(
+      calculate_reference_data(narrowed_full, edition = edition, use_cache = FALSE),
+      class = "neoipcr_unmet_import_options")
+    expect_match(conditionMessage(pseudo_err), "which the import does not carry",
+                 fixed = TRUE)
+    expect_match(conditionMessage(pseudo_err), drop, fixed = TRUE)
+    expect_match(conditionMessage(full_err), "which the import does not carry",
+                 fixed = TRUE)
+    expect_match(conditionMessage(full_err), drop, fixed = TRUE)
+  }
+})
+
 test_that("a gestational-age range narrows by completed weeks, at every edge", {
   # A coverage pin over the same narrowing the class test pins, for the
   # gestational-age side: the fixture days, week edges, equality, and the text
@@ -730,20 +820,27 @@ test_that("calculate_reference_data refuses an import whose patient column it la
   }
 })
 
-test_that("a pseudonymized patient tier is refused for a reference calculation", {
+test_that("an import without patient records is refused for a reference calculation", {
   # The reference calculation reads `birth_weight` and `total_gestation_days`
-  # from the patient table on every run, which the pseudonymized tier does not
-  # carry: the gate names `include_patient` before a table is read, edition or
-  # no edition. The fixture's tables stay full-shaped so nothing but the gate
-  # could refuse this run.
+  # from the patient table on every run; an import at `include_patient = "no"`
+  # holds no patient records, so the gate names `include_patient` before a
+  # table is read, edition or no edition. The pseudonymized tier carries both
+  # columns through `patient_columns`, which the route's column check verifies
+  # (the equivalence and column-refusal tests above), so what this gate refuses
+  # is only the absent records. The fixture's tables stay full-shaped, and the
+  # table builders below the gate would refuse `"no"` too, so the refusal is
+  # pinned to `calculate_reference_data()`'s own header to be sure it is the
+  # route's gate that refuses, not a builder reached past it.
   x <- make_calc_test_ds()
-  x$metadata$dataset_options$include_patient <- "pseudo"
+  x$metadata$dataset_options$include_patient <- "no"
   for (edition in list(NULL,
                        list(birth_weight_from = 1000L, birth_weight_to = 1499L))) {
     err <- expect_error(
       calculate_reference_data(x, edition = edition, use_cache = FALSE),
       class = "neoipcr_unmet_import_options")
+    expect_match(conditionMessage(err), "calculate_reference_data", fixed = TRUE)
     expect_match(conditionMessage(err), "include_patient", fixed = TRUE)
+    expect_match(conditionMessage(err), "patient records on every run", fixed = TRUE)
   }
 })
 

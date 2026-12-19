@@ -6,7 +6,13 @@ NULL
 # Third fact-layer entity. Follows the three-mode `include_event`
 # contract:
 #   "no"     — 0×0 (via the entity gate).
-#   "pseudo" — strictly `event_key` only.
+#   "pseudo" — `event_key` plus what the calculations read: `occurredAt`
+#              (the date), `event_type_key` (the type), `infection_rank`,
+#              `status` where incomplete event forms are imported, the link
+#              to the enrolment and the patient, and the two
+#              organisation-unit hierarchy-key sets (both `event_*` and
+#              `enrollment_*` of the four levels). Each key is gated by
+#              its own `include_*` not being `"no"`.
 #   "full"   — `event_key`, `event` (id-opt-in via `"events" %in%
 #              include_dhis2_ids`), `occurredAt`, `infection_rank`,
 #              `status` (gated on
@@ -47,9 +53,13 @@ NULL
 # need the flag on events (same pattern as on enrollments) don't have
 # to detour through `metadata$departments`.
 #
-# Every non-PK atom predicate ANDs against `include_event == "full"`
-# so pseudo mode narrows strictly to `event_key`. The entity gate
-# closes "no" mode.
+# Each non-PK atom predicate carries `include_event`. The columns the
+# pseudonymized calculation tier reads — `occurredAt`, `event_type_key`,
+# `infection_rank`, the two links, and the hierarchy keys — gate on
+# `include_event != "no"` so they survive "pseudo", as does `status` when the
+# caller opts in to incomplete event forms. The DHIS2 id,
+# `isTest`, user fields, timestamps, `followup`, and `deleted`
+# keep `== "full"` and stay out. The entity gate closes "no" mode.
 
 # Direct-materialization helper for event hierarchy keys.
 #
@@ -71,7 +81,7 @@ event_hierarchy_col <- function(col_name, opts_key, type = integer())
   schema_col(
     col_name, type,
     include_when = \(opts)
-      opts$include_event == "full" &&
+      opts$include_event != "no" &&
       opts[[opts_key]] != "no"
   )
 }
@@ -91,7 +101,7 @@ events_cols <- with_entity_gate(
     # `occurredAt` string to Date in the reader).
     schema_col(
       "occurredAt", as.Date(character()),
-      include_when = \(opts) opts$include_event == "full"
+      include_when = \(opts) opts$include_event != "no"
     ),
 
     # The rank the import gives a patient record's infection forms by
@@ -105,18 +115,21 @@ events_cols <- with_entity_gate(
     # the id themselves are kept.
     schema_col(
       "infection_rank", integer(),
-      include_when = \(opts) opts$include_event == "full"
+      include_when = \(opts) opts$include_event != "no"
     ),
 
     # `status` is protocol-fixed with six levels (covers completed and
     # every pre-completion state). Only present when the caller opted
-    # in to incomplete events; otherwise every row is COMPLETED by
-    # construction (API filter), and the column is omitted.
+    # in to incomplete event forms; otherwise every row is COMPLETED by
+    # construction (API filter), and the column is omitted. It survives
+    # the pseudonymized tier under that opt-in: the form's state is no
+    # identifier, and without it an open form kept by the opt-in could be
+    # read as completed.
     schema_col(
       "status", factor(),
       factor_levels = c(
         "ACTIVE", "COMPLETED", "VISITED", "SCHEDULE", "OVERDUE", "SKIPPED"),
-      include_when  = \(opts) opts$include_event == "full" &&
+      include_when  = \(opts) opts$include_event != "no" &&
                               "events" %in% opts$include_incomplete
     ),
 
@@ -128,15 +141,15 @@ events_cols <- with_entity_gate(
     schema_col(
       "event_type_key", factor(),
       factor_levels = c("adm", "pro", "bsi", "nec", "ssi", "hap", "end"),
-      include_when  = \(opts) opts$include_event == "full"
+      include_when  = \(opts) opts$include_event != "no"
     ),
 
     # Link FK to enrollments. Gated by both sides: events exists AND
-    # enrollments exists. Under pseudo-event, the link is dropped
-    # (strict 1-col progression).
+    # enrollments exists. The link survives "pseudo", which the
+    # pseudonymized calculation tier joins through.
     schema_col(
       "enrollment_key", integer(),
-      include_when = \(opts) opts$include_event == "full" &&
+      include_when = \(opts) opts$include_event != "no" &&
                              opts$include_enrollment != "no"
     ),
 
@@ -147,7 +160,7 @@ events_cols <- with_entity_gate(
     # without going through enrollments read it here.
     schema_col(
       "patient_key", integer(),
-      include_when = \(opts) opts$include_event == "full" &&
+      include_when = \(opts) opts$include_event != "no" &&
                              opts$include_patient != "no"
     ),
 

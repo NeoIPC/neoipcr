@@ -1307,6 +1307,178 @@ make_calc_test_ds <- function(include = character()) {
     substanceDays       = make_test_substance_days(c(2L, 5L, 8L)))
 }
 
+# The same three stays, three departments, and nine forms as
+# `make_calc_test_ds()`, read through the pseudonymized tiers rather than the
+# full ones: each tibble is narrowed through its own pseudonymized schema, so
+# the calculations run on a genuinely narrowed dataset, not a full one wearing
+# pseudo options. The patients opt in to the two eligibility
+# columns `get_risk_time()` bins on; every other column the pseudonymized
+# calculations need (the substance code and days, the five resistance markers,
+# the status of an open form, both legs of each hierarchy level) arrives
+# because the pseudonymized schema keeps it. `birth_weight` and
+# `total_gestation_days` arrive only because `patient_columns` names them:
+# without that opt-in the same dataset makes `get_risk_time()` refuse.
+# `enrollment_department_key` places the three stays' departments, defaulting to
+# the imported departments 1, 1, 2; a caller moves one stay elsewhere.
+make_pseudo_calc_test_ds <- function(enrollment_department_key = c(1L, 1L, 2L)) {
+  dsopt <- dhis2_dataset_options(
+    include_department       = "pseudo",
+    include_hospital         = "pseudo",
+    include_country          = "pseudo",
+    include_world_bank_class = "pseudo",
+    include_patient          = "pseudo",
+    patient_columns          = c("birth_weight", "gestational_age"),
+    include_enrollment       = "pseudo",
+    include_event            = "pseudo",
+    include_incomplete       = "events")
+
+  md <- read_test_metadata(dataset_options = dsopt)
+  md$departments      <- make_test_metadata_departments(
+    include_department = "pseudo", include_hospital = "pseudo",
+    include_country = "pseudo", include_world_bank_class = "pseudo",
+    include_dhis2_ids = character())
+  md$hospitals        <- make_test_metadata_hospitals(
+    include_hospital = "pseudo", include_country = "pseudo",
+    include_world_bank_class = "pseudo", include_dhis2_ids = character())
+  md$countries        <- make_test_metadata_countries(
+    include_country = "pseudo", include_world_bank_class = "pseudo")
+  md$worldBankClasses <- make_test_metadata_wb_classes(
+    include_world_bank_class = "pseudo")
+  md$eventTypes       <- make_test_metadata_event_types()
+  md$dataset_options  <- dsopt
+
+  patients <- make_test_patients(3,
+    include_patient  = "pseudo",
+    patient_columns  = c("birth_weight", "gestational_age"),
+    birth_weight     = c(800L, 1200L, 2500L),
+    gest_age         = c("25+0", "30+0", "36+0"),
+    total_gestation_days = c(175L, 210L, 252L),
+    department_key   = c(1L, 1L, 2L),
+    include_hospital = "pseudo", include_country = "pseudo",
+    include_world_bank_class = "pseudo")
+
+  enrollments <- make_test_enrollments(3,
+    patient_keys   = 1:3,
+    include_enrollment = "pseudo", include_patient = "pseudo",
+    department_key = enrollment_department_key,
+    enrolledAt     = as.Date(c("2024-01-01", "2024-01-05", "2024-01-10")),
+    include_hospital = "pseudo", include_country = "pseudo",
+    include_world_bank_class = "pseudo")
+
+  events <- make_test_events(
+    n               = 9,
+    enrollment_keys = c(1,1,1, 2,2,2, 3,3,3),
+    patient_keys    = c(1,1,1, 2,2,2, 3,3,3),
+    event_type_keys = c("adm","end","bsi", "adm","end","pro", "adm","end","bsi"),
+    occurredAt      = as.Date(c(
+      "2024-01-01","2024-01-15","2024-01-08",
+      "2024-01-05","2024-01-20","2024-01-12",
+      "2024-01-10","2024-01-25","2024-01-18")),
+    department_key  = c(1,1,1, 1,1,1, 2,2,2),
+    include_event   = "pseudo", include_enrollment = "pseudo",
+    include_patient = "pseudo", include_incomplete = "events",
+    include_hospital = "pseudo", include_country = "pseudo",
+    include_world_bank_class = "pseudo")
+
+  make_test_ds(
+    metadata            = md,
+    patients            = patients,
+    enrollments         = enrollments,
+    events              = events,
+    admissionData       = make_test_admission_data(c(1L, 4L, 7L), include_event = "pseudo"),
+    surveillanceEndData = make_test_surveillance_end_data(c(2L, 5L, 8L),
+      patient_days = c(15L, 16L, 16L), include_event = "pseudo"),
+    sepsisData          = make_test_sepsis_data(c(3L, 9L),
+      dol = c(8L, 9L), los = c(7L, 8L),
+      dev_ass = factor(c("1", "0")), include_event = "pseudo"),
+    surgeryData         = make_test_surgery_data(6L, include_event = "pseudo"),
+    infectiousAgentFindings = make_test_iaf(c(3L, 9L),
+      pathogen_key = c(1L, 503L), include_event = "pseudo"),
+    substanceDays       = make_test_substance_days(c(2L, 5L, 8L),
+      include_event = "pseudo"))
+}
+
+# `make_pseudo_calc_test_ds()` with stay 3 standing in an organisation unit
+# (`department_key` 99) that the departments metadata never imported, and its
+# patient record still in department 2. Read through the pseudonymized tiers,
+# the stay's enrolment carries `department_key` only because the tier admits it
+# -- the precondition that lets the post-filter's department step drop it at
+# this tier exactly as it does at the full tier.
+make_pseudo_foreign_stay_ds <- function() {
+  make_pseudo_calc_test_ds(enrollment_department_key = c(1L, 1L, 99L))
+}
+
+# A pseudonymized dataset for the surgical pathway: two clean-contaminated
+# abdominal procedures, each with a superficial SSI ten days later on its own
+# patient, across two departments. Every tibble is read through the
+# pseudonymized tiers, so the raw `event` identifier drops and no patient
+# attribute is carried -- what makes this a genuinely narrowed import and not a
+# full one wearing pseudo options. Both stays are active, so the
+# cancelled-stay exclusion excludes none.
+make_pseudo_ssi_ds <- function() {
+  dsopt <- dhis2_dataset_options(
+    include_department       = "pseudo",
+    include_hospital         = "pseudo",
+    include_country          = "pseudo",
+    include_world_bank_class = "pseudo",
+    include_patient          = "pseudo",
+    include_enrollment       = "pseudo",
+    include_event            = "pseudo",
+    include_incomplete       = "events")
+
+  md <- read_test_metadata(dataset_options = dsopt)
+  md$departments      <- make_test_metadata_departments()
+  md$hospitals        <- make_test_metadata_hospitals()
+  md$countries        <- make_test_metadata_countries()
+  md$worldBankClasses <- make_test_metadata_wb_classes()
+  md$eventTypes       <- make_test_metadata_event_types()
+  md$dataset_options  <- dsopt
+
+  patients <- make_test_patients(2,
+    include_patient  = "pseudo",
+    patient_columns  = character(0),
+    department_key   = c(1L, 2L),
+    include_hospital = "pseudo", include_country = "pseudo",
+    include_world_bank_class = "pseudo")
+
+  enrollments <- make_test_enrollments(2,
+    patient_keys   = 1:2,
+    include_enrollment = "pseudo", include_patient = "pseudo",
+    department_key = c(1L, 2L),
+    enrolledAt     = as.Date(c("2024-01-01", "2024-01-01")),
+    include_hospital = "pseudo", include_country = "pseudo",
+    include_world_bank_class = "pseudo")
+
+  # Each stay holds one clean-contaminated abdominal procedure (events 1 and 3)
+  # and one superficial SSI ten days later within its window (events 2 and 4).
+  events <- make_test_events(
+    n               = 4,
+    enrollment_keys = c(1, 1, 2, 2),
+    patient_keys    = c(1, 1, 2, 2),
+    event_type_keys = c("pro", "ssi", "pro", "ssi"),
+    occurredAt      = as.Date("2024-01-01") + c(5L, 15L, 5L, 15L),
+    department_key  = c(1, 1, 2, 2),
+    include_event   = "pseudo", include_enrollment = "pseudo",
+    include_patient = "pseudo", include_incomplete = "events",
+    include_hospital = "pseudo", include_country = "pseudo",
+    include_world_bank_class = "pseudo")
+
+  make_test_ds(
+    metadata = md,
+    patients = patients,
+    enrollments = enrollments,
+    events = events,
+    surgeryData = make_test_surgery_data(
+      c(1L, 3L),
+      main_procedure_code = rep("PAK.FC.AA", 2),
+      wound_class = factor(c("2", "2"), levels = c("1", "2", "3", "4")),
+      primary_closure = c(TRUE, TRUE), implant = c(FALSE, FALSE),
+      include_event = "pseudo"),
+    ssiData = make_test_ssi_data(
+      c(2L, 4L), infection_type = attrib_ssi_type(c("1", "1")),
+      infection_present = rep(FALSE, 2), include_event = "pseudo"))
+}
+
 # A calculation fixture of one stay with the hierarchy pair at its widest
 # spread: the patient record stands in department 1, the stay, its admission,
 # and its surveillance end in department 2, and its one sepsis and its one
@@ -1971,8 +2143,12 @@ make_exposure_pseudo_patient_test_ds <- function() {
     include_enrollment = "full",
     include_event      = "full")
 
+  # The pseudonymized patient tier refuses "id" in `patient_columns`, and the
+  # exposed-patient figures read no patient attribute, so this opts in to none
+  # (the builder default names "id").
   patients <- make_test_patients(2,
-    include_patient = "pseudo",
+    include_patient  = "pseudo",
+    patient_columns  = character(),
     include_department = "full")
 
   enrollments <- make_test_enrollments(

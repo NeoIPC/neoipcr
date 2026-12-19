@@ -17,7 +17,17 @@ get_events_request <- function(req_base, dataset_options, programId)
     req_base <- req_base |>
     httr2::req_url_query(status = "COMPLETED")
 
-  if(!("enrollments" %in% dataset_options$include_incomplete))
+  # The events endpoint filters an event by its ENROLMENT's program status:
+  # `programStatus` reaches `JdbcEventStore` as `pi.status = :program_status`
+  # (`TrackerEventCriteriaMapper.java:209` to `JdbcEventStore.java:1218-1221`,
+  # DHIS2 2.40.12), so a pin to `COMPLETED` leaves out every event of a
+  # cancelled or open stay. The enrolment read already fetches every status and
+  # narrows on return, and `read_events()` joins the events to those returned
+  # enrolments, so where an open or a cancelled stay is asked for this request
+  # carries no completed-status pin and keeps only the returned stays' events.
+  wants_incomplete <- "enrollments" %in% dataset_options$include_incomplete
+  wants_cancelled <- isTRUE(dataset_options$include_cancelled_enrollments)
+  if (!wants_incomplete && !wants_cancelled)
     req_base <- req_base |>
     httr2::req_url_query(programStatus = "COMPLETED")
 

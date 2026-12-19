@@ -6,7 +6,12 @@ NULL
 # Second fact-layer entity. Follows the three-mode `include_enrollment`
 # contract:
 #   "no"     — 0×0 (via the entity gate).
-#   "pseudo" — strictly `enrollment_key` only.
+#   "pseudo" — `enrollment_key` plus what the calculations read:
+#              `patient_key` (the link to patients), `enrolledAt` (the
+#              admission date), the four organisation-unit keys
+#              (`department_key`, `hospital_key`, `country_key`,
+#              `world_bank_class_key`), and `status` where incomplete or
+#              cancelled enrolments are imported.
 #   "full"   — `enrollment_key`, `enrollment` (id-opt-in via
 #              `"enrollments" %in% include_dhis2_ids`), `patient_key`
 #              (link FK to patients, gated on `include_patient`),
@@ -33,9 +38,12 @@ NULL
 # fields are gated by `include_user != "no"`; all timestamps are gated
 # by `isTRUE(include_timestamps)`.
 #
-# Every non-PK atom predicate ANDs against `include_enrollment ==
-# "full"` so pseudo mode narrows strictly to `enrollment_key`. The
-# entity gate closes "no" mode.
+# Each non-PK atom predicate carries `include_enrollment`. The columns
+# the pseudonymized calculation tier reads — `patient_key`, `enrolledAt`,
+# `status`, and all four organisation-unit keys — gate on
+# `include_enrollment != "no"` so they survive "pseudo"; DHIS2 ids,
+# `followUp`, user fields, timestamps, `deleted`, and `isTest` keep
+# `== "full"` and stay out. The entity gate closes "no" mode.
 
 # Direct-materialization helper for enrollment hierarchy keys.
 #
@@ -50,14 +58,20 @@ NULL
 # full-chain case, silently breaking every such consumer.
 #
 # The key still goes away under `include_<X> = "no"` (removed from
-# every tibble) and `include_enrollment != "full"` (pseudo
-# enrollments strictly 1-col).
-enrollment_hierarchy_col <- function(col_name, opts_key, type = integer())
+# every tibble), and under `include_enrollment` below the tier the key
+# admits. `admit_pseudo` lets an organisation-unit key survive
+# `include_enrollment = "pseudo"` for the pseudonymized calculation
+# tier; all four keys are declared with it, since a surrogate key of an
+# organisation unit is not personal data and `get_countries_with_wb_class()`
+# reads `country_key` off the enrolments.
+enrollment_hierarchy_col <- function(
+    col_name, opts_key, type = integer(), admit_pseudo = FALSE)
 {
   schema_col(
     col_name, type,
     include_when = \(opts)
-      opts$include_enrollment == "full" &&
+      (if (admit_pseudo) opts$include_enrollment != "no"
+       else opts$include_enrollment == "full") &&
       opts[[opts_key]] != "no"
   )
 }
@@ -74,32 +88,34 @@ enrollments_cols <- with_entity_gate(
     ),
 
     # Link FK to patients. Gated by both sides: enrollments exists
-    # AND patients exists. Under pseudo-enrollment, the link is
-    # dropped (strict 1-col progression).
+    # AND patients exists. The pseudonymized calculation tier joins
+    # enrolments to patients, so the link survives "pseudo".
     schema_col(
       "patient_key", integer(),
-      include_when = \(opts) opts$include_enrollment == "full" &&
+      include_when = \(opts) opts$include_enrollment != "no" &&
                              opts$include_patient != "no"
     ),
 
-    # Entity-level payload.
+    # The admission date, which the pseudonymized calculation tier
+    # reads, so it survives "pseudo".
     schema_col(
       "enrolledAt", as.Date(character()),
-      include_when = \(opts) opts$include_enrollment == "full"
+      include_when = \(opts) opts$include_enrollment != "no"
     ),
     schema_col(
       "followUp", logical(),
       include_when = \(opts) opts$include_enrollment == "full"
     ),
-    # `status` is protocol-fixed with three levels. Only present when
-    # the caller opted in to incomplete enrollments; otherwise every
-    # row is COMPLETED by construction (API filter), and the column
-    # is omitted.
+    # `status` is protocol-fixed with three levels. Present when the
+    # caller opted in to incomplete or cancelled enrolments, whose rows
+    # carry a non-completed status; otherwise the API filter pins every
+    # row to COMPLETED and the column is omitted.
     schema_col(
       "status", factor(),
       factor_levels = c("ACTIVE", "COMPLETED", "CANCELLED"),
-      include_when  = \(opts) opts$include_enrollment == "full" &&
-                              "enrollments" %in% opts$include_incomplete
+      include_when  = \(opts) opts$include_enrollment != "no" &&
+                              ("enrollments" %in% opts$include_incomplete ||
+                               isTRUE(opts$include_cancelled_enrollments))
     ),
 
     # Entity-level user fields. All four are gated by
@@ -169,11 +185,15 @@ enrollments_cols <- with_entity_gate(
 
     # Hierarchy keys via direct materialization (see
     # `enrollment_hierarchy_col` above for the fat-lookup rationale).
-    enrollment_hierarchy_col("department_key",       "include_department"),
-    enrollment_hierarchy_col("hospital_key",         "include_hospital"),
-    enrollment_hierarchy_col("country_key",          "include_country"),
+    enrollment_hierarchy_col("department_key",       "include_department",
+                             admit_pseudo = TRUE),
+    enrollment_hierarchy_col("hospital_key",         "include_hospital",
+                             admit_pseudo = TRUE),
+    enrollment_hierarchy_col("country_key",          "include_country",
+                             admit_pseudo = TRUE),
     enrollment_hierarchy_col("world_bank_class_key",
-                             "include_world_bank_class"),
+                             "include_world_bank_class",
+                             admit_pseudo = TRUE),
 
     # `isTest` — populated by the legacy reader from the departments
     # lookup when `include_test_data = TRUE`. Direct materialization

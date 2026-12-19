@@ -10,11 +10,14 @@ test_that("events_cols: 'no' mode returns 0x0 via the entity gate", {
   expect_equal(nrow(schema), 0L)
 })
 
-test_that("events_cols: 'pseudo' mode is strictly event_key only", {
+test_that("events_cols: 'pseudo' mode carries the key plus what the calculations read", {
   opts <- dhis2_dataset_options(
     include_event            = "pseudo",
-    # Every orthogonal gate is open, yet pseudo stays 1-col because
-    # every non-PK atom compounds with `include_event == "full"`.
+    # Every identifying gate is open. The id, isTest, user, timestamps,
+    # followup, and deleted stay gated on `include_event == "full"`. `status`
+    # survives here because `include_incomplete = "events"` keeps open forms:
+    # the form's state is no identifier, and an open form must not be read as
+    # completed.
     include_enrollment       = "full",
     include_patient          = "full",
     include_dhis2_ids        = c("events", "enrollments", "patients"),
@@ -27,7 +30,15 @@ test_that("events_cols: 'pseudo' mode is strictly event_key only", {
     include_country          = "full",
     include_world_bank_class = "full")
   schema <- neoipcr:::compile_schema(neoipcr:::events_cols, opts)
-  expect_identical(names(schema), "event_key")
+  expect_identical(
+    names(schema),
+    c("event_key", "occurredAt", "infection_rank", "status",
+      "event_type_key",
+      "enrollment_key", "patient_key",
+      "event_department_key", "enrollment_department_key",
+      "event_hospital_key", "enrollment_hospital_key",
+      "event_country_key", "enrollment_country_key",
+      "event_world_bank_class_key", "enrollment_world_bank_class_key"))
 })
 
 test_that("events_cols: 'full' minimal — event_key + occurredAt + infection_rank + event_type_key + enrollment_key + patient_key + followup", {
@@ -304,9 +315,28 @@ test_that("make_test_events output matches events_cols schema (full mode)", {
 })
 
 test_that("make_test_events output matches events_cols schema (pseudo mode)", {
-  opts <- dhis2_dataset_options(include_event = "pseudo")
+  # The same opts drive the schema and the fixture; a bare
+  # `include_event = "pseudo"` would default the link and hierarchy
+  # options to "no" and not match the fixture the generator builds.
+  fixture_opts <- list(
+    include_event            = "pseudo",
+    include_enrollment       = "full",
+    include_patient          = "full",
+    include_incomplete       = "events",
+    include_department       = "pseudo",
+    include_hospital         = "pseudo",
+    include_country          = "pseudo",
+    include_world_bank_class = "pseudo")
+  opts <- do.call(dhis2_dataset_options, fixture_opts)
   schema <- neoipcr:::compile_schema(neoipcr:::events_cols, opts)
-  fixture <- make_test_events(n = 2, include_event = "pseudo")
+  fixture <- do.call(make_test_events, c(list(n = 2), fixture_opts))
   expect_schema_matches(fixture, schema)
-  expect_identical(names(fixture), "event_key")
+  expect_identical(
+    names(fixture),
+    c("event_key", "occurredAt", "infection_rank", "status", "event_type_key",
+      "enrollment_key", "patient_key",
+      "event_department_key", "enrollment_department_key",
+      "event_hospital_key", "enrollment_hospital_key",
+      "event_country_key", "enrollment_country_key",
+      "event_world_bank_class_key", "enrollment_world_bank_class_key"))
 })

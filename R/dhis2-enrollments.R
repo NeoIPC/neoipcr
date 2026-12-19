@@ -8,7 +8,15 @@ get_enrollments_request <- function(req_base, dataset_options, programId)
   if("enrollments" %in% dataset_options$include_notes)
     fields <- paste0(fields, ",notes")
 
-  if("enrollments" %in% dataset_options$include_incomplete)
+  # An open (not completed) stay and a cancelled stay are separate asks: open
+  # stays under include_incomplete "enrollments", cancelled stays under
+  # include_cancelled_enrollments. Either brings every program status and the
+  # `status` column into the read; the returned-dataset filter then keeps each
+  # kind the caller named. Fetching all and narrowing on return avoids a
+  # multi-valued programStatus the API's treatment of which would need its own check.
+  wants_incomplete <- "enrollments" %in% dataset_options$include_incomplete
+  wants_cancelled <- isTRUE(dataset_options$include_cancelled_enrollments)
+  if(wants_incomplete || wants_cancelled)
     fields <- paste0(fields,",status")
   else
     req_base <- req_base |>
@@ -74,7 +82,8 @@ read_enrollments <- function(enrollments, patients, metadata, dataset_options)
   # materializes the column as missing, and the import's convention reads
   # a missing status as completed. The conversion therefore runs only
   # when the column is there, since on an absent one it could only error.
-  if("enrollments" %in% dataset_options$include_incomplete &&
+  if(("enrollments" %in% dataset_options$include_incomplete ||
+      isTRUE(dataset_options$include_cancelled_enrollments)) &&
      "status" %in% names(enrollments))
     enrollments <- enrollments |>
       dplyr::mutate(

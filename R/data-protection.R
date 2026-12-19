@@ -52,9 +52,10 @@ assert_data_protection <- function(x, dataset_options)
   # from every fact tibble and from adjacent metadata tibbles that carry
   # it as a pre-join. A reader regression that leaks the key surfaces
   # here. Every fact tibble is watched: patients and enrollments carry
-  # the plain key, while the events table and its children carry the
-  # pair -- and the pseudonymized tier populates the pair on the
-  # children directly, so a child leak is a reader regression too.
+  # the plain key, while the events table and its children carry the pair.
+  # A child holds a leg only where the events schema omits it, so the pair
+  # travels on the events table at every tier that keeps it -- and a
+  # populated child under a closed level is a reader regression too.
   fact_tables <- .hierarchy_fact_tables
 
   .assert_hierarchy_key_absent(x, dataset_options,
@@ -112,6 +113,12 @@ assert_data_protection <- function(x, dataset_options)
 
   # The stored SSI attribution's columns.
   .assert_ssi_attribution_cols(x, dataset_options)
+
+  # `patient_id` is the patient's DHIS2 tracked-entity id, personal data a
+  # pseudonymized dataset must never return; the import drops it from the
+  # returned dataset and the options refuse selecting it there, and this is
+  # the final net for a reader that re-attaches it at the pseudonymized tier.
+  .assert_patient_id_absent(x, dataset_options)
 
   x
 }
@@ -216,6 +223,33 @@ assert_serializable_dataset_options <- function(opts, allow_department_filter)
                    "them -- this guardian asserts, it does not scrub.")
     ), .internal = TRUE)
   }
+}
+
+
+#' Assert that the pseudonymized patient tier returns no `patient_id`.
+#'
+#' `patient_id` is the patient's DHIS2 tracked-entity id, personal data a
+#' pseudonymized dataset must never return. The import drops it from the
+#' returned dataset and the options refuse selecting it at the pseudonymized
+#' tier; this is the final net so a reader regression that re-attaches it
+#' cannot slip past. Only the pseudonymized tier is checked: the full tier
+#' carries the id by contract, and the excluded tier's empty patients table is
+#' the schema's, one of the broader id invariants this guardian defers.
+#'
+#' @noRd
+.assert_patient_id_absent <- function(x, opts) {
+  if (opts$include_patient != "pseudo")
+    return(invisible(NULL))
+  if (is.null(x$patients) || !("patient_id" %in% names(x$patients)))
+    return(invisible(NULL))
+
+  rlang::abort(c(
+    "Data-protection violation: `x$patients` carries `patient_id` at the pseudonymized patient tier.",
+    "x" = sprintf("`include_patient` = \"%s\".", opts$include_patient),
+    "i" = paste0("`patient_id` is the patient's DHIS2 tracked-entity id. ",
+                 "Fix the reader that emits it -- this guardian asserts, it ",
+                 "does not scrub.")
+  ), .internal = TRUE)
 }
 
 
