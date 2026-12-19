@@ -119,6 +119,20 @@ test_that("the incidence-density table is stamped at rate definitions version 1"
     own$metadata$rate_definitions$table == "incidence_density_rate_table"], 1L)
 })
 
+test_that("both case-mix figures are stamped at rate definitions version 2", {
+  # The figures' definitions stand at version 2: the counts are in
+  # `location_parameters`, the reference dataset holds no `frequency` piece,
+  # and both curves stand on the mass of their grid points; a dataset
+  # calculated on either side of these must not join for a report to draw the
+  # two curves side by side. Any further change to the figures' definitions
+  # changes this test with it.
+  ds <- make_calc_test_ds()
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  for (figure in c("birth_weight_figure", "gestational_age_figure"))
+    expect_identical(own$metadata$rate_definitions$version[
+      own$metadata$rate_definitions$table == figure], 2L, label = figure)
+})
+
 test_that("both calculation functions carry both versions of the table of the infectious agents detected", {
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
@@ -492,9 +506,9 @@ test_that("the calculation functions abort on a dataset without a validation sum
 })
 
 test_that("the calculation functions abort on a dataset stored before the hierarchy pair", {
-  # A dataset saved by an older neoipcr cannot be recalculated at all:
+  # A dataset saved by an older neoipcr has no pair to calculate over:
   # its events hold the pre-pair keys, so the refusal names the
-  # re-import that replaces it.
+  # re-import from a live instance that recomputation needs.
   ds <- make_stale_import_ds()
   cnd <- expect_error(calculate_department_data(ds),
                      class = "neoipcr_missing_hierarchy_pair")

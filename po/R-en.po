@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-19 15:53+0100\n"
+"POT-Creation-Date: 2026-12-19 21:28+0100\n"
 "PO-Revision-Date: 2025-05-27 16:56+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -132,86 +132,86 @@ msgid ""
 "resistance category applies to it."
 msgstr ""
 
-#: R/calc-api.R:2379
+#: R/calc-api.R:2409
 msgid "the unnamed dataset"
 msgstr ""
 
-#: R/calc-api.R:2382
+#: R/calc-api.R:2412
 msgid "Left empty for %s: %s."
 msgstr ""
 
-#: R/calc-api.R:2390
+#: R/calc-api.R:2420
 msgid ""
 "%s was calculated before calculated datasets carried the versions of their "
 "rate definitions; calculate it again from its raw dataset to compare it."
 msgstr ""
 
-#: R/calc-api.R:2401
+#: R/calc-api.R:2431
 msgid ""
 "Each such table keeps the rows of the datasets joined into it; a figure "
 "takes no rows from a dataset for which it is left empty, and any other such "
 "table leaves that dataset's columns empty."
 msgstr ""
 
-#: R/calc-api.R:2895
+#: R/calc-api.R:2925
 msgid "A withheld coordinate's `%s` must be one string, not nothing."
 msgstr ""
 
-#: R/calc-api.R:2897
+#: R/calc-api.R:2927
 msgid "A withheld coordinate's `%s` must be one string, not a vector."
 msgstr ""
 
-#: R/calc-api.R:2912
+#: R/calc-api.R:2942
 msgid "Every `keys` element must name its key column, or `keys` must be empty."
 msgstr ""
 
-#: R/calc-api.R:2916
+#: R/calc-api.R:2946
 msgid "Each key column may be named once in `keys`."
 msgstr ""
 
-#: R/calc-api.R:2941
+#: R/calc-api.R:2971
 msgid "A withheld key value must be character, not %s."
 msgstr ""
 
-#: R/calc-api.R:3150
+#: R/calc-api.R:3180
 msgid ""
 "The withheld index is malformed: it is not the index the package writes."
 msgstr ""
 
-#: R/calc-api.R:3152
+#: R/calc-api.R:3182
 msgid "It is not a data frame."
 msgstr ""
 
-#: R/calc-api.R:3154
+#: R/calc-api.R:3184
 msgid "It has the columns %s."
 msgstr ""
 
-#: R/calc-api.R:3156
+#: R/calc-api.R:3186
 msgid "A withheld index has %s."
 msgstr ""
 
-#: R/calc-api.R:3161
+#: R/calc-api.R:3191
 msgid ""
 "The withheld index is malformed: a marked cell has no coordinate, table, or "
 "part."
 msgstr ""
 
-#: R/calc-api.R:3162
+#: R/calc-api.R:3192
 msgid "A row is missing `cell`, `table`, or `part`."
 msgstr ""
 
-#: R/calc-api.R:3163
+#: R/calc-api.R:3193
 msgid ""
 "`withheld_mark()` records all three, so a stored index that lost one was "
 "edited or damaged after it was written."
 msgstr ""
 
-#: R/calc-api.R:3231
+#: R/calc-api.R:3261
 msgid ""
 "The calculated dataset still holds a value under the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:3233
+#: R/calc-api.R:3263
 msgid ""
 "Drop the stale coordinate from the dataset's `withheld` index, or "
 "recalculate the dataset and blank the cell with `withhold_cells()`."
@@ -294,48 +294,48 @@ msgstr ""
 msgid "Not yet categorized"
 msgstr ""
 
-#: R/calc-tables.R:407 R/calc-tables.R:2091
+#: R/calc-tables.R:454 R/calc-tables.R:2138
 msgid "The calculated dataset has no table %s."
 msgstr ""
 
-#: R/calc-tables.R:409 R/calc-tables.R:2093
+#: R/calc-tables.R:456 R/calc-tables.R:2140
 msgid ""
 "It was calculated by a version of neoipcr that did not compute this table; "
 "calculate it again from its raw dataset."
 msgstr ""
 
-#: R/calc-tables.R:1289
+#: R/calc-tables.R:1336
 msgid "No ATC group"
 msgstr ""
 
-#: R/calc-tables.R:1921
+#: R/calc-tables.R:1968
 msgid ""
 "The import is set to keep incomplete enrolments, so a cancelled stay could "
 "enter the denominator as completed below the full enrolment tier and "
 "miscount it."
 msgstr ""
 
-#: R/calc-tables.R:2381
+#: R/calc-tables.R:2428
 msgid "%s must be a data frame."
 msgstr ""
 
-#: R/calc-tables.R:2386
+#: R/calc-tables.R:2433
 msgid "%s lacks a required column:"
 msgstr ""
 
-#: R/calc-tables.R:2388
+#: R/calc-tables.R:2435
 msgid "%s lacks required columns:"
 msgstr ""
 
-#: R/calc-tables.R:2392
+#: R/calc-tables.R:2439
 msgid "%s and %s must be %s columns."
 msgstr ""
 
-#: R/calc-tables.R:2395
+#: R/calc-tables.R:2442
 msgid "Every window needs %s, with neither date missing."
 msgstr ""
 
-#: R/calc-tables.R:2398
+#: R/calc-tables.R:2445
 msgid "Every window must have a non-missing %s."
 msgstr ""
 
@@ -829,11 +829,11 @@ msgstr ""
 msgid "The dataset must have been imported via %s."
 msgstr ""
 
-#: R/types-check.R:136 R/types-check.R:287
+#: R/types-check.R:136 R/types-check.R:288
 msgid "%s is %s."
 msgstr ""
 
-#: R/types-check.R:149 R/types-check.R:256
+#: R/types-check.R:149 R/types-check.R:257
 msgid "`%s` is %s; need one of %s."
 msgstr ""
 
@@ -874,63 +874,65 @@ msgid ""
 "recalculate the reference."
 msgstr ""
 
-#: R/types-check.R:237
+#: R/types-check.R:238
 msgid "%s() needs a dataset imported by this version of neoipcr."
 msgstr ""
 
-#: R/types-check.R:239 R/types-check.R:288
-msgid "Import the dataset again with this version of neoipcr; see %s."
+#: R/types-check.R:240 R/types-check.R:289
+msgid ""
+"A raw dataset stored by an older neoipcr cannot be recalculated; it must be "
+"imported again from a live instance with this version of neoipcr; see %s."
 msgstr ""
 
-#: R/types-check.R:246
+#: R/types-check.R:247
 msgid "%s is %s; its import tiers cannot be read."
 msgstr ""
 
-#: R/types-check.R:273
+#: R/types-check.R:274
 msgid "Its events table lacks %s."
 msgstr ""
 
-#: R/types-check.R:275
+#: R/types-check.R:276
 msgid "The plain hierarchy keys of an older neoipcr cannot supply the pair."
 msgstr ""
 
-#: R/types-check.R:286
+#: R/types-check.R:287
 msgid "%s() needs a dataset that carries its validation summary."
 msgstr ""
 
-#: R/types-check.R:309
+#: R/types-check.R:310
 msgid ""
 "%s() needs a dataset whose reconciliation summary is the one an import "
 "writes."
 msgstr ""
 
-#: R/types-check.R:311
+#: R/types-check.R:312
 msgid "%s is not a data frame."
 msgstr ""
 
-#: R/types-check.R:313
+#: R/types-check.R:314
 msgid "%s has the column %s."
 msgstr ""
 
-#: R/types-check.R:315
+#: R/types-check.R:316
 msgid "%s has the columns %s."
 msgstr ""
 
-#: R/types-check.R:318
+#: R/types-check.R:319
 msgid "An import writes %s, or no column where it reconciled nothing; see %s."
 msgstr ""
 
-#: R/types-check.R:336
+#: R/types-check.R:337
 msgid ""
 "The reference SSI rate table needs every counted procedure's stay to carry a "
 "department."
 msgstr ""
 
-#: R/types-check.R:337
+#: R/types-check.R:338
 msgid "The dataset counts procedures whose stay carries no department."
 msgstr ""
 
-#: R/types-check.R:338
+#: R/types-check.R:339
 msgid ""
 "The stay's department comes from its organisation unit: import that unit "
 "among the imported departments or map it to a department, and recalculate "

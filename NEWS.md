@@ -191,7 +191,22 @@ section above it for the next changes.
   A reference mark keeps its exact value only where the bin it falls in holds infants
   of at least 3 departments and otherwise prints at its bin, and the axis runs from
   the edges of the outermost bins, never from the exact extremes, which would place
-  an infant within half a bin. A department's own figure keeps its curve from exact
+  an infant within half a bin. Both the department's and the reference curve stand
+  on one scale, the mass on each grid point: a stored value is the density times the
+  grid step, the difference of the two stored `x` next to it, so a report turns a
+  value into a count per bin by the department's records times the bin width over
+  the grid step, and each curve stands at its true height beside the department's
+  counts, its values summing, below one, to the mass of the interval its grid
+  points cover. A department computes its curve with a bandwidth of at least one
+  bin's, as the reference does, so a run of near-equal records keeps the curve
+  within the height of their bars, and records all sharing one value keep it
+  visible above that value instead of flattening far below its bar. The version
+  of both figures' rate definitions rises to 2: the
+  counts came into `location_parameters`, the reference dataset dropped its
+  `frequency` piece, and both curves now stand on the mass on their grid
+  points, so `get_benchmark_data()` joins neither figure across datasets
+  calculated on either side of these changes.
+  A department's own figure keeps its curve from exact
   values, its marks at their exact quartiles and its counts per bin, but it too now
   reads gestational age as its completed week and stores, beside its marks, the
   records it reads and those left without the variable, so a thin tail is never read
@@ -379,9 +394,11 @@ section above it for the next changes.
   every grouping column from the side its name names: an `event_` column counts and frames on the events, a plain
   or `enrollment_` column counts each event's own stay side and frames on the enrolments, so a department with stays
   but no infection shows a zero. A dataset stored by an older neoipcr has no pair to calculate over where its import
-  tiers materialize the pair: the calculations refuse it and name the re-import that replaces it rather than
-  recalculating on the old keys, so it must be imported again when a benchmark spanning the change needs its tables
-  recalculated; tables already computed in a stored dataset keep being served.
+  tiers materialize the pair: the calculations refuse it and name re-import from a live instance as recomputation's
+  remedy rather than recalculating on the old keys — a raw dataset stored before the pair cannot be recalculated, and
+  must be imported again when a benchmark spanning the change needs its tables. The refusal of a dataset that lacks
+  its validation summary names the same remedy in the same sentence, so the two refusals of an older stored dataset
+  read as one rule and the catalogue holds the sentence once.
 * `read_token()`, and with it the `token` argument of `dhis2_connection_options()` and the
   `NEOIPC_DHIS2_TOKEN` environment variable, now accepts a DHIS2 personal access token of either
   version by its shape: version 1 (`d2pat_`, 48 characters), which only DHIS2 2.40 and earlier
