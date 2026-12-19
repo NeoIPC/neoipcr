@@ -31,7 +31,7 @@ secondary-BSI slot naming an infectious agent; \code{rate}, \code{n} as a percen
 \code{followup_n}, \code{NA} with none followed up; and \code{followup_rate}, \code{followup_n}
 as a percent of \code{total_n}, \code{NA} with none of the type. Grouped, it lists only
 the combinations the infections fill; pooled (\code{group_cols = NULL}) it returns
-all three secondary-BSI types (NEC, pneumonia, SSI) even one without
+all three secondary-BSI types (NEC, pneumonia, and SSI) even one without
 infections, without a \code{group_cols} column.
 }
 \description{

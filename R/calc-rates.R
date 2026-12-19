@@ -37,7 +37,7 @@
 #'  `followup_n`, `NA` with none followed up; and `followup_rate`, `followup_n`
 #'  as a percent of `total_n`, `NA` with none of the type. Grouped, it lists only
 #'  the combinations the infections fill; pooled (`group_cols = NULL`) it returns
-#'  all three secondary-BSI types (NEC, pneumonia, SSI) even one without
+#'  all three secondary-BSI types (NEC, pneumonia, and SSI) even one without
 #'  infections, without a `group_cols` column.
 #' @export
 get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {

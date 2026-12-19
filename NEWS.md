@@ -22,7 +22,7 @@ section above it for the next changes.
   attributed to), those whose secondary-BSI follow-up was answered Yes or No,
   those with a
   secondary BSI, and the two rates. Called to pool over the dataset, it returns
-  all three secondary-BSI types (NEC, pneumonia, SSI), even one without
+  all three secondary-BSI types (NEC, pneumonia, and SSI), even one without
   infections, whose counts and rates are then `0` and `NA`.
 * `calculate_reference_data()` gains the `edition` argument: a named list of
   the four range options (`birth_weight_from`, `birth_weight_to`,
