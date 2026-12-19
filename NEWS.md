@@ -102,6 +102,11 @@ section above it for the next changes.
   procedure, and a procedure that leaves with no SSI, stand in no column. The
   interval rests on the design effect of the row's SSIs clustering in the patients
   with a positive denominator of the row, falling back to a design effect of 1.
+  The table reads a full event-tier import whose patient and department tiers are
+  not `"no"`; the full enrolment tier, which supplies the stay `status` that drops
+  a cancelled stay from the denominator, is required only where the import's
+  `include_incomplete` names `"enrollments"`, so an import pseudonymized at the
+  enrolment tier and set to drop incomplete enrolments computes the rate.
 * `get_ref_ssi_rate_table()` adds the reference edition of that table: the same
   rows and measures of the whole network, every row intervalled as a pooled
   figure on the CR2 design effect of its counts' clustering in the departments
@@ -116,6 +121,27 @@ section above it for the next changes.
   An import below one of the tiers its cells read is refused as for the dataset
   edition, naming `get_ref_ssi_rate_table()`. `calculate_reference_data()` now
   carries it as the `ssi_rate_table` slot of the reference dataset.
+* `calculate_department_data()` now carries the department's own `ssi_rate_table`
+  (§13.10), the surgical site infection rate of one department over the rows and
+  measures of the dataset edition and without its `design_effect` column. Each
+  row's interval rests on the design effect of its own SSIs clustering in its
+  patients; where the call is given a whole-range reference dataset through its
+  new `ref` argument, a row keeps that own effect at 8 degrees of freedom or more
+  and, below that, widens its interval to at least the effect the reference
+  stored for the row, or takes that effect outright where its own cannot be
+  estimated, falling back to 1 where the reference stores none (§13.1.4 item 4);
+  without a `ref` it keeps each row's own effect or 1. A reference dataset whose
+  import bounds birth weight or gestational age is refused, naming the bound, as
+  §13.1.4 item 4 needs the design effect the reference stores for a row over its
+  whole range. A department dataset imported below the enrolment tier its table
+  reads is refused too, naming `calculate_department_data` rather than the inner
+  `get_ssi_rate_table()`: below `include_enrollment = "full"` once
+  `include_incomplete` names `"enrollments"`, since only the full tier's `status`
+  column drops a cancelled stay from the denominator. `get_benchmark_data()`
+  carries a single non-reference dataset's table, joined to the reference's on the
+  row's public triple when a reference is present, and leaves the table out of a
+  comparison across more than one non-reference dataset, where no minimum cell
+  would gate it.
 * The upper bound of a gestational-age range now filters as the day count it is,
   even for an absurd week: the completed week is multiplied by seven in double,
   whose day count never overflows to the `NA` that integer arithmetic produced

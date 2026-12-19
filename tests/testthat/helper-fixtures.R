@@ -2147,3 +2147,44 @@ expect_declared_form <- function(result, ds) {
   carried  <- ds$events$event_type_key[match(result$event_key, ds$events$event_key)]
   testthat::expect_equal(unique(as.character(carried)), declared)
 }
+
+# The surgical site infection fixtures for the department edition
+# (test-calc-api-ssi-department.R) and its benchmark join. The department's
+# overall row stands behind a single patient, whose own patient-clustering
+# effect is not estimable, so §13.1.4 item 4 gives the row the network effect
+# the reference stores. The reference is twenty patients, one SSI over two
+# procedures each, whose events run across two departments, so its stored
+# overall effect stands finite.
+make_ssi_department_ds <- function() {
+  make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(1, department_key = 1L),
+    events = make_test_events(
+      n = 4, enrollment_keys = rep(1L, 4), patient_keys = rep(1L, 4),
+      event_type_keys = c("pro", "pro", "pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 1L, 2L, 10L),
+      enrollment_department_key = rep(1L, 4)),
+    surgeryData = make_test_surgery_data(
+      1:3, main_procedure_code = rep("PAK.FC.AA", 3L)),
+    ssiData = make_test_ssi_data(
+      4L, infection_type = attrib_ssi_type("1"),
+      infection_present = FALSE))
+}
+
+make_ssi_network_ds <- function() {
+  make_test_ds(
+    patients = make_test_patients(20),
+    enrollments = make_test_enrollments(20, department_key = rep(1L, 20)),
+    events = make_test_events(
+      n = 60, enrollment_keys = rep(seq_len(20), times = 3L),
+      patient_keys = rep(seq_len(20), times = 3L),
+      event_type_keys = c(rep("pro", 20), rep("pro", 20), rep("ssi", 20)),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, 20), rep(20L, 20), rep(10L, 20)),
+      enrollment_department_key = c(rep(1L, 20), rep(2L, 20), rep(1L, 20))),
+    surgeryData = make_test_surgery_data(
+      1:40, main_procedure_code = rep("PAK.FC.AA", 40L)),
+    ssiData = make_test_ssi_data(
+      41:60, infection_type = attrib_ssi_type(rep("1", 20L)),
+      infection_present = rep(FALSE, 20L)))
+}

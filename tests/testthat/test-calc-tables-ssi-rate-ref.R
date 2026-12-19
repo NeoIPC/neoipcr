@@ -435,8 +435,11 @@ test_that("get_ref_ssi_rate_table refuses an import below each tier its cells re
   # The reference edition computes through the same cells as the dataset edition
   # and reads the same four tiers, so it must refuse the same lowered imports
   # with the same actionable refusal — under its own name, since the message
-  # names the function the caller has to fix. The stored-slot path of a
-  # classed reference dataset needs no tiers and is unaffected.
+  # names the function the caller has to fix. The enrolment tier stands only where
+  # the import kept an incomplete enrolment, so it lowers together with
+  # `include_incomplete` naming `"enrollments"`, its refusal naming the cancelled
+  # stay. The stored-slot path of a classed reference dataset needs no tiers and is
+  # unaffected.
   lowered <- list(
     include_patient    = "no",
     include_enrollment = "pseudo",
@@ -445,11 +448,15 @@ test_that("get_ref_ssi_rate_table refuses an import below each tier its cells re
   for (option in names(lowered)) {
     ds <- ssi_guard_ds()
     ds$metadata$dataset_options[[option]] <- lowered[[option]]
+    if (option == "include_enrollment")
+      ds$metadata$dataset_options$include_incomplete <- "enrollments"
     cnd <- expect_error(
       get_ref_ssi_rate_table(ds, use_cache = FALSE),
       class = "neoipcr_unmet_import_options")
     expect_match(conditionMessage(cnd), option, fixed = TRUE)
     expect_match(conditionMessage(cnd), "get_ref_ssi_rate_table", fixed = TRUE)
+    if (option == "include_enrollment")
+      expect_match(conditionMessage(cnd), "cancelled stay", fixed = TRUE)
   }
 })
 
