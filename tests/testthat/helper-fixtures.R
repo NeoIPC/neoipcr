@@ -2171,20 +2171,89 @@ make_ssi_department_ds <- function() {
       infection_present = FALSE))
 }
 
+# The whole-range reference the department edition's ladder builds from: 40
+# procedures over 20 patients, two procedures and one surgical site infection
+# each. The patients stand in three departments holding 16, 12 and 12 of the
+# procedures, which passes the minimum cell of §13.10.4 for the overall row:
+# at least 16 procedures, from at least 3 departments, none holding more than
+# half (16 of 40), and the department beyond the two largest reaching at least
+# 10% of the largest one's count (12 against 1.6). The stored design effect
+# rests on the patients' clustering, which the department count leaves as it is.
 make_ssi_network_ds <- function() {
+  dept <- rep(c(1L, 2L, 3L), times = c(8L, 6L, 6L))
   make_test_ds(
-    patients = make_test_patients(20),
-    enrollments = make_test_enrollments(20, department_key = rep(1L, 20)),
+    patients = make_test_patients(20, department_key = dept),
+    enrollments = make_test_enrollments(20, department_key = dept),
     events = make_test_events(
       n = 60, enrollment_keys = rep(seq_len(20), times = 3L),
       patient_keys = rep(seq_len(20), times = 3L),
       event_type_keys = c(rep("pro", 20), rep("pro", 20), rep("ssi", 20)),
       occurredAt = as.Date("2024-01-01") +
         c(rep(0L, 20), rep(20L, 20), rep(10L, 20)),
-      enrollment_department_key = c(rep(1L, 20), rep(2L, 20), rep(1L, 20))),
+      enrollment_department_key = rep(dept, 3L)),
     surgeryData = make_test_surgery_data(
       1:40, main_procedure_code = rep("PAK.FC.AA", 40L)),
     ssiData = make_test_ssi_data(
       41:60, infection_type = attrib_ssi_type(rep("1", 20L)),
       infection_present = rep(FALSE, 20L)))
+}
+
+# One completed stay per case: its procedure code and department, its admission
+# and surveillance-end forms; `ssi_cases` names the cases whose stay carries a
+# superficial SSI dated five days after the procedure, which the attribution
+# reaches as the stay's own candidate (§13.10.1). Every procedure is a wound
+# class I one not closed primarily, so it falls in its group's remainder and in
+# no stratum (§13.10.2 item 4). The stay's department is the patient's: the one
+# the rate cells keep.
+make_ssi_min_ds <- function(code, department, ssi_cases = integer()) {
+  n <- length(code)
+  ssi_n <- length(ssi_cases)
+  base <- as.Date("2024-01-01")
+  pro_key <- n + seq_len(n)
+  end_key <- 2L * n + seq_len(n)
+  ssi_key <- 3L * n + seq_len(ssi_n)
+  events <- make_test_events(
+    n = 3L * n + ssi_n,
+    enrollment_keys = c(seq_len(n), seq_len(n), seq_len(n), ssi_cases),
+    patient_keys    = c(seq_len(n), seq_len(n), seq_len(n), ssi_cases),
+    event_type_keys = c(rep("adm", n), rep("pro", n), rep("end", n),
+                        rep("ssi", ssi_n)),
+    occurredAt      = c(rep(base, n), rep(base + 5L, n), rep(base + 19L, n),
+                        rep(base + 10L, ssi_n)),
+    department_key  = c(department, department, department,
+                        department[ssi_cases]))
+  md <- read_test_metadata(
+    dataset_options = dhis2_dataset_options(
+      include_department = "full",
+      include_country    = "full"))
+  n_dep <- max(department)
+  md$departments      <- make_test_metadata_departments(n_dep)
+  md$hospitals        <- make_test_metadata_hospitals(n_dep)
+  md$countries        <- make_test_metadata_countries(n_dep)
+  md$worldBankClasses <- make_test_metadata_wb_classes(n_dep)
+  md$eventTypes       <- make_test_metadata_event_types()
+  md$dataset_options  <- dhis2_dataset_options(
+    include_department = "full",
+    include_country    = "full",
+    include_patient    = "full",
+    include_enrollment = "full",
+    include_event      = "full")
+  make_test_ds(
+    metadata    = md,
+    patients    = make_test_patients(n, department_key = department),
+    enrollments = make_test_enrollments(
+      n, patient_keys = seq_len(n), department_key = department,
+      enrolledAt = rep(base, n)),
+    events      = events,
+    admissionData = make_test_admission_data(seq_len(n)),
+    surveillanceEndData = make_test_surveillance_end_data(end_key),
+    surgeryData = make_test_surgery_data(
+      pro_key,
+      main_procedure_code = code,
+      wound_class = factor(rep("1", n), levels = c("1", "2", "3", "4")),
+      primary_closure = rep(FALSE, n),
+      implant = rep(FALSE, n)),
+    ssiData = make_test_ssi_data(
+      ssi_key, infection_type = attrib_ssi_type(rep("1", ssi_n)),
+      infection_present = rep(FALSE, ssi_n)))
 }

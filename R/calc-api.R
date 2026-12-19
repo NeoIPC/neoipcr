@@ -12,7 +12,8 @@
 #' existed; a summary of another shape is refused. `withheld` is the dataset's
 #' index of the cells its report withholds — the rows, counts, figures, and
 #' numbers of patients it does not print — named by coordinate and never by
-#' value; a dataset as calculated carries it empty.
+#' value; a reference dataset as calculated already carries the cells its
+#' reference SSI rate table suppressed (§13.10.4).
 #'
 #' The dataset must have been imported with `include_department` and
 #' `include_enrollment` not `"no"`, with `include_patient = "full"`, and with
@@ -276,6 +277,12 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
       dplyr::rename(inf_type = "event_type_key", total = "n"))
   }
 
+  # The reference SSI rate table stands blanked of its suppressed cells when
+  # it is built (§13.10.4); its withheld coordinates are recorded once the
+  # dataset exists, so the index and the stored table agree from the first
+  # serialization.
+  ssi_rate_pair <- .ref_ssi_rate_pair(x, use_cache)
+
   tables <- rlang::list2(
       birth_weight_figure = x|> get_birthweight_figure_data(reference = TRUE),
       gestational_age_figure = x|> get_gestational_age_figure_data(reference = TRUE),
@@ -318,7 +325,7 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
       surgery_rate_table =
         get_ref_surgery_rate_table(x, use_cache),
       ssi_rate_table =
-        get_ref_ssi_rate_table(x, use_cache),
+        ssi_rate_pair$table,
       incidence_density_rate_table =
         get_incidence_density_rate_table(x, use_cache),
       dev_ass_incidence_density_rate_table =
@@ -350,7 +357,7 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
   # nowhere, and `.carried_tables()` lists the result's tables so the stamping
   # covers exactly them. The metadata stands first in the result, ahead of the
   # tables it describes.
-  structure(
+  ref <- structure(
     c(
       list(
         metadata = c(
@@ -374,6 +381,18 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
           list(countries = get_countries_with_wb_class(x)))),
       tables),
     class = c("neoipcr_ref_ds", "neoipcr_rep_ds", "list"))
+  # The cells the reference SSI rate table suppressed are recorded and blanked
+  # on the stored dataset here (§13.10.4): `withhold_cells` records the
+  # coordinate before it blanks the cell's measures, and a dataset whose index
+  # marks a cell still holding a value is refused wherever a calculated
+  # dataset is checked and where it is serialized.
+  for (i in seq_len(nrow(ssi_rate_pair$withheld)))
+    ref <- withhold_cells(
+      ref, "ssi_rate_table",
+      keys = c(row_kind = ssi_rate_pair$withheld$row_kind[[i]],
+               level = ssi_rate_pair$withheld$level[[i]],
+               parent_group = ssi_rate_pair$withheld$parent_group[[i]]))
+  ref
 }
 
 #' Calculate a NeoIPC department report data set

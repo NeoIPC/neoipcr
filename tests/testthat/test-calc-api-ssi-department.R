@@ -192,10 +192,17 @@ test_that("a department row takes the effect the reference stored for its own ro
   # gives it. The two limits can therefore differ only while the join hands each
   # row the effect of the reference's own row: were every row to take the
   # overall effect, the department's two rows would interval alike.
+  # The patients stand in three departments, which passes the minimum cell of
+  # §13.10.4 for both rows the assertions read: the hundred procedures of the
+  # overall row divide 32, 34 and 34, and the twenty abdominal procedures of
+  # the abdominal-surgery row divide 8, 6 and 6 — each cell at least 16
+  # procedures from at least 3 departments, none holding more than half, and
+  # the departments beyond the two largest reaching at least 10% of the
+  # largest one's count — so both rows stand with their stored effect.
+  dept30 <- rep(1:3, 10)
   ref_ds <- make_test_ds(
-    patients = make_test_patients(30),
-    enrollments = make_test_enrollments(30,
-                                        department_key = rep(c(1L, 2L), 15)),
+    patients = make_test_patients(30, department_key = dept30),
+    enrollments = make_test_enrollments(30, department_key = dept30),
     events = make_test_events(
       n = 120,
       enrollment_keys = c(rep(1:10, times = 2L), rep(11:30, times = 4L),
@@ -206,7 +213,9 @@ test_that("a department row takes the effect the reference stored for its own ro
       occurredAt = as.Date("2024-01-01") +
         c(rep(0L, 10), rep(20L, 10), rep(0:3, each = 20),
           rep(5L, 10), rep(25L, 10)),
-      enrollment_department_key = rep(c(1L, 2L), 60)),
+      enrollment_department_key =
+        dept30[c(rep(1:10, times = 2L), rep(11:30, times = 4L),
+                 rep(1:10, times = 2L))]),
     surgeryData = make_test_surgery_data(
       1:100,
       main_procedure_code = c(rep("PAK.FC.AA", 20L), rep("PAM.MK.AA", 80L))),

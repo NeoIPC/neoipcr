@@ -142,6 +142,22 @@ section above it for the next changes.
   row's public triple when a reference is present, and leaves the table out of a
   comparison across more than one non-reference dataset, where no minimum cell
   would gate it.
+* The reference SSI rate table now carries the minimum cell of §13.10.4. A cell
+  below the minimum is suppressed: its row stands in the table with every
+  measure `NA`, and its coordinates stand recorded in the calculated dataset's
+  withheld index. The procedure groups below the minimum are pooled into one
+  row of their own — `row_kind` `pooled`, standing ahead of the earliest of
+  them, holding the union of their counts and naming them in the order of
+  §13.9.2 in the new `pooled_groups` column — intervalled as the pooled figure
+  over the departments contributing to those counts; the pooled groups' own
+   rows stand blanked with it. A suppressed overall row withholds every row
+   beneath it, and a pool that would hold every group with procedures prints no
+   row of its own, its members standing withheld. A dataset counting
+   procedures on stays that carry no department is now refused
+   (`neoipcr_unmapped_departments`), since the rule judges every cell by
+   department.
+   `get_ssi_rate_table()` prints what it holds: the dataset edition is
+   unaffected.
 * The upper bound of a gestational-age range now filters as the day count it is,
   even for an absurd week: the completed week is multiplied by seven in double,
   whose day count never overflows to the `NA` that integer arithmetic produced
@@ -259,6 +275,15 @@ section above it for the next changes.
   empty or a patient whose record sits in one of its stays' departments. An import that validates now needs a
   department tier, `"pseudo"` or `"full"`: rules 64 and 65 read the pair, so `"no"` goes with
   `include_invalid_patients = TRUE` alone.
+* Rules 12 to 15 now judge every enrolment that carries an infection or surgery event, whether or not it carries an
+  admission event: without one, the enrolment date bounds the window from below and the surveillance-end event bounds
+  it from above, so an infection or surgery form dated outside the window is a finding there too, while the admission
+  date narrows the lower bound only where the stay carries the admission event. A finding from an enrolment without
+  one carries `admOccurredAt` missing among its context's dates. This reaches the import: rules 12 to 15 are errors
+  there, and an error removes its patient, so a stay that carries a form dated before its enrolment date without an
+  admission date to bound the window can now remove its whole patient from an import that validates, where the same
+  form went unjudged before and the patient stayed. A completed stay with no admission event at all already lost its
+  patient through rule 26, which this change leaves untouched.
 * neoipcr places a surgical procedure in 1 of 8 procedure groups by the site its ICHI codes place it
   at: neurosurgery; cardiac and great-vessel surgery; non-cardiac thoracic surgery; abdominal surgery;
   abdominal wall surgery; inguinal and umbilical hernia repair; head, neck, and upper airway surgery;

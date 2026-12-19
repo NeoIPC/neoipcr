@@ -59,7 +59,8 @@ refused. \code{reconciliationSummary} is the dataset's reconciliation summary
 existed; a summary of another shape is refused. \code{withheld} is the dataset's
 index of the cells its report withholds — the rows, counts, figures, and
 numbers of patients it does not print — named by coordinate and never by
-value; a dataset as calculated carries it empty.
+value; a reference dataset as calculated already carries the cells its
+reference SSI rate table suppressed (§13.10.4).
 }
 \details{
 The dataset must have been imported with \code{include_department} and

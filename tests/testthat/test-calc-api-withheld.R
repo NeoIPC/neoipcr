@@ -221,9 +221,14 @@ test_that("a dataset without a withheld index contributes no withheld entry to t
 })
 
 test_that("calculate_reference_data and calculate_department_data carry an empty withheld index", {
-  ds <- make_calc_test_ds()
-  own <- calculate_department_data(ds, use_cache = FALSE)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  # The minimum cell (§13.10.4) marks the reference dataset's SSI rate table
+  # wherever a cell stands below it, so the reference side stands over the
+  # minimum: 16 procedures of one surgical group over three departments meet
+  # the minimum and pass the department test, and nothing is suppressed.
+  own <- calculate_department_data(make_calc_test_ds(), use_cache = FALSE)
+  ref <- calculate_reference_data(make_ssi_min_ds(
+    code = rep("PAK.FC.AA", 16L),
+    department = rep(c(1L, 2L, 3L), length.out = 16L)), use_cache = FALSE)
   for (calculated in list(own, ref)) {
     expect_true("withheld" %in% names(calculated))
     expect_identical(calculated$withheld, neoipcr:::withheld_index())
