@@ -14,11 +14,13 @@
 #' numbers of patients it does not print — named by coordinate and never by
 #' value; a dataset as calculated carries it empty.
 #'
-#' The dataset must have been imported with `include_department`,
-#' `include_patient`, and `include_enrollment` not `"no"` and with
+#' The dataset must have been imported with `include_department` and
+#' `include_enrollment` not `"no"`, with `include_patient = "full"`, and with
 #' `include_event = "full"` (see [dhis2_dataset_options()]): the
 #' infectious-agent figures read the findings' `pathogen_key`, which the
-#' `"pseudo"` tier leaves out. Another dataset is refused with an error of
+#' `"pseudo"` tier leaves out, and the reference calculation reads the patient
+#' table's `birth_weight` and `total_gestation_days`, which only the `"full"`
+#' patient tier carries. Another dataset is refused with an error of
 #' class `neoipcr_unmet_import_options`.
 #'
 #' Where the findings hold codes the NeoIPC infectious-agent list lacks, a
@@ -57,11 +59,34 @@
 #' the version of neoipcr that calculated the result.
 #'
 #' @param x The neoipcr_ds object containing the data
+#' @param edition A named list of range options (`birth_weight_from`,
+#'   `birth_weight_to`, `gestational_age_from`, `gestational_age_to`), each a
+#'   whole number within R's integer range given as an integer, a whole double,
+#'   or a numeric string, or
+#'   `NULL` naming the side that stays unbounded,
+#'   naming the birth-weight class or gestational-age range to
+#'   report; `NULL` (the default) reports the whole import. A malformed
+#'   `edition` aborts with class `neoipcr_invalid_edition` whatever its bounds.
+#'   An edition that bounds at least one side runs the reference calculation
+#'   over `x` narrowed to those bounds on a fresh cache, states the
+#'   whole-range import's effective analysis period, records beside it in
+#'   `metadata$effective_analysis_period_is_whole_range_import` that this
+#'   period is the whole-range import's — the result's stamped options, being
+#'   the narrowed ones, cannot tell the edition's narrowing from one applied
+#'   at the import, and a dataset without the record states its own span —
+#'   and requires a
+#'   whole-range import (one that carries no range bound of its own), so an
+#'   already-bound import aborts with the same class; an edition that bounds
+#'   nothing runs the plain calculation over `x` whatever bounds `x` carries.
+#'   Every run, `edition` or none, aborts with class
+#'   `neoipcr_unmet_import_options` when the patient table lacks `birth_weight`
+#'   or `total_gestation_days`, which the reference calculation reads for every
+#'   dataset it builds.
 #' @param use_cache Use the cache
 #'
 #' @returns A NeoIPC reference data set
 #' @export
-calculate_reference_data <- function(x, use_cache = TRUE) {
+calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
   check_neoipcr_ds(x)
   # Three-valued gates all need to be non-"no" for the reference
   # pipeline: department grouping, per-patient / per-enrollment / per-
@@ -70,14 +95,37 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
   # full tier, whose findings carry the infectious agents.
   assert_options_for(x, required = list(
     include_department = c("pseudo", "full"),
-    include_patient    = c("pseudo", "full"),
+    include_patient    = "full",
     include_enrollment = c("pseudo", "full"),
     include_event      = "full"
-  ), reasons = calculation_option_reasons(),
+  ), reasons = c(
+    calculation_option_reasons(),
+    include_patient = gettextf(
+      "The reference calculation reads %s and %s from the patient table of every dataset it builds, which the pseudonymized tiers do not carry.",
+      "`birth_weight`", "`total_gestation_days`")
+  ),
   fn_name = "calculate_reference_data")
   assert_validation_summary(x, fn_name = "calculate_reference_data")
   assert_reconciliation_summary(x, fn_name = "calculate_reference_data")
   assert_hierarchy_pair(x, fn_name = "calculate_reference_data")
+  # A class or range edition runs the whole calculation over the import narrowed
+  # to its bounds, on a fresh cache so the builders recompute the denominators
+  # over the part rather than reuse the whole range's. The reference calculation
+  # reads the birth-weight and gestational-age columns of the patient table on
+  # every run, edition or no edition (reference-withholding.R).
+  edition_bounds <- .edition_to_bounds(edition)
+  .assert_reference_import_columns(x)
+  # The effective analysis period is the whole-range import's: the few
+  # surveillance-end dates a small part holds must not shrink the period the
+  # dataset states, so it is computed before the narrowing.
+  effective_analysis_period <- get_effective_analysis_period(x)
+  if (!is.null(edition_bounds)) {
+    .assert_whole_range_import(x)
+    x <- .narrow_edition_import(x, edition_bounds)
+  }
+  # The unknown-code warning reads the findings the run answers for, so it
+  # follows the narrowing: an edition answers for its part, not for codes the
+  # whole import holds beside it.
   .warn_unknown_infectious_agent_codes(x)
 
   # `metadata$countries` is always a tibble under the three-mode schema
@@ -88,151 +136,162 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
       "Data is missing country metadata; the resulting dataset cannot be used to create reference reports.",
       namespace = "neoipcr")
 
+  # The dataset's range decides what it stores (§13.2, at the overview slots):
+  # a dataset narrowed to a class or range stores no distribution of the counts
+  # over the departments, so its per-department risk population and the
+  # quantiles of the counts are computed for the whole range only. The slot
+  # `n_infections` is the departments' distribution of the infection counts
+  # itself, so a dataset with a range stores none of it.
+  range_bound <- .import_has_range_bound(x)
+
   pd <- get_risk_time(x, use_cache = use_cache)$patient_days
+  # The departments with a known patient-day total stand under
+  # quartile_departments whatever the range; their quantile and pooled mean
+  # only for the whole range.
   pd_dept <- get_risk_time(
     x,
     group_cols = "enrollment_department_key",
     use_cache = use_cache)$patient_days
-  pd_q <- pd_dept |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
+  # A department whose stays record no patient days carries a missing
+  # total: it enters neither the quartiles nor the pooled mean, standing
+  # out of them rather than coalescing to 0 (§13.2).
+  pd_kept <- pd_dept[!is.na(pd_dept)]
+  pd_q <- NULL
 
   rp <- x |>
     get_risk_population(use_cache = use_cache)
-  rp_dept <- x |>
-    get_risk_population(group_cols = "enrollment_department_key", use_cache = use_cache)
-  pat_q <- rp_dept$n_patients |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
-  enr_q <- rp_dept$n_enrollments |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
+  rp_dept <- NULL
+  pat_q <- NULL
+  enr_q <- NULL
+  if (!range_bound) {
+    pd_q <- pd_kept |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+    rp_dept <- x |>
+      get_risk_population(group_cols = "enrollment_department_key", use_cache = use_cache)
+    pat_q <- rp_dept$n_patients |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+    enr_q <- rp_dept$n_enrollments |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+  }
 
   # The dataset's surgical counts stand on the surgery table's denominator:
-  # their totals are the overall row's of the table, and their
-  # per-department mean and quartiles take every department, one that does
-  # not operate at 0 (§13.9.4).
+  # their totals are the overall row's of the table, and §13.9.4 takes every
+  # department, one that does not operate at 0, for their per-department mean
+  # and quartiles — which a range dataset does not store (§13.2, at the
+  # overview slots below).
   surgery_counts <- x |>
     get_surgery_counts(use_cache = use_cache)
   surgery_counts_by_dept <- x |>
     get_surgery_counts(
       group_cols = "enrollment_department_key",
       use_cache = use_cache)
-  surgery_by_dept <- surgery_counts_by_dept |>
-    dplyr::full_join(
-      x$enrollments |>
-        dplyr::select(enrollment_department_key = "department_key") |>
-        dplyr::distinct(),
-      dplyr::join_by("enrollment_department_key")) |>
-    dplyr::mutate(
-      n_patients_operated = tidyr::replace_na(.data$n_patients_operated, 0L),
-      n_operations = tidyr::replace_na(.data$n_operations, 0L))
-  sur_pat_q <- surgery_by_dept$n_patients_operated |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
-  sur_proc_q <- surgery_by_dept$n_operations |>
-    stats::quantile(probs = quartile_probs) |>
-    as.integer()
+  surgery_by_dept <- NULL
+  sur_pat_q <- NULL
+  sur_proc_q <- NULL
+  if (!range_bound) {
+    surgery_by_dept <- surgery_counts_by_dept |>
+      dplyr::full_join(
+        x$enrollments |>
+          dplyr::select(enrollment_department_key = "department_key") |>
+          dplyr::distinct(),
+        dplyr::join_by("enrollment_department_key")) |>
+      dplyr::mutate(
+        n_patients_operated = tidyr::replace_na(.data$n_patients_operated, 0L),
+        n_operations = tidyr::replace_na(.data$n_operations, 0L))
+    sur_pat_q <- surgery_by_dept$n_patients_operated |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+    sur_proc_q <- surgery_by_dept$n_operations |>
+      stats::quantile(probs = quartile_probs) |>
+      as.integer()
+  }
 
   ds_opts <- serializable_dataset_options(
     x$metadata$dataset_options, keep_department_filter = FALSE)
   assert_serializable_dataset_options(ds_opts, allow_department_filter = FALSE)
 
-  n_infections <- dplyr::bind_rows(
-    dplyr::bind_cols(
-      tibble::tibble(event_type_key = "overall"),
+  # §13.2: a reference dataset with a birth-weight or gestational-age range
+  # stores the totals of its counts alone. With the few departments that
+  # survive a narrowing, the pooled mean and the quartiles give the
+  # departments' sizes back; only a whole-range dataset carries the
+  # distribution. `quartile_departments` is a department count, not a
+  # distribution over the departments, and stands whatever the range. The
+  # surgical counts store their totals alone as well (§13.9.4 beside §13.2).
+  distribution_fields <- function(counts, quartiles) {
+    if (range_bound)
+      return(list())
+    list(
+      pooled_mean = counts |> mean() |> round() |> as.integer(),
+      q1 = quartiles[1],
+      q2 = quartiles[2],
+      q3 = quartiles[3])
+  }
+
+  # A dataset with a range stores no `n_infections`: the slot's quartiles and
+  # pooled mean are the departments' distribution of the counts per infection
+  # type, and with the few departments a narrowing leaves they give those
+  # departments' infection counts back.
+  infection_fields <- if (range_bound) {
+    list()
+  } else {
+    list(n_infections = dplyr::bind_rows(
+      dplyr::bind_cols(
+        tibble::tibble(event_type_key = "overall"),
+        x |>
+          get_infection_counts() |>
+          dplyr::bind_cols(
+            x |>
+              get_infection_counts(group_cols = "enrollment_department_key") |>
+              dplyr::summarise(
+                pooled_mean = as.integer(round(mean(.data$n))),
+                q = list(
+                  stats::quantile(.data$n, quartile_probs, names = FALSE))) |>
+              tidyr::unnest_wider(q, names_sep = "", transform = as.integer) |>
+              ensure_quartile_cols())),
       x |>
-        get_infection_counts() |>
-        dplyr::bind_cols(
+        get_infection_counts(group_cols = c("event_type_key")) |>
+        dplyr::inner_join(
           x |>
-            get_infection_counts(group_cols = "enrollment_department_key") |>
+            get_infection_counts(
+              group_cols = c("enrollment_department_key", "event_type_key")) |>
+            dplyr::group_by(.data$event_type_key) |>
             dplyr::summarise(
               pooled_mean = as.integer(round(mean(.data$n))),
               q = list(
                 stats::quantile(.data$n, quartile_probs, names = FALSE))) |>
             tidyr::unnest_wider(q, names_sep = "", transform = as.integer) |>
-            ensure_quartile_cols())),
-    x |>
-      get_infection_counts(group_cols = c("event_type_key")) |>
-      dplyr::inner_join(
-        x |>
-          get_infection_counts(
-            group_cols = c("enrollment_department_key", "event_type_key")) |>
-          dplyr::group_by(.data$event_type_key) |>
-          dplyr::summarise(
-            pooled_mean = as.integer(round(mean(.data$n))),
-            q = list(
-              stats::quantile(.data$n, quartile_probs, names = FALSE))) |>
-          tidyr::unnest_wider(q, names_sep = "", transform = as.integer) |>
-          ensure_quartile_cols(),
-        dplyr::join_by("event_type_key"))) |>
-    dplyr::rename(inf_type = "event_type_key", total = "n")
+            ensure_quartile_cols(),
+          dplyr::join_by("event_type_key"))) |>
+      dplyr::rename(inf_type = "event_type_key", total = "n"))
+  }
 
-  structure(
-    list(
-      metadata = list(
-        calculated = lubridate::now("UTC"),
-        neoipcr_version = .neoipcr_version(),
-        rate_definitions = .rate_definitions(
-          substances = x$metadata$antimicrobialSubstances),
-        infectious_agent_tables = .infectious_agent_tables(),
-        dataset_options = ds_opts,
-        data_up_to = x$metadata$system$date,
-        effective_analysis_period = get_effective_analysis_period(x),
-        countries = get_countries_with_wb_class(x)
-      ),
+  tables <- rlang::list2(
       birth_weight_figure = x|> get_birthweight_figure_data(reference = TRUE),
       gestational_age_figure = x|> get_gestational_age_figure_data(reference = TRUE),
       n_departments = x$enrollments$department_key |> unique() |> length(),
       n_patients = tibble::tibble(
         total = rp$n_patients,
-        pooled_mean = rp_dept$n_patients |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = pat_q[1],
-        q2 = pat_q[2],
-        q3 = pat_q[3]),
+        !!!distribution_fields(rp_dept$n_patients, pat_q)),
       n_enrollments = tibble::tibble(
         total = rp$n_enrollments,
-        pooled_mean = rp_dept$n_enrollments |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = enr_q[1],
-        q2 = enr_q[2],
-        q3 = enr_q[3]),
+        !!!distribution_fields(rp_dept$n_enrollments, enr_q)),
       n_patient_days = tibble::tibble(
         total = pd,
-        pooled_mean = pd_dept |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = pd_q[1],
-        q2 = pd_q[2],
-        q3 = pd_q[3],
+        !!!distribution_fields(pd_kept, pd_q),
         quartile_departments = sum(
-          pd_dept >= quartile_minimum_denominator[["days"]])),
+          pd_kept >= quartile_minimum_denominator[["days"]])),
       n_surgical_departments = nrow(surgery_counts_by_dept),
       n_surgical_patients = tibble::tibble(
         total = surgery_counts$n_patients_operated,
-        pooled_mean = surgery_by_dept$n_patients_operated |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = sur_pat_q[1],
-        q2 = sur_pat_q[2],
-        q3 = sur_pat_q[3]),
+        !!!distribution_fields(
+          surgery_by_dept$n_patients_operated, sur_pat_q)),
       n_surgical_procedures = tibble::tibble(
         total = surgery_counts$n_operations,
-        pooled_mean = surgery_by_dept$n_operations |>
-          mean() |>
-          round() |>
-          as.integer(),
-        q1 = sur_proc_q[1],
-        q2 = sur_proc_q[2],
-        q3 = sur_proc_q[3]),
-      n_infections = n_infections,
+        !!!distribution_fields(surgery_by_dept$n_operations, sur_proc_q)),
+      !!!infection_fields,
       n_patients_with_severe_infection =
         .get_severe_infection_patient_count(x, use_cache),
       validationSummary = x$validationSummary,
@@ -250,6 +309,8 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
         get_antibiotic_utilization_table(x, use_cache),
       surgery_rate_table =
         get_ref_surgery_rate_table(x, use_cache),
+      ssi_rate_table =
+        get_ref_ssi_rate_table(x, use_cache),
       incidence_density_rate_table =
         get_incidence_density_rate_table(x, use_cache),
       dev_ass_incidence_density_rate_table =
@@ -274,7 +335,36 @@ calculate_reference_data <- function(x, use_cache = TRUE) {
         get_infectious_agent_detection_rate_per_inf_type_table(x, use_cache),
       resistance_test_rate_table =
         get_resistance_test_rate_table(x, use_cache)
-    ),
+  )
+  # The stamping stamps each table the result carries (see the "Versions of
+  # the rate definitions" section); a table this calculation function does not
+  # carry — the infections table of a range-bound dataset — is stamped
+  # nowhere, and `.carried_tables()` lists the result's tables so the stamping
+  # covers exactly them. The metadata stands first in the result, ahead of the
+  # tables it describes.
+  structure(
+    c(
+      list(
+        metadata = c(
+          list(
+            calculated = lubridate::now("UTC"),
+            neoipcr_version = .neoipcr_version(),
+            rate_definitions = .rate_definitions(
+              substances = x$metadata$antimicrobialSubstances,
+              carried = .carried_tables(tables)),
+            infectious_agent_tables = .infectious_agent_tables(),
+            dataset_options = ds_opts,
+            data_up_to = x$metadata$system$date,
+            effective_analysis_period = effective_analysis_period),
+          # An edition's stamped options are indistinguishable from an import
+          # bound at the import; where the edition bounded at least one side,
+          # this record is what tells the two apart, and the period above is
+          # then the whole-range import's, computed before the narrowing. A
+          # dataset without the record states its own span.
+          if (!is.null(edition_bounds))
+            list(effective_analysis_period_is_whole_range_import = TRUE),
+          list(countries = get_countries_with_wb_class(x)))),
+      tables),
     class = c("neoipcr_ref_ds", "neoipcr_rep_ds", "list"))
 }
 
@@ -426,32 +516,18 @@ calculate_department_data <- function(x, use_cache = TRUE) {
   # Kish's effective number of the department's patients over their
   # patient-days, which a backfilled 0 of the antibiotic table's rows
   # takes as the dataset's own 0 does (§13.1.3, API design §13.1.4
-  # item 3); the benchmark reads it from the metadata. No patient-day
-  # leaves no number to estimate.
-  kish_effective_patients <- if (rt$patient_days > 0)
-    .kish_effective_number(get_risk_time(
-      x, group_cols = "patient_key", use_cache = use_cache)$patient_days)
+  # item 3); the benchmark reads it from the metadata. Without a known
+  # patient-day total, whether recorded or left blank, there is no number
+  # to estimate.
+  kish_effective_patients <- if (!is.na(rt$patient_days) && rt$patient_days > 0)
+    .kish_effective_number(.known_day_totals(get_risk_time(
+      x, group_cols = "patient_key", use_cache = use_cache)$patient_days))
   else
     NA_real_
 
   assert_serializable_dataset_options(ds_opts, allow_department_filter = TRUE)
 
-  structure(
-    list(
-      metadata = list(
-        calculated = lubridate::now("UTC"),
-        neoipcr_version = .neoipcr_version(),
-        rate_definitions = .rate_definitions(
-          substances = x$metadata$antimicrobialSubstances),
-        infectious_agent_tables = .infectious_agent_tables(),
-        dataset_options = ds_opts,
-        data_up_to = x$metadata$system$date,
-        effective_analysis_period = get_effective_analysis_period(x),
-        hospitals = x$metadata$hospitals,
-        departments = x$metadata$departments,
-        countries = get_countries_with_wb_class(x),
-        kish_effective_patients = kish_effective_patients
-      ),
+  tables <- list(
       birth_weight_figure = get_birthweight_figure_data(x),
       gestational_age_figure = get_gestational_age_figure_data(x),
       n_departments = if (!is.null(x$enrollments$department_key)) {
@@ -513,7 +589,29 @@ calculate_department_data <- function(x, use_cache = TRUE) {
         get_infectious_agent_detection_rate_per_inf_type_table(x, use_cache, include_quartiles = FALSE),
       resistance_test_rate_table =
         get_resistance_test_rate_table(x, use_cache, include_quartiles = FALSE)
-    ),
+  )
+  # The stamping stamps each table the result carries (see the "Versions of
+  # the rate definitions" section); the reference-only `ssi_rate_table` is not
+  # a table of this result, and `.carried_tables()` keeps its stamp off. The
+  # metadata stands first in the result, ahead of the tables it describes.
+  structure(
+    c(
+      list(
+        metadata = list(
+          calculated = lubridate::now("UTC"),
+          neoipcr_version = .neoipcr_version(),
+          rate_definitions = .rate_definitions(
+            substances = x$metadata$antimicrobialSubstances,
+            carried = .carried_tables(tables)),
+          infectious_agent_tables = .infectious_agent_tables(),
+          dataset_options = ds_opts,
+          data_up_to = x$metadata$system$date,
+          effective_analysis_period = get_effective_analysis_period(x),
+          hospitals = x$metadata$hospitals,
+          departments = x$metadata$departments,
+          countries = get_countries_with_wb_class(x),
+          kish_effective_patients = kish_effective_patients)),
+      tables),
     class = c("neoipcr_rep_ds", "list"))
 }
 
@@ -1804,6 +1902,7 @@ rate_definition_versions <- c(
   patients_exposed_table = 1L,
   antibiotic_utilization_table = 1L,
   surgery_rate_table = 1L,
+  ssi_rate_table = 1L,
   incidence_density_rate_table = 1L,
   dev_ass_incidence_density_rate_table = 1L,
   n_infections = 1L,
@@ -1915,9 +2014,16 @@ rate_definition_columns <- c(
 # substance metadata are taken from `substances`, that dataset's
 # `metadata$antimicrobialSubstances`, and `NA` — as for a simulated release
 # that brings no substance metadata — for want of assignments to digest.
+# `carried`, the slots of the tables a calculated result holds, keeps one row
+# per table the result carries and nothing else: a table carried by one
+# calculation function alone is stamped only there, so the other side never
+# answers its comparison from a row for a table it lacks.
 .rate_definitions <- function(provenance = internal_infectious_agent_ontology,
-                              substances = NULL) {
+                              substances = NULL, carried = NULL) {
   tables <- names(rate_definition_versions)
+  if (!is.null(carried))
+    tables <- tables[tables %in% carried]
+  version <- unname(rate_definition_versions[tables])
   reads <- .infectious_agent_list_reads()
   read <- function(stamp)
     tables %in% names(reads)[vapply(reads, \(r) stamp %in% r, logical(1))]
@@ -1928,7 +2034,7 @@ rate_definition_columns <- c(
     else .antimicrobial_digests(substances)
   tibble::tibble(
     table = tables,
-    version = unname(rate_definition_versions),
+    version = version,
     common_commensal_digest = digest("common_commensal_digest"),
     concept_mapping_digest = digest("concept_mapping_digest"),
     groups_tree_digest = digest("groups_tree_digest"),
@@ -1944,6 +2050,16 @@ rate_definition_columns <- c(
       tables == "antibiotic_utilization_table",
       antimicrobials$atc5, NA_character_))
 }
+
+# The slot names that are not tables of a calculated dataset: its metadata,
+# the import's summaries, and the index of the cells it withholds.
+.calc_non_table_slots <- c("metadata", "validationSummary",
+                           "reconciliationSummary", "withheld")
+
+# The tables a calculated dataset carries: every slot but the names in
+# `.calc_non_table_slots`. The stamping stamps exactly these tables.
+.carried_tables <- function(result)
+  setdiff(names(result), .calc_non_table_slots)
 
 # The release of the bundled infectious-agent list a calculated dataset was
 # built from, and the layout of its tables whose rows are infectious agents,
@@ -1963,9 +2079,15 @@ rate_definition_columns <- c(
 
 # Warn once where the findings of `x` hold codes the bundled
 # infectious-agent list lacks, which the infectious-agent tables count in
-# their Totals only.
+# their Totals only. The stored attribution's carried findings name codes
+# the tables count the same way (`.counted_infectious_agent_findings()`), so
+# this reads them too; a carried code the list lacks warns like an in-period
+# one.
 .warn_unknown_infectious_agent_codes <- function(x) {
-  codes <- as.integer(x$infectiousAgentFindings$pathogen_key)
+  carry <- .ssi_carried_findings(x)
+  codes <- as.integer(c(
+    x$infectiousAgentFindings$pathogen_key,
+    if (!is.null(carry) && nrow(carry)) carry$pathogen_key))
   codes <- sort(unique(codes[
     !is.na(codes) &
       !codes %in% internal_infectious_agent_classification$input_id]))
@@ -2061,13 +2183,22 @@ rate_definition_columns <- c(
   TRUE
 }
 
+# The slots get_benchmark_data() compares: every stamped table less the
+# reference-only `ssi_rate_table`, which the benchmark holds in no output slot
+# and joins nowhere — so the difference is one name kept by hand beside the
+# join code, not a derivation of it. A table stamped later that the benchmark
+# does not join must be added to this exclusion, or its stamp would reach the
+# comparison the join never makes.
+.benchmark_joined_slots <- function()
+  setdiff(names(rate_definition_versions), "ssi_rate_table")
+
 # For each table get_benchmark_data() joins, by its slot, whether each dataset
 # of `x` joins it: `NA` where the dataset does not hold the table, `TRUE` for
 # the first dataset that holds it and for each later one whose stamps of the
 # table match that dataset's, and `FALSE` for the others.
 .benchmark_comparability <- function(x) {
   purrr::map(
-    rlang::set_names(names(rate_definition_versions)),
+    rlang::set_names(.benchmark_joined_slots()),
     function(slot) {
       holds <- vapply(x, .benchmark_carries, logical(1), slot = slot,
                       USE.NAMES = FALSE)
@@ -2717,6 +2848,7 @@ withheld_is_withheld <- function(index, table, part = "",
   n_infections = "inf_type",
   usage_density_rate_table = "factor",
   surgery_rate_table = "pro_cat",
+  ssi_rate_table = c("row_kind", "level", "parent_group"),
   incidence_density_rate_table = "inf",
   infectious_agent_detection_rate_per_inf_type_table = "inf",
   dev_ass_incidence_density_rate_table = "dev",

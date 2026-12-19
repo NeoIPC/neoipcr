@@ -17,10 +17,115 @@ section above it for the next changes.
 * `get_secondary_bsi_rates()`, the counts behind the secondary-BSI table, is now
   exported. It returns one row for each combination of a grouping column (such
   as the stay's department) and infection type, giving the infections of the
-  type, those whose secondary-BSI follow-up was answered Yes or No, those with a
+  type it counts (an SSI attributed to a procedure outside the dataset left
+  out, and one whose form left with its stay counted with the procedure it is
+  attributed to), those whose secondary-BSI follow-up was answered Yes or No,
+  those with a
   secondary BSI, and the two rates. Called to pool over the dataset, it returns
   all three secondary-BSI types (NEC, pneumonia, SSI), even one without
   infections, whose counts and rates are then `0` and `NA`.
+* `calculate_reference_data()` gains the `edition` argument: a named list of
+  the four range options (`birth_weight_from`, `birth_weight_to`,
+  `gestational_age_from`, `gestational_age_to`), each a whole number within
+  R's integer range given as an integer, a whole double, or a numeric string,
+  or `NULL` for a side that stays unbounded, naming the birth-weight class or
+  gestational-age range to report. An edition that bounds at least one side
+  recomputes its part over the whole-range import narrowed to its bounds on a
+  fresh cache; a malformed `edition` aborts with class
+  `neoipcr_invalid_edition`, and so does a bound edition over an import that
+  already carries a range bound. The reference calculation now demands
+  `include_patient = "full"` — which it accepted pseudonymized tiers without —
+  and a patient table carrying `birth_weight` and `total_gestation_days`,
+  refusing either lack with class `neoipcr_unmet_import_options` whatever the
+  edition. A reference dataset bound to a range, by an edition or by options
+  set at the import, keeps its overview and surgical counts as totals alone
+  and stores no `n_infections` (§13.9.4).
+* `dhis2_dataset_options()` now refuses range options it cannot bound with:
+  each must be `NULL` or a whole number standing at 0 or above and within the
+  whole numbers R reads, given as a number or a string naming one, and a
+  `from` must never stand above its `to`; equal bounds stand. A character
+  `NA`, a string naming no number, and a string that would truncate, such as
+  `1000.7`, are refused by name, and the refusals carry the class
+  `neoipcr_invalid_range_options`.
+
+* A dataset narrowed by an edition now states whose period it carries: where
+  `edition` bounds at least one side, `calculate_reference_data()` records
+  `effective_analysis_period_is_whole_range_import` in `metadata` beside the
+  effective analysis period, because the narrowed options the result stamps
+  are exactly what an import bound at the import carries, and a reader of the
+  dataset alone cannot otherwise tell the edition's whole-range period from
+  one the part's own narrowing left. A dataset without the record states its
+  own span.
+* `import_dhis2()` now stores the wide read's SSI attribution as the dataset
+  member `ssiAttribution`: one row per completed, dated SSI attributed to a
+  procedure, the SSIs recorded on a readmission outside the surveillance period
+  among them, so an SSI counts with the procedure it is attributed to even where
+  its form left the dataset with its stay (§13.10.1). Conversely, an SSI whose
+  form stands on a stay of the period but which the wide read attributes to a
+  procedure of an earlier period is attributed to that procedure and left out of
+  its own period's event-based figures, so a period's SSI infection counts,
+  secondary-BSI rates, cumulative incidences, detection rates, and
+  infectious-agent tables can fall below what they were before this change.
+  A row holds the attribution, the SSI form's fields the figures read, and the
+  flags of the infectious agents its findings named, beside their codes and the
+  slot side each stood in; no susceptibility result is stored, so a carried
+  finding reads as untested. A row also holds the wide read's shared placement and
+  the patient's earliest death date, so a narrowing after the import cannot
+  re-derive them differently. A row flagged by a rule that judges the SSI form —
+  19 and 49 of the wide pass, its error rules 20, 41, 42, 55, and 61, and, for a
+  carried form, the narrow pass's own errors on it — counts in no figure, and
+  `from_other_period` marks the rows whose own form stands on a stay the period
+   dropped, and `attributed_outside_period` those whose own form is a period event
+   but whose attributed procedure stands in an earlier period the dataset does not
+   hold and on a stay of that period that survives the pass; an SSI attributed to a
+   procedure on a stay that would not survive counts with its own stay instead. A
+   carried row counts only where the stay its form stands on would
+  itself survive that pass, the eligibility filter and the orphan removal
+  included, so an SSI on a stay the surveillance does not admit — an admission
+  past the day-of-life window, for one — counts in no period. Every SSI figure —
+  the rate and its leaving procedures and present-at-surgery counts, the infection
+  counts, the secondary-BSI rates, the cumulative incidences, the detection rates
+  per infection type, and the infectious-agent tables — reads the stored rows
+  where the dataset carries them, so a period's SSI
+  counts no longer depend on where the period begins. Where a dataset narrows
+  after the slot is written and drops an SSI's attributed procedure, the stored
+  rate leaves that SSI out with the procedure, though it still counts among the
+  stay's infections, while the attribution recomputed over what the dataset holds
+  re-attributes it to a surviving procedure. A dataset persisted
+  before the slot is attributed over the records it holds, as it was.
+* `get_ssi_rate_table()` adds the surgical site infection rate of API design
+  §13.10 for one dataset, unsuppressed: the SSIs attributed to a row's procedures
+  per 100 of the row's surgical procedures, with its gamma interval and the flag
+  for an effective count of SSIs below 16. It builds the whole row set for the
+  dataset — the overall row, its three infection-type depths, and every procedure
+  group in fixed order, an empty group at 0 procedures and no rate; a group that
+  held a procedure before the exclusions carries the strata it held and the
+  procedures in no stratum beneath it. The
+  procedure on the date a surveillance end records the patient's death, and the
+  one to which an SSI present at surgery is attributed, leave the rate with
+  their SSI; a procedure on a stay a cancellation ended leaves too, and a
+  surgery form not yet completed stands in no cell, as the attribution reads
+  only the completed forms of stays a cancellation did not end. The SSIs present
+  at surgery that leave the rate with their procedure stand in
+  `n_present_at_surgery`, the pair a death-date procedure takes included
+  whatever its codes; an SSI not present at surgery that leaves with its
+  procedure, and a procedure that leaves with no SSI, stand in no column. The
+  interval rests on the design effect of the row's SSIs clustering in the patients
+  with a positive denominator of the row, falling back to a design effect of 1.
+* `get_ref_ssi_rate_table()` adds the reference edition of that table: the same
+  rows and measures of the whole network, every row intervalled as a pooled
+  figure on the CR2 design effect of its counts' clustering in the departments
+  — no interval where fewer than two departments contribute to the row or none
+  can be estimated (§13.1.4 item 2) — with the patient-clustering design effect
+  a department's own figure takes as its fallback added in `design_effect`
+  (§13.1.4 item 4): `NA` wherever that estimate does not stand — a row
+  holds no procedures, or nothing can be estimated — the estimated effect
+  elsewhere. Its table carries the class
+  `neoipcr_tbl_ssi_ref` stacked on `neoipcr_tbl_ssi`, so consumers can select
+  the edition alone while every reader of the rate table's class sees it too.
+  An import below one of the tiers its cells read is refused as for the dataset
+  edition, naming `get_ref_ssi_rate_table()`. `calculate_reference_data()` now
+  carries it as the `ssi_rate_table` slot of the reference dataset.
 * The upper bound of a gestational-age range now filters as the day count it is,
   even for an absurd week: the completed week is multiplied by seven in double,
   whose day count never overflows to the `NA` that integer arithmetic produced
@@ -534,6 +639,14 @@ section above it for the next changes.
 * `calculate_department_data()` and `calculate_reference_data()` take about a third less time: the
   resistance tables find the node of the bundled tree each infectious agent is recorded at, and every
   reader and assertion builds a tibble's shape from its schema, at a fraction of the earlier cost.
+* The patient-day totals sum the days of the stays that record them (§13.2): the totals a dataset
+  builds stand on its stays' recorded days, Kish's effective number of the patients weighs the
+  patients whose days are known, and a department whose stays carry forms that record no days
+  carries a missing total — no rate, no interval, and out of the patient-day quartiles, rather than
+  coalescing to 0. A dataset holding no surveillance-end form records nothing and keeps its known 0.
+  The stay whose days are blank still stands in the numerators the day rates divide, so those rates
+  read high for a department that mixes known and blank stays: while any stay stands blank, these
+  figures are high wherever the day totals run through them.
 
 # neoipcr 0.0.0.9008
 

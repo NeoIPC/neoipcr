@@ -943,16 +943,16 @@ get_patients_exposed_table <- function(
   # rows without a design effect divide their days by; the reference edition
   # gives those rows no interval, so only the department edition asks for
   # this number.
-  kish <- if (!reference && patient_days > 0)
-    .kish_effective_number(get_risk_time(
-      x, group_cols = "patient_key", use_cache = use_cache)$patient_days)
+  kish <- if (!reference && !is.na(patient_days) && patient_days > 0)
+    .kish_effective_number(.known_day_totals(get_risk_time(
+      x, group_cols = "patient_key", use_cache = use_cache)$patient_days))
   joined <- rows |>
     dplyr::left_join(effects, by = "row_id", na_matches = "na")
   purrr::pmap(
     joined[c("row_type", "n", "ratio_ok", "ratio_effect",
              "share_ok", "share_effect")],
     function(row_type, n, ratio_ok, ratio_effect, share_ok, share_effect) {
-      if (patient_days == 0L)
+      if (is.na(patient_days) || patient_days == 0L)
         return(tibble::tibble(ci_lower = NA_real_, ci_upper = NA_real_))
       if (identical(as.character(row_type), "atc5")) {
         if (!isTRUE(ratio_ok) && reference)
@@ -1886,6 +1886,166 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
     cache(ref, cache_key)
 }
 
+#' Get the table of surgical site infections per 100 surgical procedures
+#'
+#' The table of API design §13.10 for one dataset, unsuppressed: per
+#' procedure group and infection-risk stratum and overall, the SSIs attributed
+#' to the row's procedures over the row's surgical procedures, per 100, with
+#' its gamma interval and the flag for an effective count of SSIs below 16. The
+#' procedures on the date of a surveillance end that records death and those to
+#' which an SSI present at surgery is attributed leave the rate with their SSI;
+#' the SSIs present at surgery that leave the rate with their procedure stand in
+#' `n_present_at_surgery`, the pair a death-date procedure takes included
+#' whatever its codes (§13.10.3). A surgical procedure on a cancelled stay leaves
+#' too, and a surgery form not yet completed stands in no cell, as the
+#' attribution reads only the completed forms of stays a cancellation did not
+#' end and so judges no SSI for
+#' either (§13.10.1). The table builds and stores the whole row
+#' set for the dataset:
+#' the overall row, its three depths, and every procedure group in fixed order,
+#' an empty group at 0 procedures and no rate (§13.10.4), with the strata and
+#' the procedures in no stratum (a group's remainder) beneath each group that held
+#' a procedure before the exclusions. Which rows a report prints is the report's
+#' choice (§13.10.2
+#' item 2). A group's SSIs need not sum to the overall row's, and its strata and
+#' remainder to the group's, where the candidates of one date share across them
+#' (§13.10.1). The interval rests on the design effect of the row's SSIs
+#' clustering in the patients with a positive denominator of the row, falling
+#' back to a design effect of 1 (§13.1.4 item 4).
+#'
+#' @param x A `neoipcr_ds` imported with `include_enrollment = "full"` and
+#'  `include_event = "full"`, and with `include_patient` and
+#'  `include_department` not `"no"`: the events table's own columns, the stay's
+#'  department, the enrolment status the cancelled-stay exclusion reads and the
+#'  patient key the rows cluster on are what its cells read.
+#' @param use_cache Use the per-dataset cache to short-circuit recomputation.
+#'
+#' @returns A tibble with the columns `row_kind`, `level`, `parent_group`,
+#'  `n_ssi`, `n_procedures`, `n_present_at_surgery`, `pooled`, `ci_lower`,
+#'  `ci_upper` and `sparse_data`. `row_kind`, `level`, and `parent_group` are
+#'  the keys, the remainder keyed by its `parent_group`; the internal `key`
+#'  joins the measures and is dropped on return.
+#' @export
+get_ssi_rate_table <- function(x, use_cache = TRUE) {
+  check_neoipcr_ds(x)
+
+  # The cells read columns gated across four import tiers. The surgery form's
+  # wound class, closure and codes reach the strata from the per-event-type
+  # payload, kept even under a pseudonymized import. The full event tier supplies
+  # the events table's own `event_type_key` and `occurredAt` (the SSIs and their
+  # dates); the events `patient_key` the cells carry and the design effect
+  # clusters on additionally needs `include_patient` not `"no"`, and the events
+  # `enrollment_department_key` the cells key on needs `include_department` not
+  # `"no"`. The full enrolment tier supplies the `status` the cancelled-stay
+  # exclusion reads; below it that column is absent, so a cancelled stay an
+  # import kept under `include_incomplete` reads completed and its procedures are
+  # counted into the denominator. Refuse an import below any tier here, naming
+  # it, rather than fail in the cells on a missing column or miscount a cancelled
+  # stay.
+  assert_options_for(x, required = list(
+    include_patient    = c("pseudo", "full"),
+    include_enrollment = "full",
+    include_event      = "full",
+    include_department = c("pseudo", "full")
+  ), fn_name = "get_ssi_rate_table")
+
+  # The SSI rate definitions ride `.surgical_definitions_version()` (the SSI
+  # table shares the surgical placement denominators) and their own version: a
+  # change to the SSI rate definitions alone, which the surgical tag does not
+  # carry, must retire the cached table so it never answers for a stamp that
+  # `metadata$rate_definitions` reports under a newer version.
+  cache_key <- paste0("ssi_rate_table.v", .surgical_definitions_version(),
+                      ".", rate_definition_versions[["ssi_rate_table"]])
+  if (use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+
+  assert_hierarchy_pair(x, fn_name = "get_ssi_rate_table")
+
+  .ssi_rate_measures(x, use_cache = use_cache) |>
+    add_class("neoipcr_tbl_ssi") |>
+    cache(x, cache_key)
+}
+
+#' Get the reference table of the surgical site infection rate
+#'
+#' The reference edition of [get_ssi_rate_table()]: the same rows and measures
+#' of the whole network, every row intervalled as a pooled figure on the CR2
+#' design effect of its counts' clustering in the departments, with no
+#' interval where fewer than two departments contribute to the row or none can
+#' be estimated (§13.1.4 item 2); such a row without an interval is flagged
+#' (§13.1.2). It adds, last, the CR2 design effect of the
+#' row's SSIs clustering in the network's patients (§13.1.4 item 4), the
+#' effect a department's own figure takes as its fallback. The disclosure
+#' control of §13.10.4 — the minimum cell and its pooling — stands in
+#' `R/calc-ssi-rate.R` and is not carried here. `design_effect` stores none
+#' wherever the patients' estimate does not stand — the row holds no
+#' procedures, or no effect can be estimated — and the estimated effect
+#' (at least 1) where it stands.
+#'
+#' @param ref A `neoipcr_ds` or `neoipcr_ref_ds`. A `neoipcr_ds` must be
+#'  imported with `include_enrollment = "full"` and `include_event = "full"`,
+#'  and with `include_patient` and `include_department` not `"no"`: the events
+#'  table's own columns, the stay's department, the enrolment status the
+#'  cancelled-stay exclusion reads, and the patient key the rows cluster on are
+#'  what its cells read. A classed `neoipcr_ref_ds` needs no tiers: it is
+#'  answered from its stored slot.
+#' @param use_cache Use the cache. Ignored if `ref` is a `neoipcr_ref_ds` object
+#'
+#' @returns A tibble with the columns of [get_ssi_rate_table()] and, added last,
+#'  `design_effect`. `design_effect` is the CR2 design effect of the row's SSIs
+#'  clustering in the network's patients — the effect a department's own figure
+#'  takes as its fallback (§13.1.4 item 4), not the department-clustered effect
+#'  the row's own pooled interval rests on (item 2). The table carries the
+#'  classes `neoipcr_tbl_ssi_ref` and `neoipcr_tbl_ssi`: a consumer that wants
+#'  the reference edition selects `neoipcr_tbl_ssi_ref`, and every reader of
+#'  the rate table's own class sees this edition too.
+#' @export
+get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
+  check_neoipcr_ds_or_ref_ds(ref)
+
+  if (is_neoipcr_ref_ds(ref)) {
+    # NEOIPC-PERMANENT(dataset-format): see check_ds_and_try_get_table(). A
+    # reference dataset serialized before this table existed has no slot for it,
+    # and a reference dataset holds nothing the accessor could compute the table
+    # from, so the same refusal as every other missing table, by class.
+    if (is.null(ref[["ssi_rate_table"]]))
+      rlang::abort(
+        c(gettextf("The calculated dataset has no table %s.",
+                   paste0("`", "ssi_rate_table", "`")),
+          "i" = gettext("It was calculated by a version of neoipcr that did not compute this table; calculate it again from its raw dataset.")),
+        class = "neoipcr_table_not_in_dataset")
+    return(ref[["ssi_rate_table"]])
+  }
+
+  # The reference edition computes through the same cells as the dataset
+  # edition and reads the same four import tiers, so it carries the same guard,
+  # naming this function: the tiers are its metadata's own, whether the caller
+  # reaches the cells through this accessor or the dataset one. The stored-slot
+  # path above needs no tiers and stays unaffected.
+  assert_options_for(ref, required = list(
+    include_patient    = c("pseudo", "full"),
+    include_enrollment = "full",
+    include_event      = "full",
+    include_department = c("pseudo", "full")
+  ), fn_name = "get_ref_ssi_rate_table")
+
+  cache_key <- paste0("ref_ssi_rate_table.v", .surgical_definitions_version(),
+                     ".", rate_definition_versions[["ssi_rate_table"]])
+  if (use_cache && !is.null(r <- get_cached(ref, cache_key)))
+    return(r)
+
+  assert_hierarchy_pair(ref, fn_name = "get_ref_ssi_rate_table")
+
+  .ssi_rate_measures(ref, use_cache = use_cache, reference = TRUE) |>
+    add_class("neoipcr_tbl_ssi") |>
+    # Each add_class prepends: base class first, then the edition's, so the
+    # reference table stands as neoipcr_tbl_ssi_ref to consumers that select the
+    # edition and as neoipcr_tbl_ssi to every reader of the rate table, as the
+    # patients-exposed reference edition does.
+    add_class("neoipcr_tbl_ssi_ref") |>
+    cache(ref, cache_key)
+}
+
 #' Get the table with incidence density rates of the infections with time
 #'  dependent risks
 #'
@@ -2061,6 +2221,12 @@ get_dev_ass_incidence_density_rate_table <- function(
 #' incidence density tables, which relate infections to patient days rather
 #' than to the admitted cohort, and is the measure a trial asks for when its
 #' study periods are calendar windows per site.
+#'
+#' Where `event_types` includes `"ssi"`, an SSI the import carried from a stay
+#' outside the period is dated at the operation it is attributed to, not at its
+#' own onset, so it counts in the window holding that operation even where the
+#' infection's onset falls after the window's end — an SSI is placed by its
+#' operation for the window as it is for the period and the department.
 #'
 #' The default `event_types`, primary sepsis/BSI plus pneumonia, is the
 #' "severe infection" composite (`si`) that
@@ -2533,11 +2699,17 @@ get_abr_infection_rate_table <- function(
   # infections `n` there, 0 where it has none.
   over_patient_days <- function(counts, keys)
     keys |>
-    dplyr::cross_join(patient_days) |>
+    dplyr::cross_join(patient_days |> dplyr::mutate(.has_days = TRUE)) |>
     dplyr::full_join(counts, by = c(names(keys), "department_key")) |>
     dplyr::mutate(
       n = dplyr::coalesce(.data$n, 0L),
-      total = dplyr::coalesce(.data$patient_days, 0L)) |>
+      # A department standing in the counts but not in the risk time has no
+      # form and counts over 0 patient-days, as in the incidence grid; a
+      # joined department whose stays recorded no days keeps its total
+      # missing, which says unknown days, not none (§13.2).
+      total = dplyr::if_else(
+        is.na(.data$.has_days), 0L, .data$patient_days),
+      .has_days = NULL) |>
     dplyr::select(!"patient_days")
 
   block <- function(category) {

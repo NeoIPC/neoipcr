@@ -75,11 +75,12 @@ get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
   surgeryData <- dplyr::filter(
     surgeryData, as.character(.data$pro_cat) %in% .procedure_group_levels)
 
-  # The events table already carries the stay-leg hierarchy columns under
-  # the very names the denominators group by, so the enrolments join brings
-  # only the columns the events table lacks — the patient key among them —
-  # under the exclusion the other denominators use, rather than a second
-  # copy of the chain.
+  # On the full event tier, once the department and patient links stand, the
+  # events table carries, under these very names, the stay-leg hierarchy
+  # columns the denominators group by and the patient key they count. The
+  # !any_of(names(stays)) exclusion drops the enrolments' own copies of those
+  # columns, so the events' copy wins rather than a suffixed second one, and the
+  # inner join holds each event to an existing enrolment.
   stays <- x$events |>
     dplyr::inner_join(surgeryData, dplyr::join_by("event_key"))
   enrollments <- .enrollment_hierarchy_cols(x$enrollments)
@@ -95,6 +96,66 @@ get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
       n_patients_operated = dplyr::n_distinct(.data$patient_key),
       n_operations = dplyr::n(),
       .groups = "drop") |>
+    cache(x, cache_key)
+}
+
+# Every surgical procedure of a dataset as the SSI rate table sees it: one row
+# per completed surgical procedure — those whose codes no group takes are left
+# out as in get_surgery_counts() — each placed in its group and its
+# infection-risk stratum, and on the stay leg whose department counts it. The
+# SSI rate divides the SSIs attributed to a procedure by these procedures, so a
+# procedure and the SSI attributed to it must fall in the same cell, in the
+# department of the stay holding the procedure (§13.10.1); the stratum and the
+# class I procedures that fall in none, the group's remainder, decide which rows
+# the rate prints (§13.10.2). A procedure on the date of a death form and one to
+# which an SSI present at surgery is attributed still stand here: the rate
+# builder removes them with the SSI, so they leave no empty cell behind.
+.surgery_procedure_cells <- function(x, use_cache = TRUE) {
+  v <- paste0(".v", .surgical_definitions_version())
+  cache_key <- paste0("surgery_procedure_cells", v)
+  if (use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+
+  surgeryData <- .surgery_code_columns(x$surgeryData) |>
+    dplyr::mutate(
+      pro_cat = get_procedure_group(
+        .data$main_procedure_code, .data$side_procedure_code_1,
+        .data$side_procedure_code_2)) |>
+    dplyr::filter(as.character(.data$pro_cat) %in% .procedure_group_levels) |>
+    dplyr::mutate(
+      pro_stratum = .procedure_risk_stratum(
+        .data$main_procedure_code, .data$side_procedure_code_1,
+        .data$side_procedure_code_2, .data$wound_class, .data$implant,
+        .data$primary_closure)) |>
+    dplyr::select(
+      "event_key", "pro_cat", "pro_stratum",
+      "main_procedure_code", "side_procedure_code_1",
+      "side_procedure_code_2", "wound_class", "implant", "primary_closure")
+
+  # The rate table is imported at the full event tier with the patient and
+  # department links, so the events table here carries both the patient key and
+  # the stay-leg department the cells keep. As in get_surgery_counts(), the
+  # !any_of(names(stays)) exclusion drops the enrolments' own copies of those
+  # hierarchy columns, so the events' copy wins, and the inner join adds none of
+  # the columns the cells keep. Unlike get_surgery_counts(), this reads only the
+  # completed forms on the stays a cancellation did not end: §13.10.1 holds a
+  # period's numerator and denominator to the same procedures, and the
+  # attribution the numerator rests on skips a cancelled stay's procedure and a
+  # form not yet completed, so the denominator must count neither.
+  stays <- .completed_events(x) |>
+    dplyr::filter(.data$enrollment_key %in% .non_cancelled_enrolment_keys(x)) |>
+    dplyr::inner_join(surgeryData, dplyr::join_by("event_key"))
+  enrollments <- .enrollment_hierarchy_cols(x$enrollments)
+  stays |>
+    dplyr::inner_join(
+      enrollments |>
+        dplyr::select(
+          c("enrollment_key", !tidyselect::any_of(names(stays)))),
+      dplyr::join_by("enrollment_key")) |>
+    dplyr::select(
+      "event_key", "patient_key", "pro_cat", "pro_stratum",
+      department_key = "enrollment_department_key") |>
+    dplyr::relocate("department_key", .after = "patient_key") |>
     cache(x, cache_key)
 }
 
@@ -148,7 +209,20 @@ get_risk_time <- function(x, group_cols = NULL, use_cache = TRUE) {
           dplyr::join_by("enrollment_key")),
       dplyr::join_by("patient_key")) |>
     dplyr::group_by(dplyr::across(tidyselect::all_of(group_cols))) |>
-    dplyr::summarise(dplyr::across(!"total_gestation_days" & tidyselect::ends_with("_days"), sum), .groups = "drop") |>
+    dplyr::summarise(
+      # The total sums the days of the stays that record them; a total built
+      # from the blanks of stays that have forms stands missing (§13.2). With
+      # no forms there is nothing recorded and nothing missing: the sum of no
+      # days is the known 0. The other day columns keep the plain sum, where
+      # only a blank of their own leaves such a total missing.
+      patient_days = if (dplyr::n() > 0L && all(is.na(.data$patient_days)))
+        NA_integer_
+      else
+        sum(.data$patient_days, na.rm = TRUE),
+      dplyr::across(
+        !tidyselect::any_of(c("patient_days", "total_gestation_days")) &
+          tidyselect::ends_with("_days"), sum),
+      .groups = "drop") |>
     dplyr::mutate(
       dplyr::across(
         !tidyselect::all_of(c(group_cols,"patient_days")),
@@ -158,6 +232,13 @@ get_risk_time <- function(x, group_cols = NULL, use_cache = TRUE) {
     dplyr::rename_with(~ stringr::str_remove_all(.x, "days_")) |>
     cache(x, cache_key)
 }
+
+# The patient-day totals known of the stays, for the figure that weighs
+# patients by their days: a total built from blanks alone is missing and
+# counts as none there, which is all a 0 of it would contribute (§13.2).
+# Callers pass a vector whose own total is known and positive, so one
+# entry at least stands known.
+.known_day_totals <- function(m) m[!is.na(m)]
 
 # The stored day columns of the eight exposure factors the reports' table of
 # exposed patients counts, in that table's order. The Access, Watch, and

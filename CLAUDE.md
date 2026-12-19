@@ -114,6 +114,7 @@ When adding or renaming an `R/*.R` file, update its line below and its [R code r
 - `calc-rates.R`: rate and count computers
 - `calc-ssi-rate.R`: SSI rate disclosure control (minimum cell, pooling, cascade)
 - `calc-denominators.R`: denominators
+- `reference-withholding.R`: edition validation and narrowing for a birth-weight class or gestational-age range
 - `calc-procedure-categories.R`: procedure categories
 - `scales.R`: birth-weight and gestational-age bins
 - `cache.R`: cache primitives
@@ -128,6 +129,7 @@ When adding or renaming an `R/*.R` file, update its line below and its [R code r
 - `schema-notes.R`: notes
 - `schema-validation.R`: validation slots
 - `schema-reconciliation.R`: reconciliation slot
+- `schema-ssi-attribution.R`: SSI attribution slot
 - `data-protection.R`: data-protection assertions
 - `filter.R`: filters, post-filter
 - `reconciliation.R`: reconciliations

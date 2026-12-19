@@ -68,23 +68,28 @@
 #
 # - `patient_key`, `enrollment_key`, `event_key`, `occurredAt`: the SSI
 #   record, and `infection_type`: its depth as the SSI form records it.
-# - `held_by_form`: decision 2, rule 19's predicate; `form_holder_keys`
+# - `held_by_form`: rule 19's predicate; `form_holder_keys`
 #   names the forms whose naive window holds it, oldest holder first.
 # - `holder_keys`: the surgical procedures whose windows still hold the SSI
-#   after decisions 3 to 5, most recent first, its own date breaking ties
+#   once the window is set by the implant flag, ended by any revision, and
+#   cleared of a procedure on the date of death, most recent first, its own
+#   date breaking ties
 #   by the lower event key. For an SSI present at the surgery of the date of
 #   death this is empty: the death-date procedure takes it outside the
 #   windows.
 # - `attributed_key` and `attributed_date`: the procedure that takes the
-#   SSI — `holder_keys`' first entry, or the death-date procedure of
-#   decision 5, whose flag `attributed_is_death_procedure` then stands — and
+#   SSI — `holder_keys`' first entry, or the procedure on the date of
+#   death, whose flag `attributed_is_death_procedure` then stands — and
 #   its date; `NA` where nothing takes it.
-# - `same_date_keys`: the holders of the attributed date, the attributed
-#   procedure among them; `other_holder_keys`: the holders of earlier dates.
-# - `voided` and `voided_by_key`: decision 7, the voiding procedure the
-#   first by date and key where several void.
+# - `same_date_keys`: the procedures placed on the attributed date, the
+#   attributed procedure among them. Where its windows take the SSI these are
+#   its same-date holders; for the date-of-death pair they are the procedures on
+#   the date of death, though `holder_keys` is empty there.
+#   `other_holder_keys`: the holders of earlier dates, empty for the pair.
+# - `voided` and `voided_by_key`: whether a later procedure voids the
+#   attribution, and `voided_by_key` the first by date and key where several void.
 # - `eligible`: the SSI has a procedure that took it and the attribution
-#   stands; the pair of decision 5 stands attributed and ineligible.
+#   stands; the date-of-death pair stands attributed and ineligible.
 #   Warning 72 reports a negation beside `held_by_form`, the pair left out.
 #
 # Where the dataset's option tier left out a column a decision reads, the
@@ -252,9 +257,12 @@
   voided_by <- NA_integer_
   if (takes_pair) {
     # The death-date procedures all stand on one date; the finding names
-    # the one with the lower key.
+    # the one with the lower key. The pair carries all the placed procedures of
+    # that date as its same-date set, so the rate places its present-at-surgery
+    # count by the same shared levels an eligible SSI follows, not only overall.
     attributed_key <- min(pro$event_key[deaths_here])
     attributed_date <- date
+    same_date <- sort(pro$event_key[deaths_here])
     death_taken <- TRUE
   } else if (length(holders) > 0L) {
     first <- holders[[1]]
@@ -324,4 +332,269 @@
     eligible = logical(0),
     attributed_is_death_procedure = logical(0)
   )
+}
+
+# The SSI slot's flagged rules: the wide findings, the SSI-form error rules of the
+# full validation `v_ssi`, and the carry gate's findings on carried forms,
+# deduplicated. `v_ssi` is filtered to the SSI-form error rules because its other
+# findings flagged the patient and removed the record entirely, so only the form's
+# own rules belong on a surviving row. The wide findings and the carry flags need no
+# such filter: the slot keys flags onto its rows by `event_key`, so a finding on any
+# other event — rule 49 walks a patient's infections, so it reaches non-SSI keys
+# too — matches no row and drops out.
+.ssi_slot_flags <- function(wide_ssi_flags, v_ssi, carry_flags) {
+  dplyr::bind_rows(
+    wide_ssi_flags[, c("event_key", "rule_id")],
+    v_ssi[v_ssi$rule_id %in% .ssi_attribution_error_rules,
+           c("event_key", "rule_id")],
+    carry_flags) |>
+    dplyr::distinct()
+}
+
+# The stored SSI attribution slot: the wide read's attribution of every
+# completed, dated SSI the dataset's kept procedures take, the SSIs recorded
+# on a stay outside the period among them. The import's wide read attributes
+# over every stay of the patient records it fetched, so an SSI whose own form
+# stands on a readmission the period dropped still names the procedure it
+# falls to, exactly as it would were the whole record in view; storing that
+# attribution as a dataset member lets every SSI figure count the SSI with
+# its attributed procedure even though the form itself left the dataset with
+# its stay (§13.10.1).
+#
+# `.ssi_attribution_slot()` takes the wide copy, the attribution the wide
+# read yields, the period's events as the pass judged them, the dataset as the
+# pass leaves it, the event keys the carried stays' pass kept
+# (`carry_surviving`, `.ssi_carry_survival()`), the flags that pass raises on the
+# carried forms (`carry_flags`), and the event keys the same per-stay pass kept
+# for the outside procedures an in-period SSI is attributed to
+# (`outside_attrib_surviving`), and returns the slot. Beside the
+# attribution's own columns it attaches the SSI form's fields the figures read
+# (`infection_type` is already in the attribution; the three `organisms_*`
+# depths, `infection_present`, and `sec_bsi` join from the SSI form), the named-
+# infectious-agent flags, the codes of the findings, and the slot side each
+# code stood in — all a carried SSI would otherwise lose with its findings —
+# the verdicts of the rules that judge the form (rules 19 and 49 from the wide
+# pass findings, the SSI forms' error rules 20, 41, 42, 55, and 61 from their own
+# wide run, and the carried form's own narrow-rule findings from `carry_flags`),
+# and the `from_other_period` flag, which stands where the form's own event is
+# no event of the period. A row stands where the dataset keeps the procedure it
+# is attributed to and its patient, and where its own form either stands in the
+# dataset or came from another period whose stay survived the pass: a form the
+# pass removed with its record, and a carried SSI on a stay that same pass or
+# the orphan removal would take, leave the slot with them, and the dataset then
+# attributes what remains as it never was. The `attributed_outside_period` flag
+# stands on the remaining
+# case, an in-period form the wide read attributed to a procedure of another
+# period: the row stays with that stored verdict so the own period's event-
+# based readers leave its event out (§13.1.5), even though the period holds
+# neither the procedure nor a stay to group it by.
+.ssi_attribution_slot <- function(wide, attribution, period_event_keys,
+                                  final, wide_ssi_flags, v_ssi, carry_surviving,
+                                  carry_flags, outside_attrib_surviving) {
+  named <- .findings_naming_infectious_agent(wide$infectiousAgentFindings)
+  own_agent_keys <- named$event_key[named$secondary_bsi %in% FALSE]
+  sec_agent_keys <- named$event_key[named$secondary_bsi %in% TRUE]
+  flagged <- .ssi_slot_flags(wide_ssi_flags, v_ssi, carry_flags)
+
+  ssi_items <- intersect(
+    c("infection_present", "sec_bsi", "organisms_superf", "organisms_deep",
+      "organisms_organ"),
+    names(wide$ssiData))
+
+  rows <- attribution |>
+    dplyr::left_join(
+      wide$ssiData |>
+        dplyr::select(dplyr::all_of(c("event_key", ssi_items))),
+      dplyr::join_by("event_key")) |>
+    dplyr::mutate(
+      named_agent = .data$event_key %in% named$event_key,
+      named_own_agent = .data$event_key %in% own_agent_keys,
+      named_sec_agent = .data$event_key %in% sec_agent_keys,
+      from_other_period = !(.data$event_key %in% period_event_keys))
+  rows$flagged_rule_ids <- lapply(
+    lapply(as.character(rows$event_key), function(key)
+      flagged$rule_id[as.character(flagged$event_key) == key]),
+    as.integer)
+
+  # The codes of the form's findings and the slot side each stood in, per
+  # row in the findings' own order: the per-agent readers fold a carried
+  # SSI's findings back in through these (`.ssi_carried_findings()`).
+  rows$named_agent_keys <- lapply(rows$event_key, function(key)
+    as.integer(named$pathogen_key[named$event_key == key]))
+  rows$named_agent_secondary <- lapply(rows$event_key, function(key)
+    as.logical(named$secondary_bsi[named$event_key == key]))
+
+  # An in-period SSI the wide read attributed to a procedure of another period
+  # counts with that procedure, not with its own stay (§13.1.5). The importing
+  # period's event-based readers must leave its own event out, so the row stays
+  # and carries the verdict; the period holding the procedure counts it as a
+  # carried row. `period_event_keys` is the window's own events, so a procedure
+  # the pass removed but the window held is not outside — that SSI has no
+  # eligible procedure and counts with its own stay, as the absent key leaves
+  # the flag false. The flag stands only where the attributed procedure's stay
+  # survives the pass a carried stay answers for (`outside_attrib_surviving`,
+  # `.ssi_carry_survival()`): attribution to a procedure that would not stand as
+  # a stay of the period is no reason to leave the SSI out, so it counts with its
+  # own stay, the mirror of a carried SSI on an ineligible stay.
+  rows$attributed_outside_period <-
+    !rows$from_other_period &
+    !is.na(rows$attributed_key) &
+    !(rows$attributed_key %in% period_event_keys) &
+    rows$attributed_key %in% outside_attrib_surviving
+
+  rows <- rows |>
+    dplyr::filter(
+      .data$attributed_key %in% final$events$event_key |
+        .data$attributed_outside_period,
+      .data$patient_key %in% final$patients$patient_key,
+      # An in-period form stands where the dataset keeps its event. A carried
+      # one stands only where its stay survived the pass that judges a carried
+      # stay (`.ssi_carry_survival()`): a stay the pass or the orphan removal
+      # takes — an ineligible admission past the day-of-life window, for one —
+      # leaves its SSI with it, exactly as an in-period form the pass removes
+      # leaves the slot with its record.
+      .data$event_key %in% final$events$event_key |
+        (.data$from_other_period & .data$event_key %in% carry_surviving))
+
+  # The wide read's shared verdict and the patient's earliest death date, frozen so
+  # a narrowed read cannot re-derive them differently (§13.10.1). Both are the wide
+  # ones: computed over `wide`, where every same-date candidate and every death
+  # form the import saw still stands, not over the dataset the period left. The
+  # death date is a patient fact stored on each row; a patient with no SSI row is
+  # the boundary named in the slot's schema comment.
+  wide_cells <- .surgery_procedure_cells(wide)
+  shared <- .ssi_shared_levels(
+    attribution,
+    stats::setNames(as.character(wide_cells$pro_cat), wide_cells$event_key),
+    stats::setNames(as.character(wide_cells$pro_stratum), wide_cells$event_key))
+  rows <- rows |>
+    dplyr::left_join(shared, by = "event_key") |>
+    dplyr::left_join(.patient_earliest_death_dates(wide), by = "patient_key") |>
+    dplyr::rename(patient_death_date = "death_date")
+
+  finalize_to_schema(
+    dplyr::select(rows, -"enrollment_key"), ssiAttribution_cols,
+    final$metadata$dataset_options)
+}
+
+# The unflagged rows of a dataset's stored SSI attribution, or `NULL` where
+# the dataset stores none — its member absent, or 0×0 because no validation
+# pass wrote one. A flagged row stands only for a carried SSI. An in-period SSI
+# that a rule flags is gone with the record that rule removes: rules 19 and 49
+# take the infection, every other error rule — the SSI forms' rules 20, 41, 42,
+# 55, and 61 among them — takes the patient, and the slot builder keeps a row
+# only where the dataset keeps its patient. Only a form on a stay outside the
+# period escapes the narrow pass, so only a carried row can keep a flag: the
+# carried stays' gate judges a carried form's own narrow errors and folds them
+# in as flags rather than removals, so a carried form a rule flags stays in the
+# slot flagged where its survival holds and never enters a count. Like every
+# flagged infection it counts nowhere, so the readers below never see it.
+.ssi_attrib_rows <- function(x) {
+  slot <- x$ssiAttribution
+  if (is.null(slot) || ncol(slot) == 0L)
+    return(NULL)
+  slot[vapply(slot$flagged_rule_ids, length, integer(1)) == 0L, ]
+}
+
+# The own event keys of the stored attribution's unflagged rows that the wide
+# read attributed to a procedure of another period, or `integer(0)` where the
+# dataset stores none. An in-period SSI whose form stands in the dataset but
+# which the wide read attributed to a procedure the period's window does not
+# hold counts with that procedure's stay, not its own (§13.1.5), so the
+# importing period's event-based readers leave its own event out; the period
+# holding the procedure counts it as a carried row, and the two consecutive
+# period imports together count it once. A dataset the pass did not run stores
+# no rows, and one stored without a slot stores none at all; both give none.
+.ssi_attributed_outside_keys <- function(x) {
+  slot <- x$ssiAttribution
+  if (is.null(slot) || ncol(slot) == 0L)
+    return(integer(0))
+  as.integer(
+    slot$event_key[
+      vapply(slot$flagged_rule_ids, length, integer(1)) == 0L &
+        slot$attributed_outside_period])
+}
+
+# The attribution the SSI figures read: the stored slot's rows where the
+# dataset carries one, the attribution re-computed over what it holds else.
+# NEOIPC-PERMANENT(dataset-format): a persisted dataset from before the slot
+# carries no member and is attributed as it always was; the slot outlives
+# every deployment because the rows it stores stand on stays no later read
+# fetches. Where the dataset narrows after the slot was written and drops an SSI's
+# attributed procedure, the stored rows leave that SSI out of the rate with the
+# procedure, while the recompute re-attributes it to a surviving one; freezing the
+# import's attribution is what the stored path buys with that asymmetry (§13.10.1).
+.ssi_attribution_source <- function(x) {
+  rows <- .ssi_attrib_rows(x)
+  if (is.null(rows))
+    return(.ssi_attribution(x))
+  # The rate and the denominator group an SSI by its attributed procedure's
+  # stay (§13.10.1); an SSI the wide read attributed to a procedure of another
+  # period has no such stay in this dataset, so it stands in no rate cell and
+  # removes no procedure here. The period holding the procedure counts it as a
+  # carried row; `period_event_keys`'s window holds the procedure there. Only
+  # the event-based readers (`get_infection_counts()` and the per-infection
+  # figures) would otherwise count its own event in both periods, and
+  # `.ssi_attributed_outside_keys()` leaves those out. A recomputed attribution
+  # sees no other period and never marks the flag.
+  # The stored slot's rows carry `attributed_outside_period`; a recomputed
+  # attribution returned above and marks no flag.
+  if (nrow(rows))
+    rows <- rows[!rows$attributed_outside_period, ]
+  rows
+}
+
+# The event-shaped rows of the attribution's carried SSIs — the rows whose
+# own form stands on a stay the dataset does not hold, or `NULL` where the
+# dataset stores no slot or none is carried. Each row is the event row of
+# the procedure it is attributed to with the SSI's own key: the SSI stands
+# in that procedure's stay, whose legs, department, and enrolment every
+# figure groups it by. `event_type_key` reads SSI; `sec_bsi` is the form's
+# own answer; and the three `named_*` flags are appended, since the findings
+# a real event of this kind would carry left with its stay. Rows whose
+# attributed procedure the dataset no longer holds drop — with nothing to
+# stand on they count nowhere.
+.ssi_carry_events <- function(x) {
+  rows <- .ssi_attrib_rows(x)
+  if (is.null(rows))
+    return(NULL)
+  carry <- rows[rows$from_other_period, ]
+  if (!nrow(carry))
+    return(tibble::tibble())
+  attributed <- x$events[match(carry$attributed_key, x$events$event_key), ]
+  found <- !is.na(attributed$event_key)
+  carry <- carry[found, ]
+  attributed <- attributed[found, ]
+  if (!nrow(carry))
+    return(tibble::tibble())
+  attributed$event_key <- carry$event_key
+  attributed$event_type_key <-
+    factor("ssi", levels = levels(x$events$event_type_key))
+  attributed$sec_bsi <- as.character(carry$sec_bsi)
+  attributed$named_agent <- carry$named_agent
+  attributed$named_own_agent <- carry$named_own_agent
+  attributed$named_sec_agent <- carry$named_sec_agent
+  attributed
+}
+
+# The findings of the attribution's carried SSIs, shaped like rows of
+# `infectiousAgentFindings`: one row per stored code, under the SSI's own
+# event key and with the slot side the code stood in. Only the codes and
+# their sides were stored; what the findings' susceptibility testing showed
+# left with the form and stands nowhere, so a reader folds in a carried
+# finding as one without results — as it reads an in-period finding whose
+# culture returned none. Rows whose attributed procedure the dataset no
+# longer hold are left in: they join to no event-shaped row and count
+# nowhere, as the events of `.ssi_carry_events()` drop them.
+.ssi_carried_findings <- function(x) {
+  rows <- .ssi_attrib_rows(x)
+  if (is.null(rows))
+    return(NULL)
+  carry <- rows[rows$from_other_period, ]
+  if (!nrow(carry))
+    return(tibble::tibble())
+  tibble::tibble(
+    event_key = rep(carry$event_key, lengths(carry$named_agent_keys)),
+    pathogen_key = unlist(carry$named_agent_keys, use.names = FALSE),
+    secondary_bsi = unlist(carry$named_agent_secondary, use.names = FALSE))
 }

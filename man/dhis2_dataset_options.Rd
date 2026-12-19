@@ -63,19 +63,26 @@ enrolments to include: an enrolment is included when its surveillance-end
 form is dated on or before it.}
 
 \item{birth_weight_from}{The lowest birth weight (in grams) of patient
-records to include into the dataset.}
+records to include into the dataset. A bound is a whole number within R's
+integer range and zero or above; a negative one is refused, and so is a
+\code{birth_weight_from} above its \code{birth_weight_to}.}
 
 \item{birth_weight_to}{The highest birth weight (in grams) of patient
-records to include into the dataset.}
+records to include into the dataset, in the same form as
+\code{birth_weight_from}.}
 
 \item{gestational_age_from}{The lowest gestational age (in completed weeks)
 of patient records to include into the dataset, judged by the total
-gestation days as \code{include_ineligible_patients} describes.}
+gestation days as \code{include_ineligible_patients} describes. A bound is a
+whole number within R's integer range and zero or above; a negative one is
+refused, and so is a \code{gestational_age_from} above its \code{gestational_age_to}.}
 
 \item{gestational_age_to}{The highest gestational age (in completed weeks) of
 patient records to include into the dataset, judged by the total
-gestation days as \code{include_ineligible_patients} describes. The bound
-covers the whole completed week: \code{31} keeps 31+0 through 31+6.}
+gestation days as \code{include_ineligible_patients} describes. A bound is a
+whole number within R's integer range and zero or above; a negative one is
+refused, and so is a \code{gestational_age_from} above it. The bound covers the
+whole completed week: \code{31} keeps 31+0 through 31+6.}
 
 \item{country_filter}{ISO 3166 country codes    of the countries the enrolling
 departments are located in to include into the dataset.}

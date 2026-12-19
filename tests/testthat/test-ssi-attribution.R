@@ -353,6 +353,24 @@ test_that("a procedure on the date of death takes only an SSI present at its sur
   expect_true(c_row$eligible)
 })
 
+test_that("the death pair carries every placed procedure of the death date as its same-date set", {
+  # The SSI present at the surgery of the date of death is attributed to one
+  # procedure of that date, but the pair's same-date set holds every placed
+  # procedure of that date, not only the attributed one. The shared levels those
+  # procedures stand in then place the pair's present-at-surgery count exactly as an
+  # eligible SSI's candidates do. A set read only from the attributed key would name
+  # the lone key here.
+  a <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA"),
+                      attrib_procedure(day = 20L, main = "PAM.MK.AA",
+                                       description = "Second procedure")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L))
+  expect_true(a$attributed_is_death_procedure)
+  expect_equal(a$attributed_key, 1L)
+  expect_false(a$eligible)
+  expect_equal(sort(a$same_date_keys[[1]]), c(1L, 2L))
+})
+
 test_that("a procedure on the date of death voids nothing", {
   # The voiding skips the death date as opening and ending do: the SSI of
   # that date keeps the attribution the earlier window gave it.
@@ -559,4 +577,39 @@ test_that("rule 19 reports what the core finds unheld by any form window", {
   expect_equal(nrow(neoipcr:::validation_rule_19(attrib_ds(
     procedures = list(attrib_procedure(day = 0L, main = "PAK.JB.AE")),
     ssis = list(attrib_ssi(day = 40L))), NULL)), 1L)
+})
+
+# --- .ssi_slot_flags merges the three flag sources for a slot row ---
+
+test_that(".ssi_slot_flags folds a carry-gate rule the wide sources lack", {
+  # Event 3 appears in neither wide source, and the carry gate holds rule 777
+  # on it — a rule neither the wide findings nor the SSI-form error rules carry.
+  # The merge is where a carried form's own narrow error reaches its row, so the
+  # carry flag must land; drop it from the bind and this fails.
+  res <- neoipcr:::.ssi_slot_flags(
+    wide_ssi_flags = tibble::tibble(event_key = c(1L, 1L), rule_id = c(19L, 49L)),
+    v_ssi = tibble::tibble(event_key = 2L, rule_id = 55L),
+    carry_flags = tibble::tibble(event_key = 3L, rule_id = 777L))
+  expect_true(any(res$event_key == 3L & res$rule_id == 777L))
+})
+
+test_that(".ssi_slot_flags keeps a rule the wide sources already hold once", {
+  # The same (event, rule) arriving as both a wide finding and a carry flag is
+  # one row, not two.
+  res <- neoipcr:::.ssi_slot_flags(
+    wide_ssi_flags = tibble::tibble(event_key = 1L, rule_id = 19L),
+    v_ssi = tibble::tibble(event_key = integer(0), rule_id = integer(0)),
+    carry_flags = tibble::tibble(event_key = 1L, rule_id = 19L))
+  expect_equal(sum(res$event_key == 1L & res$rule_id == 19L), 1L)
+})
+
+test_that(".ssi_slot_flags leaves out the v_ssi rules outside the SSI-form set", {
+  # v_ssi carries every validation finding; only its SSI-form error rules belong
+  # on a slot row. Rule 55 (an error rule) joins; rule 999 (not one) does not.
+  res <- neoipcr:::.ssi_slot_flags(
+    wide_ssi_flags = tibble::tibble(event_key = integer(0), rule_id = integer(0)),
+    v_ssi = tibble::tibble(event_key = c(2L, 2L), rule_id = c(55L, 999L)),
+    carry_flags = tibble::tibble(event_key = integer(0), rule_id = integer(0)))
+  expect_true(any(res$event_key == 2L & res$rule_id == 55L))
+  expect_false(any(res$event_key == 2L & res$rule_id == 999L))
 })

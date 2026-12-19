@@ -46,4 +46,8 @@ it is answered Yes and a secondary-BSI slot names an infectious agent, so
 every infection the secondary-BSI count holds is also in the follow-up count,
 and the rate is a share of that follow-up count.
 \code{get_secondary_bsi_rate_table()} builds its table from these counts.
+Where the dataset stores its SSI attribution, an SSI attributed to a
+procedure outside the dataset is left out, and one whose form left with its
+stay counts with the procedure it is attributed to, on the follow-up answer
+and named infectious agent of its stored slot row (§13.10.1).
 }

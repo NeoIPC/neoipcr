@@ -368,3 +368,33 @@ test_that("assert_serializable_dataset_options refuses a data frame and, for ref
   expect_invisible(neoipcr:::assert_serializable_dataset_options(
     marked, allow_department_filter = FALSE))
 })
+
+# --- The stored SSI attribution slot ----------------------------------------
+
+test_that("assert_data_protection passes a dataset without the SSI attribution slot", {
+  # Datasets persisted before the slot stay valid: the guardian reads the
+  # slot where one is present and demands nothing where none is.
+  expect_null(base_ds$ssiAttribution)
+  expect_no_error(guard_with())
+})
+
+test_that("assert_data_protection passes the SSI attribution slot's declared columns", {
+  # The slot's entity gate is the validation pass. Under the default
+  # `include_patient = "no"` the pass does not run, the compiled schema has no
+  # columns, and every stored column reads as undeclared — so a plain slot row
+  # aborts on its own, whatever else is or is not added. The guardian is pinned
+  # at the tier the pass runs, where the slot's declared columns stand and a
+  # row carrying only them is compliant.
+  ds <- base_ds
+  ds$ssiAttribution <- attrib_slot_row(event_key = 91L, day = 15L,
+                                       attributed_key = 1L)
+  expect_no_error(guard_with(ds = ds, include_patient = "full"))
+})
+
+test_that("assert_data_protection aborts naming the undeclared SSI attribution column", {
+  ds <- base_ds
+  ds$ssiAttribution <- attrib_slot_row(event_key = 91L, day = 15L,
+                                       attributed_key = 1L)
+  ds$ssiAttribution$birth_weight <- 1200
+  expect_error(guard_with(ds = ds, include_patient = "full"), "birth_weight")
+})
