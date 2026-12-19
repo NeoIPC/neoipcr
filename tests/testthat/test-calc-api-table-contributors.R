@@ -114,25 +114,77 @@ test_that("the per-row entries of the shared-frame tables carry the counted numb
   }
 })
 
+# The rows of the SSI rate table that a calculated dataset withholds, read from
+# the dataset's own `withheld` index: every whole-row mark names its row frame
+# entry through its key columns, matched as `.withheld_blank_cell` matches them,
+# and a whole-table mark names every entry. Part marks carry nothing (§13.1.6),
+# so only empty-`part` cells decide this.
+ssi_withheld_rows <- function(ds, calculated) {
+  marks <- calculated$withheld
+  marks <- marks[marks$table == "ssi_rate_table" & marks$part == "", ]
+  frame <- neoipcr:::.ssi_rate_row_frame(ds, use_cache = FALSE)
+  keyed <- character()
+  whole <- FALSE
+  for (cell in unique(marks$cell)) {
+    m <- marks[marks$cell == cell, ]
+    if (all(is.na(m$key_column))) {
+      whole <- TRUE
+      keyed <- c(keyed, frame$row_id)
+    } else {
+      keyed <- c(keyed, frame$row_id[neoipcr:::.withheld_row_matches(
+        frame, stats::setNames(m$key_value, m$key_column))])
+    }
+  }
+  list(keyed = unique(keyed), whole_table = whole)
+}
+
 test_that("the SSI rate table's slot entries carry its per-scope counts", {
   # The contributors wired into `.table_contributors()` for the SSI rate table
   # reach the slot through `entry()` and the per-row helper, a different path from
   # the raw `.ssi_rate_contributors()` the counts derive from. Comparing the slot's
   # entries to that helper catches a keyed entry that reused another row's counts or
-  # mis-indexed its `row`, which the keyed set alone leaves green (§13.1.6).
-  ds <- make_calc_test_ds()
-  slot <- calculate_reference_data(ds, use_cache = FALSE)$table_contributors
-  truth <- neoipcr:::.ssi_rate_contributors(ds, use_cache = FALSE)
-  ssi <- slot[slot$table == "ssi_rate_table", ]
-  whole <- ssi[is.na(ssi$row), ]
-  overall <- truth[truth$row_id == "overall", ]
-  expect_identical(c(whole$n_departments, whole$n_patients),
-                   c(overall$n_departments, overall$n_patients))
-  keyed <- ssi[!is.na(ssi$row), ]
-  # Same rows in the same order, each carrying its scope's two counts.
-  expect_identical(keyed$row, truth$row_id)
-  expect_identical(keyed$n_departments, truth$n_departments)
-  expect_identical(keyed$n_patients, truth$n_patients)
+  # mis-indexed its `row`, which the keyed set alone leaves green (§13.1.6). The
+  # reference pipeline withholds the cells below the minimum on its own (§13.10.4)
+  # and the carry of §13.1.6 blanks the contributors of every row a mark reaches:
+  # the slot equals the helper wherever no mark reaches, counted rows included, and
+  # holds `NA` wherever one does. On the shared fixture every row with procedures
+  # is withheld; the second fixture keeps the overall row and its depths open over
+  # 22 procedures while the two groups with procedures stay below the minimum, so
+  # the equality branch meets standing counts and the blanked rows stand in one
+  # dataset.
+  check_ssi_slot <- function(ds) {
+    res <- calculate_reference_data(ds, use_cache = FALSE)
+    truth <- neoipcr:::.ssi_rate_contributors(ds, use_cache = FALSE)
+    marks <- ssi_withheld_rows(ds, res)
+    ssi <- res$table_contributors[
+      res$table_contributors$table == "ssi_rate_table", ]
+    whole <- ssi[is.na(ssi$row), ]
+    overall <- truth[truth$row_id == "overall", ]
+    # The reference pipeline records every withheld SSI cell with all three
+    # key columns, so no whole-table mark reaches these datasets.
+    expect_false(marks$whole_table)
+    expect_identical(c(whole$n_departments, whole$n_patients),
+                     c(overall$n_departments, overall$n_patients))
+    keyed <- ssi[!is.na(ssi$row), ]
+    # Same rows in the same order, each carrying its scope's two counts where
+    # no withheld coordinate reaches it, blanked where one does.
+    expect_identical(keyed$row, truth$row_id)
+    hit <- keyed$row %in% marks$keyed
+    # Both fixtures mix withheld and standing rows, so the blanking and the
+    # equality against standing counts stand exercised in each.
+    expect_true(any(hit))
+    expect_true(any(!hit))
+    expect_identical(keyed$n_departments,
+                     ifelse(hit, NA_integer_, truth$n_departments))
+    expect_identical(keyed$n_patients,
+                     ifelse(hit, NA_integer_, truth$n_patients))
+  }
+  check_ssi_slot(make_calc_test_ds())
+  check_ssi_slot(make_ssi_min_ds(
+    code = c(rep("PAK.FC.AA", 9L), rep("PAM.MK.AA", 13L)),
+    department = c(rep(1L, 6L), rep(2L, 3L), rep(1L, 3L), rep(2L, 6L),
+                   rep(3L, 4L)),
+    ssi_cases = c(1L, 2L, 13L)))
 })
 
 test_that("a coordinate naming part of a row's key blanks every row it matches", {
@@ -862,8 +914,9 @@ test_that("the contributors stay out of the rate-definition stamps and join no b
   # state contributors beside the figures it compares (§13.11.2), withheld
   # marks included; a department dataset has none, and their presence lists
   # nothing as incomparable.
+  ref_ds <- make_calc_test_ds()
   own <- calculate_department_data(make_calc_test_ds(), use_cache = FALSE)
-  ref <- calculate_reference_data(make_calc_test_ds(), use_cache = FALSE)
+  ref <- calculate_reference_data(ref_ds, use_cache = FALSE)
   expect_false("table_contributors" %in%
                  as.character(ref$metadata$rate_definitions$table))
   merged <- suppressWarnings(get_benchmark_data(own = own, ref = ref))
@@ -887,8 +940,17 @@ test_that("the contributors stay out of the rate-definition stamps and join no b
   usage <- which(carried$table == "usage_density_rate_table")
   expect_gt(length(usage), 1L)
   expect_true(all(is.na(carried$n_patients[usage])))
-  expect_false(any(is.na(carried$n_patients[-usage])))
-  expect_false(any(is.na(carried$n_departments)))
+  # The reference's own disclosure-control marks blank the keyed SSI entries
+  # through the carry of §13.1.6: outside the usage table the blanked patients
+  # are exactly the withheld SSI rows, and those rows hold the carried frame's
+  # only blanked departments — the carry blanks both columns, nothing else.
+  ssi_marks <- ssi_withheld_rows(ref_ds, ref)
+  expect_false(ssi_marks$whole_table)
+  ssi_keyed <- which(carried$table == "ssi_rate_table" & !is.na(carried$row) &
+                      carried$row %in% ssi_marks$keyed)
+  expect_gt(length(ssi_keyed), 0L)
+  expect_identical(which(is.na(carried$n_patients)), sort(c(usage, ssi_keyed)))
+  expect_identical(which(is.na(carried$n_departments)), ssi_keyed)
   # A stale mark: the frame the dataset carries was computed again after the
   # mark was set and still holds its numbers, the way a dataset serialized
   # around a mark can. The benchmark blanks it all the same on its way out,
@@ -902,8 +964,13 @@ test_that("the contributors stay out of the rate-definition stamps and join no b
   usage <- which(carried$table == "usage_density_rate_table")
   expect_gt(length(usage), 1L)
   expect_true(all(is.na(carried$n_patients[usage])))
-  expect_false(any(is.na(carried$n_patients[-usage])))
-  expect_false(any(is.na(carried$n_departments)))
+  # The re-blanking of the stale frame leaves the control's own blanked rows
+  # untouched: the same rows stand blanked as above, located again in this
+  # pass's own frame.
+  ssi_keyed <- which(carried$table == "ssi_rate_table" & !is.na(carried$row) &
+                      carried$row %in% ssi_marks$keyed)
+  expect_identical(which(is.na(carried$n_patients)), sort(c(usage, ssi_keyed)))
+  expect_identical(which(is.na(carried$n_departments)), ssi_keyed)
 })
 
 test_that(".assert_benchmark_cells_blank refuses a benchmark whose carried contributors frame shows a marked figure", {
