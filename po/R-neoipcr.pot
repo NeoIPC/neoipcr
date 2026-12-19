@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.0.0.9008\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-19 21:28+0100\n"
+"POT-Creation-Date: 2026-12-19 22:30+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -279,12 +279,12 @@ msgid "Not yet categorized"
 msgstr ""
 
 #: R/calc-tables.R:454
-#: R/calc-tables.R:2138
+#: R/calc-tables.R:2152
 msgid "The calculated dataset has no table %s."
 msgstr ""
 
 #: R/calc-tables.R:456
-#: R/calc-tables.R:2140
+#: R/calc-tables.R:2154
 msgid "It was calculated by a version of neoipcr that did not compute this table; calculate it again from its raw dataset."
 msgstr ""
 
@@ -296,27 +296,27 @@ msgstr ""
 msgid "The import is set to keep incomplete enrolments, so a cancelled stay could enter the denominator as completed below the full enrolment tier and miscount it."
 msgstr ""
 
-#: R/calc-tables.R:2428
+#: R/calc-tables.R:2442
 msgid "%s must be a data frame."
 msgstr ""
 
-#: R/calc-tables.R:2433
+#: R/calc-tables.R:2447
 msgid "%s lacks a required column:"
 msgstr ""
 
-#: R/calc-tables.R:2435
+#: R/calc-tables.R:2449
 msgid "%s lacks required columns:"
 msgstr ""
 
-#: R/calc-tables.R:2439
+#: R/calc-tables.R:2453
 msgid "%s and %s must be %s columns."
 msgstr ""
 
-#: R/calc-tables.R:2442
+#: R/calc-tables.R:2456
 msgid "Every window needs %s, with neither date missing."
 msgstr ""
 
-#: R/calc-tables.R:2445
+#: R/calc-tables.R:2459
 msgid "Every window must have a non-missing %s."
 msgstr ""
 

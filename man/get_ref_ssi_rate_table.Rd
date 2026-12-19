@@ -20,11 +20,20 @@ stored slot.}
 \item{use_cache}{Use the cache. Ignored if \code{ref} is a \code{neoipcr_ref_ds} object}
 }
 \value{
-A tibble with the columns of \code{\link[=get_ssi_rate_table]{get_ssi_rate_table()}} and, added last,
-\code{design_effect} and \code{pooled_groups}. \code{design_effect} is the CR2 design effect of the row's SSIs
-clustering in the network's patients — the effect a department's own figure
-takes as its fallback (§13.1.4 item 4), not the department-clustered effect
-the row's own pooled interval rests on (item 2). \code{pooled_groups} names the
+A tibble with the columns of \code{\link[=get_ssi_rate_table]{get_ssi_rate_table()}} and, after them,
+\code{design_effect}, then the overall row's quartiles: \code{q1}, \code{q2}, \code{q3},
+their order-statistic intervals \code{q1_ci_lower} to \code{q3_ci_upper} (§13.1.4
+item 1; a limit whose quartile rank would rest on the lowest or highest
+entering department alone stands \code{NA}), and \code{quartile_departments}, the
+number of departments that enter the overall row's quartiles, and last
+\code{pooled_groups}. The quartile
+columns stand in the overall row alone, \code{NA} in every other row
+(§13.10.3), and a suppressed overall row holds none of them (§13.10.4).
+\code{design_effect} is the CR2 design
+effect of the row's SSIs clustering in the network's patients — the effect a
+department's own figure takes as its fallback (§13.1.4 item 4), not the
+department-clustered effect the row's own pooled interval rests on
+(item 2). \code{pooled_groups} names the
 pooled row's member groups, comma-separated in the order of §13.9.2, and is
 \code{NA} on every other row. The table carries the
 classes \code{neoipcr_tbl_ssi_ref} and \code{neoipcr_tbl_ssi}: a consumer that wants
@@ -37,9 +46,14 @@ of the whole network, every row intervalled as a pooled figure on the CR2
 design effect of its counts' clustering in the departments, with no
 interval where fewer than two departments contribute to the row or none can
 be estimated (§13.1.4 item 2); such a row without an interval is flagged
-(§13.1.2). It adds, last, the CR2 design effect of the
-row's SSIs clustering in the network's patients (§13.1.4 item 4), the
-effect a department's own figure takes as its fallback. The disclosure
+(§13.1.2). It adds, after the dataset edition's columns, the CR2 design
+effect of the row's SSIs clustering in the network's patients (§13.1.4
+item 4), the effect a department's own figure takes as its fallback, and
+after it the overall row's quartiles of the departments' own overall rates
+(§13.10.3): the departments that reach the five-procedure minimum enter,
+the overall row shows its quartiles where at least five of them enter and
+§13.1.1's display test over its pooled figure stands, and every other row
+carries none. The disclosure
 control of §13.10.4 stands carried here: a cell below the minimum is
 suppressed — its row stands blanked, every measure \code{NA}, its coordinates
 recorded in the calculated dataset's withheld index — and the groups below

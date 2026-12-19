@@ -1,10 +1,11 @@
 # The minimum cell of the reference SSI rate table (§13.10.4): the cells below
-# the minimum are suppressed with their counts, the groups below it are pooled
-# into the one row of §13.10.2 item 3 where that pool forms, a pool holding
-# every group with procedures forms no row of its own, and the suppressed cells
-# stand in the dataset's withheld index by their own coordinates. These tests
-# drive the reference edition through its public accessors, except the last,
-# which reads the decision's frame building directly.
+# the minimum are suppressed with their counts and the overall row's quartiles
+# with it, the groups below it are pooled into the one row of §13.10.2 item 3
+# where that pool forms, a pool holding every group with procedures forms no
+# row of its own, and the suppressed cells stand in the dataset's withheld
+# index by their own coordinates. These tests drive the reference edition
+# through its public accessors, except the last, which reads the decision's
+# frame building directly.
 
 # make_pool_ds (the reference whose two groups pool into one row) stands in
 # helper-fixtures.R, shared with the benchmark's pooled-row order test.
@@ -234,6 +235,39 @@ test_that("a suppressed overall row withholds every row beneath it", {
   empties <- !printed
   expect_identical(sum(empties), 7L)
   expect_true(all(tbl$n_procedures[empties] == 0L))
+})
+
+test_that("a suppressed overall row holds no quartiles", {
+  # Department 1's 21 of the 41 procedures cross the half: the overall cell
+  # is below the minimum, and the quartiles of §13.10.3 stand over the five
+  # entering departments — they hold quartile_departments whether or not the
+  # row shows the quartiles, and this fixture's display test stands —
+  # outside the dataset edition's blanked column block; the suppression must
+  # reach them with the rest. The control's department 1 holds 8 procedures
+  # instead of 21, which opens the overall cell over the same departments;
+  # its standing quartiles pin the blanking to suppressed cells alone.
+  ssi_cases <- c(1L:5L, 22L:24L, 27L)
+  suppressed <- get_ref_ssi_rate_table(make_ssi_min_ds(
+    code = rep("PAK.FC.AA", 41L),
+    department = c(rep(1L, 21L), rep(2L, 5L), rep(3L, 5L),
+                   rep(4L, 5L), rep(5L, 5L)),
+    ssi_cases = ssi_cases))
+  open <- get_ref_ssi_rate_table(make_ssi_min_ds(
+    code = rep("PAK.FC.AA", 28L),
+    department = c(rep(1L, 8L), rep(2L, 5L), rep(3L, 5L),
+                   rep(4L, 5L), rep(5L, 5L)),
+    ssi_cases = ssi_cases))
+  overall_suppressed <- suppressed[suppressed$row_kind == "overall", ]
+  expect_true(is.na(overall_suppressed$pooled))
+  q_cols <- c("q1", "q2", "q3", "q1_ci_lower", "q1_ci_upper",
+              "q2_ci_lower", "q2_ci_upper", "q3_ci_lower", "q3_ci_upper",
+              "quartile_departments")
+  expect_true(all(vapply(q_cols, function(col)
+    is.na(overall_suppressed[[col]]), logical(1))))
+  overall_open <- open[open$row_kind == "overall", ]
+  expect_false(is.na(overall_open$pooled))
+  expect_identical(overall_open$quartile_departments, 5L)
+  expect_false(is.na(overall_open$q2))
 })
 
 test_that("the suppressed overall row marks every non-empty row and no empty one", {
