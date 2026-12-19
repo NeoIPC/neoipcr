@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-19 13:18+0100\n"
+"POT-Creation-Date: 2026-12-19 15:53+0100\n"
 "PO-Revision-Date: 2025-05-27 16:56+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -16,202 +16,202 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: R/calc-api.R:112
+#: R/calc-api.R:113
 msgid ""
 "The reference calculation reads %s and %s from the patient table of every "
 "dataset it builds, which the pseudonymized tiers do not carry."
 msgstr ""
 
-#: R/calc-api.R:753
+#: R/calc-api.R:779
 msgid "No dataset to benchmark: pass at least one calculated dataset."
 msgstr ""
 
-#: R/calc-api.R:1547
+#: R/calc-api.R:1573
 msgid "The benchmark still holds a value for the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:1549
+#: R/calc-api.R:1575
 msgid "The join filled a blanked withheld cell; it must stay missing."
 msgstr ""
 
-#: R/calc-api.R:1574
+#: R/calc-api.R:1600
 msgid "Procedure category"
 msgstr ""
 
-#: R/calc-api.R:1574
+#: R/calc-api.R:1600
 msgid "Patients"
 msgstr ""
 
-#: R/calc-api.R:1574
+#: R/calc-api.R:1600
 msgid "Patients operated on"
 msgstr ""
 
-#: R/calc-api.R:1575
+#: R/calc-api.R:1601
 msgid "Operations"
 msgstr ""
 
-#: R/calc-api.R:1575
+#: R/calc-api.R:1601
 msgid "Patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:1576
+#: R/calc-api.R:1602
 msgid "Operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:1577
+#: R/calc-api.R:1603
 msgid "Q1 patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:1577
+#: R/calc-api.R:1603
 msgid "Q2 patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:1578
+#: R/calc-api.R:1604
 msgid "Q3 patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:1579
+#: R/calc-api.R:1605
 msgid "Q1 operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:1580
+#: R/calc-api.R:1606
 msgid "Q2 operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:1581
+#: R/calc-api.R:1607
 msgid "Q3 operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:1662
+#: R/calc-api.R:1688
 msgid "%s is not a figure, table, or count and cannot be withheld."
 msgstr ""
 
-#: R/calc-api.R:1665
+#: R/calc-api.R:1691
 msgid "The calculated dataset has no slot %s."
 msgstr ""
 
-#: R/calc-api.R:1677
+#: R/calc-api.R:1703
 msgid "%s has no measure %s."
 msgstr ""
 
-#: R/calc-api.R:1683
+#: R/calc-api.R:1709
 msgid "A withheld coordinate of %s must name its row by key columns among %s."
 msgstr ""
 
-#: R/calc-api.R:1691
+#: R/calc-api.R:1717
 msgid "The withheld coordinate of %s names no row of that slot."
 msgstr ""
 
-#: R/calc-api.R:1697
+#: R/calc-api.R:1723
 msgid "%s has no part %s."
 msgstr ""
 
-#: R/calc-api.R:1703
+#: R/calc-api.R:1729
 msgid "A withheld coordinate of %s names its rows by key columns among %s."
 msgstr ""
 
-#: R/calc-api.R:1711
+#: R/calc-api.R:1737
 msgid "The withheld coordinate of %s names no row of that figure."
 msgstr ""
 
-#: R/calc-api.R:1717
+#: R/calc-api.R:1743
 msgid "%s has no rows to key a withheld cell by."
 msgstr ""
 
-#: R/calc-api.R:1722
+#: R/calc-api.R:1748
 msgid "%s holds a single count; it has no part %s."
 msgstr ""
 
-#: R/calc-api.R:2109 R/infectious-agents.R:43
+#: R/calc-api.R:2135 R/infectious-agents.R:43
 msgid "Not in the list: %s."
 msgstr ""
 
-#: R/calc-api.R:2110
+#: R/calc-api.R:2136
 msgid ""
 "The infectious-agent tables count such a code in their Totals only, and no "
 "resistance category applies to it."
 msgstr ""
 
-#: R/calc-api.R:2252
+#: R/calc-api.R:2278
 msgid "the unnamed dataset"
 msgstr ""
 
-#: R/calc-api.R:2255
+#: R/calc-api.R:2281
 msgid "Left empty for %s: %s."
 msgstr ""
 
-#: R/calc-api.R:2263
+#: R/calc-api.R:2289
 msgid ""
 "%s was calculated before calculated datasets carried the versions of their "
 "rate definitions; calculate it again from its raw dataset to compare it."
 msgstr ""
 
-#: R/calc-api.R:2274
+#: R/calc-api.R:2300
 msgid ""
 "Each such table keeps the rows of the datasets joined into it; a figure "
 "takes no rows from a dataset for which it is left empty, and any other such "
 "table leaves that dataset's columns empty."
 msgstr ""
 
-#: R/calc-api.R:2768
+#: R/calc-api.R:2794
 msgid "A withheld coordinate's `%s` must be one string, not nothing."
 msgstr ""
 
-#: R/calc-api.R:2770
+#: R/calc-api.R:2796
 msgid "A withheld coordinate's `%s` must be one string, not a vector."
 msgstr ""
 
-#: R/calc-api.R:2785
+#: R/calc-api.R:2811
 msgid "Every `keys` element must name its key column, or `keys` must be empty."
 msgstr ""
 
-#: R/calc-api.R:2789
+#: R/calc-api.R:2815
 msgid "Each key column may be named once in `keys`."
 msgstr ""
 
-#: R/calc-api.R:2814
+#: R/calc-api.R:2840
 msgid "A withheld key value must be character, not %s."
 msgstr ""
 
-#: R/calc-api.R:3023
+#: R/calc-api.R:3049
 msgid ""
 "The withheld index is malformed: it is not the index the package writes."
 msgstr ""
 
-#: R/calc-api.R:3025
+#: R/calc-api.R:3051
 msgid "It is not a data frame."
 msgstr ""
 
-#: R/calc-api.R:3027
+#: R/calc-api.R:3053
 msgid "It has the columns %s."
 msgstr ""
 
-#: R/calc-api.R:3029
+#: R/calc-api.R:3055
 msgid "A withheld index has %s."
 msgstr ""
 
-#: R/calc-api.R:3034
+#: R/calc-api.R:3060
 msgid ""
 "The withheld index is malformed: a marked cell has no coordinate, table, or "
 "part."
 msgstr ""
 
-#: R/calc-api.R:3035
+#: R/calc-api.R:3061
 msgid "A row is missing `cell`, `table`, or `part`."
 msgstr ""
 
-#: R/calc-api.R:3036
+#: R/calc-api.R:3062
 msgid ""
 "`withheld_mark()` records all three, so a stored index that lost one was "
 "edited or damaged after it was written."
 msgstr ""
 
-#: R/calc-api.R:3104
+#: R/calc-api.R:3130
 msgid ""
 "The calculated dataset still holds a value under the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:3106
+#: R/calc-api.R:3132
 msgid ""
 "Drop the stale coordinate from the dataset's `withheld` index, or "
 "recalculate the dataset and blank the cell with `withhold_cells()`."
@@ -294,11 +294,11 @@ msgstr ""
 msgid "Not yet categorized"
 msgstr ""
 
-#: R/calc-tables.R:407 R/calc-tables.R:2013
+#: R/calc-tables.R:407 R/calc-tables.R:2025
 msgid "The calculated dataset has no table %s."
 msgstr ""
 
-#: R/calc-tables.R:409 R/calc-tables.R:2015
+#: R/calc-tables.R:409 R/calc-tables.R:2027
 msgid ""
 "It was calculated by a version of neoipcr that did not compute this table; "
 "calculate it again from its raw dataset."
@@ -308,27 +308,27 @@ msgstr ""
 msgid "No ATC group"
 msgstr ""
 
-#: R/calc-tables.R:2290
+#: R/calc-tables.R:2320
 msgid "%s must be a data frame."
 msgstr ""
 
-#: R/calc-tables.R:2295
+#: R/calc-tables.R:2325
 msgid "%s lacks a required column:"
 msgstr ""
 
-#: R/calc-tables.R:2297
+#: R/calc-tables.R:2327
 msgid "%s lacks required columns:"
 msgstr ""
 
-#: R/calc-tables.R:2301
+#: R/calc-tables.R:2331
 msgid "%s and %s must be %s columns."
 msgstr ""
 
-#: R/calc-tables.R:2304
+#: R/calc-tables.R:2334
 msgid "Every window needs %s, with neither date missing."
 msgstr ""
 
-#: R/calc-tables.R:2307
+#: R/calc-tables.R:2337
 msgid "Every window must have a non-missing %s."
 msgstr ""
 
@@ -522,7 +522,7 @@ msgstr ""
 msgid "DHIS2 %s (the %s test-unit lookup) could not be performed: %s"
 msgstr ""
 
-#: R/dhis2-metadata.R:69 R/import-dhis2.R:390
+#: R/dhis2-metadata.R:69 R/import-dhis2.R:372
 msgid "unknown"
 msgstr ""
 
@@ -610,103 +610,103 @@ msgstr ""
 msgid "DHIS2 returned a JSON response that does not parse (HTTP %d, URL: %s)."
 msgstr ""
 
-#: R/import-dhis2.R:147
+#: R/import-dhis2.R:129
 msgid ""
 "Validating patients needs the full enrollments and events to check them "
 "against."
 msgstr ""
 
-#: R/import-dhis2.R:149
+#: R/import-dhis2.R:131
 msgid "%s is \"%s\" and %s is \"%s\", while %s asks for validation."
 msgstr ""
 
-#: R/import-dhis2.R:153
+#: R/import-dhis2.R:135
 msgid "Import both with %s, or set %s to keep every patient unvalidated."
 msgstr ""
 
-#: R/import-dhis2.R:165
+#: R/import-dhis2.R:147
 msgid "%s must be %s, %s, or a data frame of exception records."
 msgstr ""
 
-#: R/import-dhis2.R:169
+#: R/import-dhis2.R:151
 msgid ""
 "An exception list needs the full patient tier: its records are matched by "
 "patient id."
 msgstr ""
 
-#: R/import-dhis2.R:170 R/import-dhis2.R:177 R/import-dhis2.R:194
+#: R/import-dhis2.R:152 R/import-dhis2.R:159 R/import-dhis2.R:176
 #: R/validation-exceptions.R:38
 msgid "%s is \"%s\"."
 msgstr ""
 
-#: R/import-dhis2.R:171
+#: R/import-dhis2.R:153
 msgid ""
 "Set %s (%s is kept for the matching whatever %s says), or drop the exception "
 "list."
 msgstr ""
 
-#: R/import-dhis2.R:176 R/validation-exceptions.R:272
+#: R/import-dhis2.R:158 R/validation-exceptions.R:272
 msgid ""
 "An exception list needs a department tier: its records are matched within "
 "their department."
 msgstr ""
 
-#: R/import-dhis2.R:178 R/import-dhis2.R:195
+#: R/import-dhis2.R:160 R/import-dhis2.R:177
 msgid "Set %s to %s or %s, or set %s to keep every patient unvalidated."
 msgstr ""
 
-#: R/import-dhis2.R:193
+#: R/import-dhis2.R:175
 msgid ""
 "Validating patients needs a department tier: rules 64 and 65 compare a "
 "record's department with its stay's."
 msgstr ""
 
-#: R/import-dhis2.R:217 R/validation-exceptions.R:281
+#: R/import-dhis2.R:199 R/validation-exceptions.R:281
 msgid "The exception list needs %s when more than one department is imported."
 msgstr ""
 
-#: R/import-dhis2.R:223 R/validation-exceptions.R:287
+#: R/import-dhis2.R:205 R/validation-exceptions.R:287
 msgid "Add the column, or narrow the import to one department with %s."
 msgstr ""
 
-#: R/import-dhis2.R:305
+#: R/import-dhis2.R:287
 msgid ""
 "%s and %s matched no accessible %s org unit after metadata filtering; a "
 "tracker query with no org unit would be rejected by DHIS2."
 msgstr ""
 
-#: R/import-dhis2.R:309
+#: R/import-dhis2.R:291
 msgid ""
 "%s matched no accessible %s org unit after metadata filtering; a tracker "
 "query with no org unit would be rejected by DHIS2."
 msgstr ""
 
-#: R/import-dhis2.R:314
+#: R/import-dhis2.R:296
 msgid "If a test department was selected, set %s (it is %s)."
 msgstr ""
 
-#: R/import-dhis2.R:317
+#: R/import-dhis2.R:299
 msgid ""
 "A trial's member departments may lie outside the org units the account can "
 "see."
 msgstr ""
 
-#: R/import-dhis2.R:392
+#: R/import-dhis2.R:374
 msgid ""
 "DHIS2 %s returned HTTP %s.\n"
 "Response body:\n"
 "%s"
 msgstr ""
 
-#: R/import-dhis2.R:1206
+#: R/import-dhis2.R:1151
 msgid "DHIS2 version %s is outside neoipcr's supported range."
 msgstr ""
 
-#: R/import-dhis2.R:1208
+#: R/import-dhis2.R:1153
 msgid "Supported DHIS2 lines: %s."
 msgstr ""
 
-#: R/import-dhis2.R:1211
+#: R/import-dhis2.R:1156
 msgid ""
 "Reading an unsupported server is unverified: it may fail outright, or return "
 "incomplete data without reporting an error."
@@ -768,61 +768,50 @@ msgid ""
 "patient, enrolment, and event tiers, and %s among %s."
 msgstr ""
 
-#: R/reference-withholding.R:25
-msgid "The edition must be NULL or a named list of the range options %s."
+#: R/reference-withholding.R:44
+msgid ""
+"The edition must be NULL, a named list of the range options %s, or one of "
+"the published edition names %s."
 msgstr ""
 
-#: R/reference-withholding.R:32
+#: R/reference-withholding.R:51
 msgid ""
 "An edition bound must be named by one of the range options %s, once each."
 msgstr ""
 
-#: R/reference-withholding.R:50
+#: R/reference-withholding.R:69
 msgid "The edition bound `%s` must not be above `%s`."
 msgstr ""
 
-#: R/reference-withholding.R:71
+#: R/reference-withholding.R:90
 msgid "The edition bound `%s` must be a single whole number."
 msgstr ""
 
-#: R/reference-withholding.R:81
+#: R/reference-withholding.R:100
 msgid "The edition bound `%s` must be a whole number between 0 and 2147483647."
 msgstr ""
 
-#: R/reference-withholding.R:86
+#: R/reference-withholding.R:105
 msgid "The edition bound `%s` must be a single whole number, not negative."
 msgstr ""
 
-#: R/reference-withholding.R:119
+#: R/reference-withholding.R:159
 msgid ""
 "%s cannot run a class or range report over an import already bound by %s."
 msgstr ""
 
-#: R/reference-withholding.R:122
+#: R/reference-withholding.R:162
 msgid ""
 "Pass a whole-range import; the engine narrows it to the part the edition "
 "names."
 msgstr ""
 
-#: R/reference-withholding.R:153
+#: R/reference-withholding.R:193
 msgid "%s needs %s, which the import does not carry."
 msgstr ""
 
-#: R/reference-withholding.R:156
+#: R/reference-withholding.R:196
 msgid "Re-import with %s and %s in %s."
-msgstr ""
-
-#: R/reference-withholding.R:255
-msgid ""
-"An edition's recount needs a dataset imported by this version of neoipcr."
-msgstr ""
-
-#: R/reference-withholding.R:256
-msgid "The dataset carries no usable %s for the recount."
-msgstr ""
-
-#: R/reference-withholding.R:258
-msgid "Import the dataset again at the whole range to build editions from it."
 msgstr ""
 
 #: R/types-check.R:132
@@ -833,11 +822,11 @@ msgstr ""
 msgid "The dataset must have been imported via %s."
 msgstr ""
 
-#: R/types-check.R:136 R/types-check.R:249
+#: R/types-check.R:136 R/types-check.R:250
 msgid "%s is %s."
 msgstr ""
 
-#: R/types-check.R:149 R/types-check.R:218
+#: R/types-check.R:149 R/types-check.R:219
 msgid "`%s` is %s; need one of %s."
 msgstr ""
 
@@ -856,50 +845,69 @@ msgid ""
 "pseudonymized dataset, so the %s tier leaves it out."
 msgstr ""
 
-#: R/types-check.R:199
+#: R/types-check.R:200
 msgid "%s() needs a dataset imported by this version of neoipcr."
 msgstr ""
 
-#: R/types-check.R:201 R/types-check.R:250
-msgid "Import the dataset again with this version of neoipcr; see %s."
+#: R/types-check.R:202 R/types-check.R:251
+msgid ""
+"A raw dataset stored by an older neoipcr cannot be recalculated; it must be "
+"imported again from a live instance with this version of neoipcr; see %s."
 msgstr ""
 
-#: R/types-check.R:208
+#: R/types-check.R:209
 msgid "%s is %s; its import tiers cannot be read."
 msgstr ""
 
-#: R/types-check.R:235
+#: R/types-check.R:236
 msgid "Its events table lacks %s."
 msgstr ""
 
-#: R/types-check.R:237
+#: R/types-check.R:238
 msgid "The plain hierarchy keys of an older neoipcr cannot supply the pair."
 msgstr ""
 
-#: R/types-check.R:248
+#: R/types-check.R:249
 msgid "%s() needs a dataset that carries its validation summary."
 msgstr ""
 
-#: R/types-check.R:271
+#: R/types-check.R:272
 msgid ""
 "%s() needs a dataset whose reconciliation summary is the one an import "
 "writes."
 msgstr ""
 
-#: R/types-check.R:273
+#: R/types-check.R:274
 msgid "%s is not a data frame."
 msgstr ""
 
-#: R/types-check.R:275
+#: R/types-check.R:276
 msgid "%s has the column %s."
 msgstr ""
 
-#: R/types-check.R:277
+#: R/types-check.R:278
 msgid "%s has the columns %s."
 msgstr ""
 
-#: R/types-check.R:280
+#: R/types-check.R:281
 msgid "An import writes %s, or no column where it reconciled nothing; see %s."
+msgstr ""
+
+#: R/types-check.R:299
+msgid ""
+"The reference SSI rate table needs every counted procedure's stay to carry a "
+"department."
+msgstr ""
+
+#: R/types-check.R:300
+msgid "The dataset counts procedures whose stay carries no department."
+msgstr ""
+
+#: R/types-check.R:301
+msgid ""
+"The stay's department comes from its organisation unit: import that unit "
+"among the imported departments or map it to a department, and recalculate "
+"the dataset."
 msgstr ""
 
 #: R/validation-exceptions.R:37

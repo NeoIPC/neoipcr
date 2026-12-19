@@ -107,6 +107,12 @@ test_that("a range option refuses a negative bound and refuses an inverted pair"
   expect_identical(opts$birth_weight_to, 1000)
   expect_identical(opts$gestational_age_from, 27)
   expect_identical(opts$gestational_age_to, 27)
+  # A string naming a whole number becomes its integer, exponent notation
+  # included: what stands in the options is an integer, not the string and
+  # not a double.
+  opts <- dhis2_dataset_options(birth_weight_from = "1000", gestational_age_to = "1e3")
+  expect_identical(opts$birth_weight_from, 1000L)
+  expect_identical(opts$gestational_age_to, 1000L)
   # A fractional string is refused, not truncated: "1000.7" must not enter as
   # 1000 beside a "1000", and "-0.5" not as 0. The edition route refuses the
   # same strings, so both routes do. The refusal carries the class a caller

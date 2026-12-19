@@ -187,9 +187,10 @@ calculation_option_reasons <- function()
 # tier the legs' absence is the shape of a current import. A dataset
 # stored before the pair existed otherwise dies deep in the
 # calculations, or — for the tables that happen not to read the legs
-# on their path — builds as-is over the pre-pair keys, so every
-# calculation entry refuses it uniformly and names the re-import that
-# replaces it, as `assert_validation_summary()` does for its slot.
+# on their path — builds as-is over the pre-pair keys, so every entry
+# that would recompute refuses it and names the re-import recomputation
+# needs; `assert_validation_summary()` states the same remedy in the
+# same sentence for its slot.
 #
 # NEOIPC-PERMANENT(dataset-format): never retire this refusal. A
 # stored file outlives the code that wrote it, so the calculations
@@ -198,7 +199,7 @@ assert_hierarchy_pair <- function(x, fn_name) {
   opts <- x$metadata$dataset_options
   header <- gettextf("%s() needs a dataset imported by this version of neoipcr.",
                      fn_name)
-  fix <- gettextf("Import the dataset again with this version of neoipcr; see %s.",
+  fix <- gettextf("A raw dataset stored by an older neoipcr cannot be recalculated; it must be imported again from a live instance with this version of neoipcr; see %s.",
                   "`?import_dhis2`")
   refuse <- function(...)
     rlang::abort(c(header, ..., "i" = fix),
@@ -247,7 +248,7 @@ assert_validation_summary <- function(x, fn_name) {
     rlang::abort(c(
       gettextf("%s() needs a dataset that carries its validation summary.", fn_name),
       "x" = gettextf("%s is %s.", "`x$validationSummary`", "`NULL`"),
-      "i" = gettextf("Import the dataset again with this version of neoipcr; see %s.",
+      "i" = gettextf("A raw dataset stored by an older neoipcr cannot be recalculated; it must be imported again from a live instance with this version of neoipcr; see %s.",
                      "`?import_dhis2`")))
   invisible(x)
 }
@@ -281,4 +282,22 @@ assert_reconciliation_summary <- function(x, fn_name) {
         paste0("`", declared, "`", collapse = ", "), "`?import_dhis2`")),
       class = "neoipcr_malformed_reconciliation_summary")
   invisible(x)
+}
+
+# Assert the department precondition of the reference edition of the SSI rate
+# table (§13.10.4): the minimum cell judges every cell by department, so the
+# build refuses a dataset with counted procedures on stays that carry no
+# department rather than leave their cells undecided — it refuses where its
+# decision grid first holds such rows, before the decision reads it, and
+# names the mapping that closes the gap. `n_unmapped` counts the grid rows of
+# stays with no department. The refusal has the class
+# `neoipcr_unmapped_departments`.
+assert_ssi_departments <- function(n_unmapped) {
+  if (n_unmapped == 0L) return(invisible(NULL))
+  rlang::abort(
+    c(
+      gettext("The reference SSI rate table needs every counted procedure's stay to carry a department."),
+      "x" = gettext("The dataset counts procedures whose stay carries no department."),
+      "i" = gettext("The stay's department comes from its organisation unit: import that unit among the imported departments or map it to a department, and recalculate the dataset.")),
+    class = "neoipcr_unmapped_departments")
 }
