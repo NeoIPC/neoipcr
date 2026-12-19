@@ -104,11 +104,12 @@
 # admission; without it the day cannot be derived and the event is left
 # unjudged: rule 46 flags that admission form, and the import's validation
 # pass removes its patient. So too an enrolment without an admission event
-# gives no base and leaves its infections unjudged, which rule 26 reports
-# for a completed enrolment. An infection dated before the stay's first day,
-# which would derive a day of life below the admission's, is left to rules
-# 12, 13, and 14, which report the event's date outside the enrolment
-# window.
+# gives no base to derive the day of life, leaving its infections unjudged by
+# this rule; rules 12 to 14 still judge those infections' dates against the
+# enrolment date, and rule 26 reports the missing admission event for a
+# completed enrolment. An infection dated before the stay's first day, which
+# would derive a day of life below the admission's, is left to rules 12, 13,
+# and 14, which report the event's date outside the enrolment window.
 .rule_early_dol <- function(x, exceptions, rule_id, event_type)
 {
   check_neoipcr_ds(x)

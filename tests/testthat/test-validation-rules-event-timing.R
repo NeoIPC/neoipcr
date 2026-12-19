@@ -322,11 +322,13 @@ for (entry in early_dol_rules) {
       expect_equal(nrow(window(timing_closed(ds), NULL)), 1L)
     })
 
-    test_that(paste0("rule ", r, " leaves the infections of a stay without an admission event unjudged"), {
-      # The stay's admission is this rule's only base: a completed
-      # enrolment without the admission event derives no day and its
-      # infections stay unjudged, rule 26's to report, whatever its forms
-      # store.
+    test_that(paste0("rule ", r,
+                     " leaves the infections of a stay without an admission event unjudged by this rule"), {
+      # The stay's admission is this rule's only base: an enrolment without
+      # the admission event derives no day and its infections stay unjudged
+      # by this rule, whatever its forms store. Rules 12 to 14 still judge
+      # those dates against the enrolment date, and rule 26 reports the
+      # missing admission event of a completed enrolment.
       ds <- timing_ds(t, form = list(dol = 2L), offset = 1L)
       ds$events <- ds$events[ds$events$event_type_key != "adm", ]
       ds$admissionData <- ds$admissionData[0L, ]

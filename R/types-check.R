@@ -282,3 +282,21 @@ assert_reconciliation_summary <- function(x, fn_name) {
       class = "neoipcr_malformed_reconciliation_summary")
   invisible(x)
 }
+
+# Assert the department precondition of the reference edition of the SSI rate
+# table (§13.10.4): the minimum cell judges every cell by department, so the
+# build refuses a dataset with counted procedures on stays that carry no
+# department rather than leave their cells undecided — it refuses where its
+# decision grid first holds such rows, before the decision reads it, and
+# names the mapping that closes the gap. `n_unmapped` counts the grid rows of
+# stays with no department. The refusal has the class
+# `neoipcr_unmapped_departments`.
+assert_ssi_departments <- function(n_unmapped) {
+  if (n_unmapped == 0L) return(invisible(NULL))
+  rlang::abort(
+    c(
+      gettext("The reference SSI rate table needs every counted procedure's stay to carry a department."),
+      "x" = gettext("The dataset counts procedures whose stay carries no department."),
+      "i" = gettext("The stay's department comes from its organisation unit: import that unit among the imported departments or map it to a department, and recalculate the dataset.")),
+    class = "neoipcr_unmapped_departments")
+}

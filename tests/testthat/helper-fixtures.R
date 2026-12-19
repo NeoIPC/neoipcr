@@ -2210,3 +2210,63 @@ expect_declared_form <- function(result, ds) {
   carried  <- ds$events$event_type_key[match(result$event_key, ds$events$event_key)]
   testthat::expect_equal(unique(as.character(carried)), declared)
 }
+
+# One completed stay per case: its procedure code and department, its admission
+# and surveillance-end forms; `ssi_cases` names the cases whose stay carries a
+# superficial SSI dated five days after the procedure, which the attribution
+# reaches as the stay's own candidate (§13.10.1). Every procedure is a wound
+# class I one not closed primarily, so it falls in its group's remainder and in
+# no stratum (§13.10.2 item 4). The stay's department is the patient's: the one
+# the rate cells keep.
+make_ssi_min_ds <- function(code, department, ssi_cases = integer()) {
+  n <- length(code)
+  ssi_n <- length(ssi_cases)
+  base <- as.Date("2024-01-01")
+  pro_key <- n + seq_len(n)
+  end_key <- 2L * n + seq_len(n)
+  ssi_key <- 3L * n + seq_len(ssi_n)
+  events <- make_test_events(
+    n = 3L * n + ssi_n,
+    enrollment_keys = c(seq_len(n), seq_len(n), seq_len(n), ssi_cases),
+    patient_keys    = c(seq_len(n), seq_len(n), seq_len(n), ssi_cases),
+    event_type_keys = c(rep("adm", n), rep("pro", n), rep("end", n),
+                        rep("ssi", ssi_n)),
+    occurredAt      = c(rep(base, n), rep(base + 5L, n), rep(base + 19L, n),
+                        rep(base + 10L, ssi_n)),
+    department_key  = c(department, department, department,
+                        department[ssi_cases]))
+  md <- read_test_metadata(
+    dataset_options = dhis2_dataset_options(
+      include_department = "full",
+      include_country    = "full"))
+  n_dep <- max(department)
+  md$departments      <- make_test_metadata_departments(n_dep)
+  md$hospitals        <- make_test_metadata_hospitals(n_dep)
+  md$countries        <- make_test_metadata_countries(n_dep)
+  md$worldBankClasses <- make_test_metadata_wb_classes(n_dep)
+  md$eventTypes       <- make_test_metadata_event_types()
+  md$dataset_options  <- dhis2_dataset_options(
+    include_department = "full",
+    include_country    = "full",
+    include_patient    = "full",
+    include_enrollment = "full",
+    include_event      = "full")
+  make_test_ds(
+    metadata    = md,
+    patients    = make_test_patients(n, department_key = department),
+    enrollments = make_test_enrollments(
+      n, patient_keys = seq_len(n), department_key = department,
+      enrolledAt = rep(base, n)),
+    events      = events,
+    admissionData = make_test_admission_data(seq_len(n)),
+    surveillanceEndData = make_test_surveillance_end_data(end_key),
+    surgeryData = make_test_surgery_data(
+      pro_key,
+      main_procedure_code = code,
+      wound_class = factor(rep("1", n), levels = c("1", "2", "3", "4")),
+      primary_closure = rep(FALSE, n),
+      implant = rep(FALSE, n)),
+    ssiData = make_test_ssi_data(
+      ssi_key, infection_type = attrib_ssi_type(rep("1", ssi_n)),
+      infection_present = rep(FALSE, ssi_n)))
+}

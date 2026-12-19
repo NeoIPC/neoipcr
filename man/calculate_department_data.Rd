@@ -33,7 +33,10 @@ The dataset must have been imported with \code{include_department},
 \code{include_event = "full"} (see \code{\link[=dhis2_dataset_options]{dhis2_dataset_options()}}): the
 infectious-agent figures read the findings' \code{pathogen_key}, which the
 \code{"pseudo"} tier leaves out. Another dataset is refused with an error of
-class \code{neoipcr_unmet_import_options}.
+class \code{neoipcr_unmet_import_options}. Every run, on any tier, likewise
+aborts with that class when the patient table lacks \code{birth_weight} or
+\code{total_gestation_days}, which the department calculation reads for every
+dataset it builds; the patient table decides, not the options.
 
 Where the findings hold codes the NeoIPC infectious-agent list lacks, a
 warning of class \code{neoipcr_unknown_infectious_agent_code} is raised once,

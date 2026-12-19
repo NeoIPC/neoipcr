@@ -19,17 +19,20 @@ answered from its stored slot.}
 }
 \value{
 A tibble with the columns of \code{\link[=get_ssi_rate_table]{get_ssi_rate_table()}} and, after them,
-\code{design_effect} and then the overall row's quartiles: \code{q1}, \code{q2}, \code{q3},
+\code{design_effect}, then the overall row's quartiles: \code{q1}, \code{q2}, \code{q3},
 their order-statistic intervals \code{q1_ci_lower} to \code{q3_ci_upper} (§13.1.4
 item 1; a limit whose quartile rank would rest on the lowest or highest
 entering department alone stands \code{NA}), and \code{quartile_departments}, the
-number of departments that enter the overall row's quartiles. The quartile
+number of departments that enter the overall row's quartiles, and last
+\code{pooled_groups}. The quartile
 columns stand in the overall row alone, \code{NA} in every other row
 (§13.10.3). \code{design_effect} is the CR2 design
 effect of the row's SSIs clustering in the network's patients — the effect a
 department's own figure takes as its fallback (§13.1.4 item 4), not the
 department-clustered effect the row's own pooled interval rests on
-(item 2). The table carries the
+(item 2). \code{pooled_groups} names the
+pooled row's member groups, comma-separated in the order of §13.9.2, and is
+\code{NA} on every other row. The table carries the
 classes \code{neoipcr_tbl_ssi_ref} and \code{neoipcr_tbl_ssi}: a consumer that wants
 the reference edition selects \code{neoipcr_tbl_ssi_ref}, and every reader of
 the rate table's own class sees this edition too.
@@ -48,8 +51,18 @@ after it the overall row's quartiles of the departments' own overall rates
 the overall row shows its quartiles where at least five of them enter and
 §13.1.1's display test over its pooled figure stands, and every other row
 carries none. The disclosure
-control of §13.10.4 — the minimum cell and its pooling — stands in
-\code{R/calc-ssi-rate.R} and is not carried here. \code{design_effect} stores none
+control of §13.10.4 stands carried here: a cell below the minimum is
+suppressed — its row stands blanked, every measure \code{NA}, its coordinates
+recorded in the calculated dataset's withheld index — and the groups below
+the minimum gain one row of their own, \code{row_kind} \code{"pooled"}, standing
+ahead of the earliest of them, holding the union of their counts and
+naming them in the order of §13.9.2 in \code{pooled_groups}; its interval is
+the pooled figure's over the departments contributing to those counts.
+A suppressed overall row withholds every row beneath it; a pool that would
+hold every group with procedures forms no row, its members standing
+withheld. A dataset counting procedures on stays that carry no department is
+refused (\code{neoipcr_unmapped_departments}), since every cell is judged by
+department. The dataset edition prints what it holds. \code{design_effect} stores none
 wherever the patients' estimate does not stand — the row holds no
 procedures, or no effect can be estimated — and the estimated effect
 (at least 1) where it stands.
