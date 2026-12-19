@@ -2549,6 +2549,8 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 
   den_g <- as.character(den$pro_cat)
   den_s <- as.character(den$pro_stratum)
+  pre_g <- as.character(den_pre$pro_cat)
+  pre_s <- as.character(den_pre$pro_stratum)
   num_g <- as.character(num$shared_group)
   num_s <- as.character(num$shared_stratum)
   num_t <- as.character(num$infection_type)

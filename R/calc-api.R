@@ -1749,7 +1749,7 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
 #' report draws the axes under the withheld curve. A mark blanks exactly the
 #' coordinate it is given and widens nothing to the wider row that would hide it,
 #' except that a whole-row or whole-table mark of a pooled table reaches that
-#' table's contributors entries in `table_contributors` too (§13.11.2): §13.1.6's
+#' table's contributors entries in `table_contributors` too (§13.1.6): its
 #' statement of who stands behind a figure withholds with the row whose figure it
 #' describes. A part coordinate widens nothing at all — it names one figure, which
 #' is no withheld row, so it carries no contributors mark and leaves the figure
@@ -3145,7 +3145,7 @@ withheld_is_withheld <- function(index, table, part = "",
     if (any(blank))
       slot[rows, blank] <- NA
     ds[[table]] <- slot
-    # §13.11.2: a withheld row or table withholds its contributors entry too. A
+    # §13.1.6: a withheld row or table withholds its contributors entry too. A
     # whole-row or whole-table mark carries across to `table_contributors`; a part
     # mark names one figure and withholds no whole row, so it carries nothing.
     marked <- .contributors_rows_marked(ds, table, part, keys)

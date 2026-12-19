@@ -37,7 +37,7 @@ coordinate blanks the one measure it names. A figure keeps its x column: the
 report draws the axes under the withheld curve. A mark blanks exactly the
 coordinate it is given and widens nothing to the wider row that would hide it,
 except that a whole-row or whole-table mark of a pooled table reaches that
-table's contributors entries in \code{table_contributors} too (§13.11.2): §13.1.6's
+table's contributors entries in \code{table_contributors} too (§13.1.6): its
 statement of who stands behind a figure withholds with the row whose figure it
 describes. A part coordinate widens nothing at all — it names one figure, which
 is no withheld row, so it carries no contributors mark and leaves the figure
