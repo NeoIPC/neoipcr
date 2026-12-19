@@ -257,6 +257,46 @@ section above it for the next changes.
   keeps a withheld reference row figureless, so its absent count is never read as the
   zero of a row the reference lacks. A dataset serialized before the slot existed
   carries no index and is accepted without one.
+* A withheld SSI cell of the SSI rate table now carries the edition's other SSI
+  figures with it (§13.10.4): a table-level or an overall-row mark of
+  `ssi_rate_table` through `withhold_cells()` marks and blanks the SSI rows of
+  `infectious_agent_detection_rate_per_inf_type_table`, `secondary_bsi_rate_table`,
+  and `n_infections` beside it, the `n_infections` row over all infection types,
+  and the SSI columns `n_ssi`, `total_ssi`, `pooled_ssi`, `ci_lower_ssi`, and
+  `ci_upper_ssi` of both versions of the table of the infectious agents
+  detected — beside them the columns over all infection types of those tables,
+  the measures `n`, `total`, `pooled`, `ci_lower`, and `ci_upper`, the quartiles
+  `q1` to `q3` with their intervals, `quartile_departments`, and `n_total_only`.
+  It likewise marks and blanks the Tested share `tested_n`, `tested_total`,
+  `tested_pooled`, `tested_ci_lower`, and `tested_ci_upper` of both versions of
+  the resistance-rate table with the block's denominator `total`, rate
+  `pooled`, and interval `ci_lower` and `ci_upper`, since the other types'
+  counts give the denominator back beside the numerator that prints; every
+  row of either version of the table of the infectious agents detected whose
+  `n_bsi`, `n_hap`, and `n_nec` all stand recorded at 0, together with the
+  same nodes' rows of the resistance-rate and antibiotic-resistance infection
+  tables of the same version: such a node states an SSI with that
+  infectious agent by standing at all, so its rows leave the tables and the
+  index records each as removed under the part `row_removed`, told apart from
+  the caller's row-wide mark, which keeps the rows the cascade left standing
+  blanked; and every
+  figure of `resistance_test_rate_table`, the completeness of antimicrobial
+  susceptibility testing. Those figures count the SSIs apart, hold them among
+  all infection types, or count detections of every type in their
+  denominators, which the still-printing columns of the other types give back
+  by subtraction. A benchmark keeps such a taken reference row figureless:
+  the department's own row shows its own figures with no reference figure
+  beside them, never the zero a join would read into the absent row. A mark
+  of another row, or of one measure of the overall cell, starts no cascade; a
+  slot or column the dataset lacks gains no coordinate, a removed row stands
+  nowhere to be marked again, and a repeated overall-cell mark leaves one set
+  of cascade marks, the whole-table mark widening an already-withheld cell
+  recording its coordinate and taking nothing further. Marking the overall
+  cell, or the whole table, over any mark of the infectious-agent tables the
+  caller placed before it, whether row-wide, of one measure, or whole-table,
+  is refused with class `neoipcr_withheld_order`: the take reads the detection
+  tables' counts and removes the paired tables' rows with them, so the
+  overall cell is withheld first and the marks on those tables go after it.
 * The import's validation pass gains 2 department warnings: an event recorded under a department other than its
   stay's (rule 64), and a patient whose record sits in a department none of the patient's stays stands under (65).
   The counts already answer to the stay's department wherever a record was recorded, so both query the record and
