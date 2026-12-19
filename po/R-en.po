@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-19 15:29+0100\n"
+"POT-Creation-Date: 2026-12-19 19:52+0100\n"
 "PO-Revision-Date: 2025-05-27 16:56+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -294,41 +294,41 @@ msgstr ""
 msgid "Not yet categorized"
 msgstr ""
 
-#: R/calc-tables.R:407 R/calc-tables.R:2039
+#: R/calc-tables.R:454 R/calc-tables.R:2086
 msgid "The calculated dataset has no table %s."
 msgstr ""
 
-#: R/calc-tables.R:409 R/calc-tables.R:2041
+#: R/calc-tables.R:456 R/calc-tables.R:2088
 msgid ""
 "It was calculated by a version of neoipcr that did not compute this table; "
 "calculate it again from its raw dataset."
 msgstr ""
 
-#: R/calc-tables.R:1289
+#: R/calc-tables.R:1336
 msgid "No ATC group"
 msgstr ""
 
-#: R/calc-tables.R:2334
+#: R/calc-tables.R:2381
 msgid "%s must be a data frame."
 msgstr ""
 
-#: R/calc-tables.R:2339
+#: R/calc-tables.R:2386
 msgid "%s lacks a required column:"
 msgstr ""
 
-#: R/calc-tables.R:2341
+#: R/calc-tables.R:2388
 msgid "%s lacks required columns:"
 msgstr ""
 
-#: R/calc-tables.R:2345
+#: R/calc-tables.R:2392
 msgid "%s and %s must be %s columns."
 msgstr ""
 
-#: R/calc-tables.R:2348
+#: R/calc-tables.R:2395
 msgid "Every window needs %s, with neither date missing."
 msgstr ""
 
-#: R/calc-tables.R:2351
+#: R/calc-tables.R:2398
 msgid "Every window must have a non-missing %s."
 msgstr ""
 
@@ -822,11 +822,11 @@ msgstr ""
 msgid "The dataset must have been imported via %s."
 msgstr ""
 
-#: R/types-check.R:136 R/types-check.R:249
+#: R/types-check.R:136 R/types-check.R:250
 msgid "%s is %s."
 msgstr ""
 
-#: R/types-check.R:149 R/types-check.R:218
+#: R/types-check.R:149 R/types-check.R:219
 msgid "`%s` is %s; need one of %s."
 msgstr ""
 
@@ -845,63 +845,65 @@ msgid ""
 "pseudonymized dataset, so the %s tier leaves it out."
 msgstr ""
 
-#: R/types-check.R:199
+#: R/types-check.R:200
 msgid "%s() needs a dataset imported by this version of neoipcr."
 msgstr ""
 
-#: R/types-check.R:201 R/types-check.R:250
-msgid "Import the dataset again with this version of neoipcr; see %s."
+#: R/types-check.R:202 R/types-check.R:251
+msgid ""
+"A raw dataset stored by an older neoipcr cannot be recalculated; it must be "
+"imported again from a live instance with this version of neoipcr; see %s."
 msgstr ""
 
-#: R/types-check.R:208
+#: R/types-check.R:209
 msgid "%s is %s; its import tiers cannot be read."
 msgstr ""
 
-#: R/types-check.R:235
+#: R/types-check.R:236
 msgid "Its events table lacks %s."
 msgstr ""
 
-#: R/types-check.R:237
+#: R/types-check.R:238
 msgid "The plain hierarchy keys of an older neoipcr cannot supply the pair."
 msgstr ""
 
-#: R/types-check.R:248
+#: R/types-check.R:249
 msgid "%s() needs a dataset that carries its validation summary."
 msgstr ""
 
-#: R/types-check.R:271
+#: R/types-check.R:272
 msgid ""
 "%s() needs a dataset whose reconciliation summary is the one an import "
 "writes."
 msgstr ""
 
-#: R/types-check.R:273
+#: R/types-check.R:274
 msgid "%s is not a data frame."
 msgstr ""
 
-#: R/types-check.R:275
+#: R/types-check.R:276
 msgid "%s has the column %s."
 msgstr ""
 
-#: R/types-check.R:277
+#: R/types-check.R:278
 msgid "%s has the columns %s."
 msgstr ""
 
-#: R/types-check.R:280
+#: R/types-check.R:281
 msgid "An import writes %s, or no column where it reconciled nothing; see %s."
 msgstr ""
 
-#: R/types-check.R:298
+#: R/types-check.R:299
 msgid ""
 "The reference SSI rate table needs every counted procedure's stay to carry a "
 "department."
 msgstr ""
 
-#: R/types-check.R:299
+#: R/types-check.R:300
 msgid "The dataset counts procedures whose stay carries no department."
 msgstr ""
 
-#: R/types-check.R:300
+#: R/types-check.R:301
 msgid ""
 "The stay's department comes from its organisation unit: import that unit "
 "among the imported departments or map it to a department, and recalculate "
