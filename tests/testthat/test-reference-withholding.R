@@ -443,7 +443,7 @@ test_that("a gestational-age range narrows by completed weeks, at every edge", {
       by_text, list(gestational_age_from = 29L, gestational_age_to = 31L))$patients$patient_key,
     keys[2])
 
-  # Eligibility reads the text too, at `filter_patients()` where the judgement
+  # Eligibility reads the text too, at `filter_patients()` where the judgment
   # lives: the 2500 g infant stands on a 31+6 text and falls on a 36+0 one, as
   # a stored total of 223 or 252 days would judge it. Were the text ignored,
   # its days would be missing beside a present weight and the 31+6 infant would

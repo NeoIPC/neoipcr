@@ -237,7 +237,7 @@
 # The validation summary of the patients the edition's bounds keep.
 # Every rule judges its own record, so a patient inside the bounds carries
 # the findings an import at those bounds would record, and the membership
-# is the same judgement the bounded import makes at the read — it is taken
+# is the same judgment the bounded import makes at the read — it is taken
 # from the class values the import kept, which hold the removed patients
 # the public tables no longer show.
 .recount_validation_summary <- function(x, opts) {
