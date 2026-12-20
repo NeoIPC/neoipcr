@@ -2332,3 +2332,197 @@ test_that("the benchmark's n_any_antibiotic reads 0 for a side whose antibiotic 
   expect_equal(unique(ant$n_any_antibiotic_ref),
                unique(ref$antibiotic_utilization_table$n_any_antibiotic))
 })
+
+test_that("the benchmark joins the department SSI table beside the reference's", {
+  ref <- calculate_reference_data(make_ssi_network_ds(), use_cache = FALSE)
+  own <- calculate_department_data(make_ssi_department_ds(), use_cache = FALSE,
+                                   ref = ref)
+  bm <- get_benchmark_data(own = own, ref = ref)
+  expect_true("ssi_rate_table" %in% names(bm))
+  ssi <- bm$ssi_rate_table
+
+  # Joined on the public triple; the reference's own design effect rides beside
+  # the department's, suffixed per dataset.
+  expect_true(all(c("row_kind", "level", "parent_group") %in% names(ssi)))
+  expect_true(all(c("n_ssi_own", "n_procedures_own", "ci_upper_own",
+                    "sparse_data_own") %in% names(ssi)))
+  expect_true(all(c("n_ssi_ref", "ci_upper_ref", "design_effect_ref") %in% names(ssi)))
+  expect_false("design_effect_own" %in% names(ssi))
+
+  # The whole fixed row set, so the overall row stands once and the
+  # department's own counts carry over unchanged.
+  expect_identical(sum(ssi$row_kind == "overall"), 1L)
+  expect_equal(
+    unname(ssi$n_ssi_own[ssi$row_kind == "overall"]),
+    unname(own$ssi_rate_table$n_ssi[own$ssi_rate_table$row_kind == "overall"]))
+  expect_equal(
+    unname(ssi$n_ssi_ref[ssi$row_kind == "overall"]),
+    unname(ref$ssi_rate_table$n_ssi[ref$ssi_rate_table$row_kind == "overall"]))
+
+  # The join introduced nothing not comparable.
+  expect_false("ssi_rate_table" %in% bm$not_comparable$table)
+})
+
+test_that("the benchmark leaves the SSI table out of a comparison across more than one non-reference dataset", {
+  # No minimum cell gates a view across partners (§13.10.4), so the benchmark
+  # leaves the SSI table out when it faces more than one non-reference dataset.
+  ref <- calculate_reference_data(make_ssi_network_ds(), use_cache = FALSE)
+  one <- calculate_department_data(make_ssi_department_ds(), use_cache = FALSE,
+                                   ref = ref)
+  two <- calculate_department_data(make_ssi_network_ds(), use_cache = FALSE,
+                                   ref = ref)
+  bm <- get_benchmark_data(one = one, two = two, ref = ref)
+  expect_false("ssi_rate_table" %in% names(bm))
+  expect_false("ssi_rate_table" %in% bm$not_comparable$table)
+})
+
+test_that("the benchmark carries a single non-reference dataset's SSI table even with no reference beside it", {
+  # get_benchmark_data(own = own) is one caller's own import with no reference
+  # beside it, and its SSI data meets no other partner's, so the minimum-cell
+  # reason to drop the table does not apply: the one-dataset guard keeps it with
+  # or without a reference.
+  own <- calculate_department_data(make_ssi_department_ds(), use_cache = FALSE)
+  bm <- get_benchmark_data(own = own)
+  expect_true("ssi_rate_table" %in% names(bm))
+  expect_false("ssi_rate_table" %in% bm$not_comparable$table)
+})
+
+test_that("get_benchmark_data keeps a procedure group only the reference operates in together and nested, its strata and remainder beneath the group row", {
+  # The department operates in abdominal surgery alone. The reference operates
+  # in abdominal surgery and in inguinal and umbilical hernia repair, which the
+  # department lacks, holding procedures there in the clean-contaminated
+  # stratum and in the remainder. Every procedure group stands in the table,
+  # the empty ones at 0, so the group row is in both tables; only the stratum
+  # and the remainder beneath it are the reference's alone. A bare join of the
+  # two tables places those two rows at the bottom, after the department's own
+  # last group, detaching them from their group row; the joined table holds
+  # them nested beneath it instead (§13.10.4).
+  own_ds <- make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(1, department_key = 1L),
+    events = make_test_events(
+      n = 4, enrollment_keys = rep(1L, 4), patient_keys = rep(1L, 4),
+      event_type_keys = c("pro", "pro", "pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 1L, 2L, 10L),
+      enrollment_department_key = rep(1L, 4)),
+    surgeryData = make_test_surgery_data(
+      1:3, main_procedure_code = rep("PAK.FC.AA", 3L)),
+    ssiData = make_test_ssi_data(
+      4L, infection_type = attrib_ssi_type("1"), infection_present = FALSE))
+  # The reference's inguinal procedures divide by wound class: the first ten
+  # are clean-contaminated, the next ten fall in the remainder.
+  ref_ds <- make_test_ds(
+    patients = make_test_patients(20),
+    enrollments = make_test_enrollments(20, department_key = rep(1L, 20)),
+    events = make_test_events(
+      n = 60, enrollment_keys = rep(seq_len(20), times = 3L),
+      patient_keys = rep(seq_len(20), times = 3L),
+      event_type_keys = c(rep("pro", 20), rep("pro", 20), rep("ssi", 20)),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, 20), rep(20L, 20), rep(10L, 20)),
+      enrollment_department_key = c(rep(1L, 20), rep(2L, 20), rep(1L, 20))),
+    surgeryData = make_test_surgery_data(
+      1:40,
+      main_procedure_code = c(rep("PAK.FC.AA", 20L), rep("PAM.MK.AA", 20L)),
+      wound_class = factor(c(rep("1", 20L), rep("2", 10L), rep("1", 10L)),
+                           levels = c("1", "2", "3", "4"))),
+    ssiData = make_test_ssi_data(
+      41:60, infection_type = attrib_ssi_type(rep("1", 20L)),
+      infection_present = rep(FALSE, 20L)))
+  own <- calculate_department_data(own_ds, use_cache = FALSE)
+  ref <- calculate_reference_data(ref_ds, use_cache = FALSE)
+  benchmark <- get_benchmark_data(own = own, ref = ref)
+  ssi <- benchmark$ssi_rate_table
+  group <- "inguinal_umbilical_hernia_repair"
+
+  # The whole group: its group row, its strata, and its remainder. The
+  # department's own table holds the group row alone; the stratum and the
+  # remainder reach the join from the reference alone.
+  family <- function(tbl)
+    (tbl$row_kind == "group" & tbl$level == group) |
+      (tbl$row_kind %in% c("stratum", "remainder") & tbl$parent_group == group)
+  expect_equal(sum(family(own$ssi_rate_table)), 1L)
+  expect_true(all(c("stratum", "remainder") %in%
+                    ref$ssi_rate_table$row_kind[family(ref$ssi_rate_table)]))
+  expect_equal(nrow(benchmark$not_comparable), 0L)
+
+  # The three rows stand as one nested run, the group row opening it and its
+  # remainder closing it: the block from the group row to the group's last
+  # child holds those rows alone, no other group's rows interleaved.
+  pos <- which(family(ssi))
+  block <- ssi[seq(pos[1L], max(pos)), ]
+  expect_identical(nrow(block), length(pos),
+                   label = "the group only the reference operates in is contiguous")
+  expect_identical(block$row_kind, c("group", "stratum", "remainder"))
+  expect_true(all(block$parent_group[-1L] == group),
+              label = "the stratum and the remainder beneath the group row")
+
+  # The whole table, not the one group: the join returns it in the order the
+  # builder lays its rows out, which the reference's own table carries untouched.
+  # The reference operates in every group the joined table holds, so its builder
+  # order is the whole nested layout. The join's reorder and the builder's
+  # construction order are two encodings of that layout; this holds them to one
+  # order, so a change to either that the other does not follow is caught here.
+  triple <- function(tbl)
+    list(row_kind = tbl$row_kind, level = tbl$level,
+         parent_group = tbl$parent_group)
+  expect_identical(triple(ssi), triple(ref$ssi_rate_table),
+                   label = "the joined SSI table is in the reference builder's order")
+})
+
+test_that("the benchmark keeps the pooled row ahead of the earliest member of its pool", {
+  # The reference pools the two groups standing below the minimum, abdominal
+  # surgery and inguinal hernia repair, into the one row of §13.10.2 item 3,
+  # which its build places ahead of the earliest member in §13.9.2 order —
+  # abdominal surgery — while its neurosurgery row stands open. The department
+  # operates in abdominal surgery alone, so the benchmark's join finds no
+  # partner for the pooled row and appends it at the bottom, detaching it from
+  # the members it reports; the order restores the builder's placing. The
+  # joined table must then read in the reference's own row order, so the pin
+  # takes the whole sequence, not just the pooled row.
+  ref <- calculate_reference_data(make_pool_ds(), use_cache = FALSE)
+  own <- calculate_department_data(make_ssi_department_ds(), use_cache = FALSE,
+                                   ref = ref)
+  bm <- get_benchmark_data(own = own, ref = ref)
+  ssi <- bm$ssi_rate_table
+  triples <- function(t)
+    paste(t$row_kind, t$level, t$parent_group, sep = "|")
+
+  pooled_at <- which(ssi$row_kind == "pooled")
+  abdominal_at <- which(ssi$row_kind == "group" &
+                          ssi$level == "abdominal_surgery")
+  inguinal_at <- which(ssi$row_kind == "group" &
+                         ssi$level == "inguinal_umbilical_hernia_repair")
+  expect_length(pooled_at, 1L)
+  expect_lt(pooled_at, abdominal_at)
+  expect_lt(abdominal_at, inguinal_at)
+  # The whole order against the builder's: the fixed row set is shared and the
+  # pooled row is the reference's only extra, so the joined sequence can only
+  # stand equal to the reference's while every row keeps its placing.
+  expect_identical(triples(ssi), triples(ref$ssi_rate_table))
+})
+
+test_that("the benchmark places the pooled row alike whichever reference joins first", {
+  # A benchmark may hold several reference editions, and every edition brings
+  # its own `pooled_groups` column to the join, all-NA from an edition that
+  # pooled nothing; the columns stand in argument order. The row's members
+  # must therefore be read from the column carrying them, not the first, so
+  # the pooled row stands ahead of its earliest member whichever order the
+  # two references arrive in.
+  pooled_ref <- calculate_reference_data(make_pool_ds(), use_cache = FALSE)
+  plain_ref <- calculate_reference_data(make_ssi_network_ds(),
+                                        use_cache = FALSE)
+  own <- calculate_department_data(make_ssi_department_ds(), use_cache = FALSE,
+                                   ref = pooled_ref)
+  for (ssi in list(
+    get_benchmark_data(own = own, plain = plain_ref,
+                       pool = pooled_ref)$ssi_rate_table,
+    get_benchmark_data(own = own, pool = pooled_ref,
+                       plain = plain_ref)$ssi_rate_table)) {
+    pooled_at <- which(ssi$row_kind == "pooled")
+    abdominal_at <- which(ssi$row_kind == "group" &
+                            ssi$level == "abdominal_surgery")
+    expect_length(pooled_at, 1L)
+    expect_lt(pooled_at, abdominal_at)
+  }
+})

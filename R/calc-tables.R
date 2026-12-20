@@ -1933,6 +1933,42 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
     cache(ref, cache_key)
 }
 
+# Assert the import tiers an SSI rate table reads, naming any it is below. The
+# cells read columns gated across four tiers. The surgery form's wound class,
+# closure and codes reach the strata from the per-event-type payload, kept even
+# under a pseudonymized import. The full event tier supplies the events table's
+# own `event_type_key` and `occurredAt` (the SSIs and their dates); the events
+# `patient_key` the cells carry and the design effect clusters on additionally
+# needs `include_patient` not `"no"`, and the events `enrollment_department_key`
+# the cells key on needs `include_department` not `"no"`. The enrolment tier rides
+# `include_incomplete`: the full tier supplies the `status` the cancelled-stay
+# exclusion reads, and only that column lets an import that kept incomplete
+# enrolments drop a cancelled stay, since `.with_status()` (R/validation.R) reads a
+# stay whose `status` column is absent as completed. An import naming
+# `"enrollments"` in `include_incomplete` keeps incomplete enrolments, so below
+# the full tier a cancelled stay among them reads completed and its procedures
+# count into the denominator; an import naming none drops every cancelled stay
+# that reports its status, so the pseudonymized tier counts the denominator on
+# the reported statuses. A cancelled stay whose payload omits the status reports
+# none, and the import reads a missing status as completed and keeps it
+# (R/import-dhis2.R), so its procedures enter the denominator at any tier.
+# Refuse an import below any tier, naming it, rather than miscount a reported
+# cancelled stay or fail in the cells on a missing column.
+.ssi_rate_option_check <- function(x, fn_name) {
+  keeps_incomplete_enrolments <-
+    "enrollments" %in% x$metadata$dataset_options$include_incomplete
+  assert_options_for(x, required = list(
+    include_patient    = c("pseudo", "full"),
+    include_enrollment = if (keeps_incomplete_enrolments) "full" else
+      c("pseudo", "full"),
+    include_event      = "full",
+    include_department = c("pseudo", "full")
+  ), reasons = if (keeps_incomplete_enrolments) list(
+    include_enrollment = gettext(
+      "The import is set to keep incomplete enrolments, so a cancelled stay could enter the denominator as completed below the full enrolment tier and miscount it.")
+  ) else list(), fn_name = fn_name)
+}
+
 #' Get the table of surgical site infections per 100 surgical procedures
 #'
 #' The table of API design §13.10 for one dataset, unsuppressed: per
@@ -1960,11 +1996,17 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
 #' clustering in the patients with a positive denominator of the row, falling
 #' back to a design effect of 1 (§13.1.4 item 4).
 #'
-#' @param x A `neoipcr_ds` imported with `include_enrollment = "full"` and
-#'  `include_event = "full"`, and with `include_patient` and
-#'  `include_department` not `"no"`: the events table's own columns, the stay's
-#'  department, the enrolment status the cancelled-stay exclusion reads and the
-#'  patient key the rows cluster on are what its cells read.
+#' @param x A `neoipcr_ds` imported with `include_event = "full"`, with
+#'  `include_patient` and `include_department` not `"no"`, and with
+#'  `include_enrollment = "full"` wherever `include_incomplete` names
+#'  `"enrollments"`: the events table's own columns, the stay's department and the
+#'  patient key the rows cluster on are what its cells read, and the full enrolment
+#'  tier supplies the `status` the cancelled-stay exclusion needs once the import
+#'  is set to keep incomplete enrolments. An import not so set drops every
+#'  cancelled stay that reports its status, so its cells count the denominator
+#'  on the reported statuses at the pseudonymized tier; a cancelled stay whose
+#'  payload omits the status reads completed and stays in, since a missing
+#'  status reads completed.
 #' @param use_cache Use the per-dataset cache to short-circuit recomputation.
 #'
 #' @returns A tibble with the columns `row_kind`, `level`, `parent_group`,
@@ -1976,25 +2018,7 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
 get_ssi_rate_table <- function(x, use_cache = TRUE) {
   check_neoipcr_ds(x)
 
-  # The cells read columns gated across four import tiers. The surgery form's
-  # wound class, closure and codes reach the strata from the per-event-type
-  # payload, kept even under a pseudonymized import. The full event tier supplies
-  # the events table's own `event_type_key` and `occurredAt` (the SSIs and their
-  # dates); the events `patient_key` the cells carry and the design effect
-  # clusters on additionally needs `include_patient` not `"no"`, and the events
-  # `enrollment_department_key` the cells key on needs `include_department` not
-  # `"no"`. The full enrolment tier supplies the `status` the cancelled-stay
-  # exclusion reads; below it that column is absent, so a cancelled stay an
-  # import kept under `include_incomplete` reads completed and its procedures are
-  # counted into the denominator. Refuse an import below any tier here, naming
-  # it, rather than fail in the cells on a missing column or miscount a cancelled
-  # stay.
-  assert_options_for(x, required = list(
-    include_patient    = c("pseudo", "full"),
-    include_enrollment = "full",
-    include_event      = "full",
-    include_department = c("pseudo", "full")
-  ), fn_name = "get_ssi_rate_table")
+  .ssi_rate_option_check(x, "get_ssi_rate_table")
 
   # The SSI rate definitions ride `.surgical_definitions_version()` (the SSI
   # table shares the surgical placement denominators) and their own version: a
@@ -2009,6 +2033,46 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
   assert_hierarchy_pair(x, fn_name = "get_ssi_rate_table")
 
   .ssi_rate_measures(x, use_cache = use_cache) |>
+    add_class("neoipcr_tbl_ssi") |>
+    cache(x, cache_key)
+}
+
+# The department edition of the surgical site infection rate table (§13.1.4
+# item 4). Without a reference it is the single-dataset edition, unchanged: the
+# row's own design effect, falling back to 1. With a whole-range reference
+# dataset it applies item 4's ladder — a row keeps its own effect where it rests
+# on 8 or more degrees of freedom, takes the larger of its own and the network
+# effect the reference stored below that, and the reference's effect outright
+# where its own is not estimable, falling back to 1 where the reference stores
+# none. `.ssi_rate_measures()` aligns the reference's
+# stored effect to the department's rows on the public triple, since the returned
+# reference table drops the internal key. A reference dataset that predates the
+# table is refused by `get_ref_ssi_rate_table()`, naming it and its recalculation.
+.ssi_rate_department_table <- function(x, ref, use_cache = TRUE) {
+  # The department tiers are checked before the reference is read and before the
+  # delegation below, so a below-tier import refuses naming this entry point in
+  # either edition and no reference table is built for a dataset it refuses.
+  .ssi_rate_option_check(x, "calculate_department_data")
+
+  if (is.null(ref))
+    return(get_ssi_rate_table(x, use_cache = use_cache))
+
+  reference_de <- get_ref_ssi_rate_table(ref)
+
+  # The build caches on the department dataset, so its key carries the reference's
+  # identity: one made against a reference must not answer for another whose
+  # stored effect differs.
+  cache_key <- paste0("ssi_rate_table.dept.v", .surgical_definitions_version(),
+                      ".", rate_definition_versions[["ssi_rate_table"]],
+                      ".", rlang::hash(reference_de[
+                        c("row_kind", "level", "parent_group",
+                          "design_effect")]))
+  if (use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+
+  assert_hierarchy_pair(x, fn_name = "calculate_department_data")
+
+  .ssi_rate_measures(x, use_cache = use_cache, reference_de = reference_de) |>
     add_class("neoipcr_tbl_ssi") |>
     cache(x, cache_key)
 }
@@ -2045,12 +2109,14 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
 #' (at least 1) where it stands.
 #'
 #' @param ref A `neoipcr_ds` or `neoipcr_ref_ds`. A `neoipcr_ds` must be
-#'  imported with `include_enrollment = "full"` and `include_event = "full"`,
-#'  and with `include_patient` and `include_department` not `"no"`: the events
-#'  table's own columns, the stay's department, the enrolment status the
-#'  cancelled-stay exclusion reads, and the patient key the rows cluster on are
-#'  what its cells read. A classed `neoipcr_ref_ds` needs no tiers: it is
-#'  answered from its stored slot.
+#'  imported with `include_event = "full"`, with `include_patient` and
+#'  `include_department` not `"no"`, and with `include_enrollment = "full"`
+#'  wherever `include_incomplete` names `"enrollments"`: the events table's own
+#'  columns, the stay's department and the patient key the rows cluster on are
+#'  what its cells read, and the full enrolment tier supplies the `status` the
+#'  cancelled-stay exclusion needs once the import is set to keep incomplete
+#'  enrolments. A classed `neoipcr_ref_ds` needs no tiers: it is answered from its
+#'  stored slot.
 #' @param use_cache Use the cache. Ignored if `ref` is a `neoipcr_ref_ds` object
 #'
 #' @returns A tibble with the columns of [get_ssi_rate_table()] and, after them,
@@ -2095,12 +2161,7 @@ get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
   # naming this function: the tiers are its metadata's own, whether the caller
   # reaches the cells through this accessor or the dataset one. The stored-slot
   # path above needs no tiers and stays unaffected.
-  assert_options_for(ref, required = list(
-    include_patient    = c("pseudo", "full"),
-    include_enrollment = "full",
-    include_event      = "full",
-    include_department = c("pseudo", "full")
-  ), fn_name = "get_ref_ssi_rate_table")
+  .ssi_rate_option_check(ref, "get_ref_ssi_rate_table")
 
   assert_hierarchy_pair(ref, fn_name = "get_ref_ssi_rate_table")
 

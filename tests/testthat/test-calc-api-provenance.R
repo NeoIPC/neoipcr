@@ -73,14 +73,15 @@ test_that("both calculation functions stamp every table they carry with the vers
       ifelse(stamps$table == "antibiotic_utilization_table",
              antimicrobials$atc5, NA_character_))
   }
-  # The two stamps agree on every table both results carry; the reference
-  # alone carries `ssi_rate_table` and stamps it alone.
+  # Both editions now carry and stamp `ssi_rate_table` (§13.10): the department's
+  # own surgical site infection rate rides beside the reference's, so the two
+  # results stamp the same tables at the same versions.
   own_stamps <- own$metadata$rate_definitions
   ref_stamps <- ref$metadata$rate_definitions
-  expect_setequal(setdiff(ref_stamps$table, own_stamps$table), "ssi_rate_table")
-  expect_identical(own_stamps, ref_stamps[ref_stamps$table != "ssi_rate_table",
-                                          , drop = FALSE])
-  ssi_row <- ref_stamps[ref_stamps$table == "ssi_rate_table", , drop = FALSE]
+  expect_true("ssi_rate_table" %in% own_stamps$table)
+  expect_true("ssi_rate_table" %in% ref_stamps$table)
+  expect_identical(own_stamps, ref_stamps)
+  ssi_row <- own_stamps[own_stamps$table == "ssi_rate_table", , drop = FALSE]
   expect_equal(nrow(ssi_row), 1L)
   # The version the stamp carries is the package's own rate-definitions
   # version, read here rather than hard-coded: a legitimate raise must not
@@ -529,57 +530,50 @@ test_that("get_benchmark_data reads a stamp a dataset lacks as missing, so that 
   }
 })
 
-test_that("the stamping stamps each table the result carries and nothing else, so that a reference-only table is stamped on the reference side alone", {
-  # A table carried by only one calculation function is stamped only where it
-  # is carried, and never stamped where it is absent (R/calc-api.R, "Versions
-  # of the rate definitions"). The reference-only `ssi_rate_table` is the
-  # table this holds for.
+test_that("the stamping stamps each table the result carries and nothing else, so that the surgical site infection table is stamped on both editions alike", {
+  # Each result stamps exactly the rate tables it carries and no table it does
+  # not (R/calc-api.R, "Versions of the rate definitions"). The surgical site
+  # infection rate table is the one this exercises: both editions now carry and
+  # stamp it (§13.10); the setequal over each result's own tables below pins that
+  # nothing else is stamped.
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
 
   expect_true("ssi_rate_table" %in% ref$metadata$rate_definitions$table)
-  expect_false("ssi_rate_table" %in% own$metadata$rate_definitions$table)
+  expect_true("ssi_rate_table" %in% own$metadata$rate_definitions$table)
   for (calculated in list(own, ref))
     expect_setequal(calculated$metadata$rate_definitions$table,
                     calculated_tables(calculated))
 })
 
-test_that("get_benchmark_data reads a table present on one side only as absent on the other, so that it joins nothing for it and raises no not-comparable warning", {
+test_that("get_benchmark_data compares the SSI table it joins for a single non-reference dataset, so a stamp difference in it surfaces as not-comparable", {
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
 
-  # The department side holds no `ssi_rate_table` slot; stamping it with a
-  # version the reference does not carry gives the comparison a stamp
-  # difference in a table the benchmark joins nowhere. A comparison over the
-  # stamped tables would see it and warn; the comparison over the joined
-  # slots cannot reach it. The stamping is built from the reference's own
-  # row of the table, one over, so it differs whatever version the reference
-  # carries.
-  ref_ssi_stamp <- ref$metadata$rate_definitions
-  own$metadata$rate_definitions <- dplyr::bind_rows(
-    own$metadata$rate_definitions,
-    ref_ssi_stamp[ref_ssi_stamp$table == "ssi_rate_table", , drop = FALSE] |>
-      dplyr::mutate(version = .data$version + 1L))
-  b <- expect_no_warning(
+  # The surgical site infection table is a joined slot for a single non-reference
+  # dataset facing a reference, so unlike the two-reference case below the comparison
+  # reads its stamp. Raise the department's own version of it: the join then sees
+  # the two sides' rate definitions differ and records the table not comparable.
+  stamps <- own$metadata$rate_definitions
+  stamps$version[stamps$table == "ssi_rate_table"] <-
+    stamps$version[stamps$table == "ssi_rate_table"] + 1L
+  own$metadata$rate_definitions <- stamps
+  b <- expect_warning(
     get_benchmark_data(own = own, ref = ref),
     class = "neoipcr_tables_not_comparable")
-  expect_false("ssi_rate_table" %in% b$not_comparable$table)
-  # What pins the one-sided stamping itself is the setequal over each
-  # result's stamped tables above; this test pins only that the department
-  # side's extra stamp reaches no comparison. A table both sides carry still
-  # joins both.
-  surgery <- b$surgery_rate_table
-  expect_true(all(c("n_patients_own", "n_patients_ref") %in% names(surgery)))
+  expect_true("ssi_rate_table" %in% b$not_comparable$table)
+  # The difference is the SSI table's alone: no other joined table is listed.
+  expect_false("surgery_rate_table" %in% b$not_comparable$table)
 })
 
-test_that("get_benchmark_data compares no table it does not join, so two datasets whose stamps differ only for the reference-only ssi_rate_table still join everywhere", {
-  # The SSI rate table is stamped on the reference side and joined by the
-  # benchmark nowhere, so the comparison reads neither dataset's stamp of it:
-  # a stamp difference in it leaves no dataset out of no table the benchmark
-  # holds and raises no warning. Both datasets carry the table here; what the
-  # comparison reaches is everything else, and it finds no difference.
+test_that("get_benchmark_data compares no table it does not join, so two reference datasets whose stamps differ only for the ssi_rate_table still join everywhere", {
+  # Across two reference datasets the cross-partner guard leaves the SSI table
+  # out of the joined slots (§13.10, §13.10.4), so the comparison reads neither
+  # dataset's stamp of it: a difference in it raises no warning and blocks no
+  # other table. Both datasets carry the table here; what the comparison reaches
+  # is everything else, and it finds no difference.
   ds <- make_calc_test_ds()
   first <- calculate_reference_data(ds, use_cache = FALSE)
   second <- first
