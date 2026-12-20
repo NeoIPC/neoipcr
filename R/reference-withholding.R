@@ -211,6 +211,7 @@
   opts <- x$metadata$dataset_options
   for (column in names(bounds))
     opts[[column]] <- bounds[[column]]
+  .assert_edition_recount_slots(x)
   # The import applied `country_filter` when it read the countries; re-running
   # it here would filter nothing, and under the pseudonymized country tier the
   # countries table carries no `code` to filter on, so the re-run would abort.
@@ -219,7 +220,83 @@
   applied$country_filter <- NULL
   out <- new_cache(filter_dataset(x, applied))
   out$metadata$dataset_options <- opts
+  # The whole-range import counted its summaries over every patient it
+  # read, removed patients and repairs outside the part included. Recount
+  # both from the content the import kept beside the public tables, so the
+  # part states its own counts and an edition reads as an import at its
+  # bounds. The gates are the import's own, so a summary its options left
+  # 0×0 stays 0×0 here.
+  if (.validation_pass_runs(opts))
+    out$validationSummary <- .recount_validation_summary(x, opts)
+  if (.reconciliation_runs(opts))
+    out$reconciliationSummary <- .reconciliation_summary(
+      x$reconciliationLog, out)
   out
+}
+
+# The validation summary of the patients the edition's bounds keep.
+# Every rule judges its own record, so a patient inside the bounds carries
+# the findings an import at those bounds would record, and the membership
+# is the same judgment the bounded import makes at the read — it is taken
+# from the class values the import kept, which hold the removed patients
+# the public tables no longer show.
+.recount_validation_summary <- function(x, opts) {
+  kept <- filter_patients(
+    x$editionClassValues,
+    birth_weight_from             = opts$birth_weight_from,
+    birth_weight_to               = opts$birth_weight_to,
+    gestational_age_from          = opts$gestational_age_from,
+    gestational_age_to            = opts$gestational_age_to,
+    include_ineligible_patients   = opts$include_ineligible_patients)
+  in_part <- function(findings)
+    findings[findings$patient_key %in% kept$patient_key, ]
+  v <- in_part(x$validationResults)
+  warned <- v$rule_id %in% .warning_rule_ids()
+  .validation_summary(
+    v[!warned, ], in_part(x$validationExempted), v[warned, ],
+    patient_rules = setdiff(validation_rule_ids(), .infection_removal_rules))
+}
+
+# The content an edition's recount of the summaries reads from, which an
+# import predating it does not carry. Recounting without it — or from a
+# slot of another shape, whose missing judge column `filter_patients()`
+# would silently answer differently from the bounded import's read — would
+# publish the whole range's counts as the part's, so the dataset is refused
+# for an edition and the message names the re-import that replaces it;
+# without an edition the same dataset reads as it always did. The recount
+# runs, and the slots are asked for, only where the import's own options
+# ran the pass or the reconciliation.
+#
+# NEOIPC-PERMANENT(dataset-format): never retire this refusal. A stored
+# file outlives the code that wrote it, and no recomputation from the
+# public tables restores exempted findings or removed patients.
+.assert_edition_recount_slots <- function(x) {
+  opts <- x$metadata$dataset_options
+  kept <- function(slot, cols) {
+    value <- x[[slot]]
+    !is.null(value) && identical(names(value), cols)
+  }
+  missing <- character()
+  if (.validation_pass_runs(opts))
+    missing <- c(missing, c("validationExempted", "editionClassValues")[
+      !c(kept("validationExempted",
+              c("rule_id", "patient_key", "enrollment_key", "event_key")),
+         kept("editionClassValues",
+              c("patient_key", "birth_weight", "total_gestation_days",
+                "gest_age")))])
+  if (.reconciliation_runs(opts) &&
+      !kept("reconciliationLog",
+            c("reconciliation_id", "action", "patient_key", "enrollment_key",
+              "event_key")))
+    missing <- c(missing, "reconciliationLog")
+  if (length(missing) == 0L)
+    return(invisible(TRUE))
+  rlang::abort(
+    c(gettext("An edition's recount needs a dataset imported by this version of neoipcr."),
+      "x" = gettextf("The dataset carries no usable %s for the recount.",
+                     paste0("`", missing, "`", collapse = ", ")),
+      "i" = gettext("Import the dataset again at the whole range to build editions from it.")),
+    class = "neoipcr_edition_needs_kept_slots")
 }
 
 # The whole reference as its import's own options serve it. The parts of a

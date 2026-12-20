@@ -3444,6 +3444,49 @@ test_that("import_dhis2's pass makes warning 71 name two procedures of an earlie
                   c("PAM.MK.AA", "KBF.LI.AA"))
 })
 
+test_that("an edition's recount counts a finding only the wide pass answers", {
+  # The wide read alone answers this record's only finding: the two
+  # procedures of 12-27 hold the SSI of the period's stay together, 24 days
+  # on, and warning 71 names both — the narrow pass, which never sees those
+  # procedures, would answer rule 19 instead. The kept content must hold
+  # this finding's infant all the same: the recount of the class the 1200 g
+  # infant stands in counts its warning, the recount of a class outside it
+  # does not. A kept-content build that read the narrow findings alone
+  # loses the in-class count, the assertion that tells the two builds
+  # apart: the outside class holds no patient to count and states 0
+  # either way.
+  fx <- pass_fixtures(
+    list(
+      pass_enrolment("ENR_0", "TE_1", "2023-12-01"),
+      pass_enrolment("ENR_1", "TE_1", "2024-01-01")),
+    list(
+      pass_admission("EVT_A0", "ENR_0", "TE_1", "2023-12-01", 1),
+      pass_procedure("EVT_P1", "ENR_0", "TE_1", "2023-12-27",
+                     code = "PAM.MK.AA"),
+      pass_procedure("EVT_P2", "ENR_0", "TE_1", "2023-12-27",
+                     code = "KBF.LI.AA"),
+      pass_end("EVT_E0", "ENR_0", "TE_1", "2023-12-31", 31),
+      pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
+      pass_ssi("EVT_S1", "ENR_1", "TE_1", "2024-01-20"),
+      pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-25", 25)))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+  ds <- import_dhis2(test_conn(), pass_opts(
+    patient_columns = c("id", "birth_weight", "gestational_age")))
+  expect_equal(ds$validationResults$rule_id, 71L)
+
+  in_class <- neoipcr:::.narrow_edition_import(
+    ds, list(birth_weight_from = 1000L, birth_weight_to = 1499L))
+  # `which()`, not the mask: the totals rows' `rule_id` is `NA`, and a
+  # logical `NA` in a row mask selects a row of `NA`s.
+  expect_equal(in_class$validationSummary$n_warned[
+    which(in_class$validationSummary$rule_id == 71L)], 1L)
+  out_class <- neoipcr:::.narrow_edition_import(
+    ds, list(birth_weight_from = 1500L, birth_weight_to = 1999L))
+  expect_false(71L %in% out_class$validationSummary$rule_id)
+  expect_equal(sum(out_class$validationSummary$n_warned), 0L)
+})
+
 # ---------------------------------------------------------------------------
 # The stored SSI attribution — the import stores the attribution of the wide
 # read as a slot, so an SSI a readmission outside the period records still

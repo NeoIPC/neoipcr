@@ -6,9 +6,11 @@
 #' empty filter, which the import does not apply, leaves as `NULL` — so
 #' reference data names neither the records a list exempted nor the
 #' departments it was built from. `validationSummary` is the dataset's
-#' validation summary (see [import_dhis2()]); a dataset without it is
-#' refused. `reconciliationSummary` is the dataset's reconciliation summary
-#' (see [import_dhis2()]), `NULL` for a dataset written before the summary
+#' validation summary (see [import_dhis2()]), or, where a non-NULL `edition`
+#' narrowed the import, that part's own recount of it (see `edition`); a
+#' dataset without it is refused. `reconciliationSummary` is the dataset's
+#' reconciliation summary (see [import_dhis2()]), the part's recount under an
+#' `edition` likewise, `NULL` for a dataset written before the summary
 #' existed; a summary of another shape is refused. `withheld` is the dataset's
 #' index of the cells its report withholds — the rows, counts, figures, and
 #' numbers of patients it does not print — named by coordinate and never by
@@ -87,17 +89,22 @@
 #'   at the import, and a dataset without the record states its own span —
 #'   and requires a
 #'   whole-range import (one that carries no range bound of its own), so an
-#'   already-bound import aborts with the same class; an edition that bounds
-#'   nothing runs the plain calculation over `x` whatever bounds `x` carries.
-#'   Of these, only the bounds of the four published reports — a name's, or a
-#'   list matching one of them, whichever order it names its options in — are
-#'   a part of their division as API-DESIGN.md §13.11.2 names it, the part the
-#'   joint withholding rules of that section judge; any other bounds name no
-#'   such part. The narrowing itself applies to every bounds, published or
-#'   not, and this calculation stores no withholding either way: the joint
-#'   rules of §13.11.2 stand beside it, in code that judges the part a
-#'   published edition names.
-#'   Every run, `edition` or none, aborts with class
+#'   already-bound import aborts with the same class. The narrowed run recounts
+#'   the part's own `validationSummary` and `reconciliationSummary`, since what
+#'   the whole-range import recorded of the patients the bounds drop says
+#'   nothing about the part; an import missing the kept content its populated
+#'   summary recounts from, or keeping it in a shape this version's import does
+#'   not write, aborts with class `neoipcr_edition_needs_kept_slots` — import
+#'   it again at the whole range. An edition that bounds nothing runs the plain
+#'   calculation over `x` whatever bounds `x` carries. Of these, only the
+#'   bounds of the four published reports — a name's, or a list matching one
+#'   of them, whichever order it names its options in — are a part of their
+#'   division as API-DESIGN.md §13.11.2 names it, the part the joint
+#'   withholding rules of that section judge; any other bounds name no such
+#'   part. The narrowing itself applies to every bounds, published or not, and
+#'   this calculation stores no withholding either way: the joint rules of
+#'   §13.11.2 stand beside it, in code that judges the part a published
+#'   edition names. Every run, `edition` or none, aborts with class
 #'   `neoipcr_unmet_import_options` when the patient table lacks `birth_weight`
 #'   or `total_gestation_days`, which the reference calculation reads for every
 #'   dataset it builds.
