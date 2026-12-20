@@ -27,7 +27,7 @@ validation_rule_18 <- function(x, exceptions)
                   .data$patient_days != .data$patient_days_calculated) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 18L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = c("patient_days", "patient_days_calculated")) |>
     dplyr::mutate(
       rule_id        = 18L,
@@ -74,7 +74,7 @@ validation_rule_21 <- function(x, exceptions)
     dplyr::filter(.data$ab_substance_days < .data$ab_days) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 21L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = c("ab_substance_days", "ab_days")) |>
     dplyr::mutate(
       rule_id        = 21L,
@@ -124,7 +124,7 @@ validation_rule_51 <- function(x, exceptions)
     dplyr::filter(.data$days > .data$patient_days) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 51L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     # One finding per count: on the keys alone, a form's counts would nest
     # into one finding with a context row per count.
     dplyr::mutate(finding = dplyr::row_number()) |>
@@ -183,7 +183,7 @@ validation_rule_52 <- function(x, exceptions)
                   dplyr::coalesce(.data$days < 1L, TRUE)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 52L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     # One finding per slot: on the keys alone, a form's slots would nest
     # into one finding with a context row per slot.
     dplyr::mutate(finding = dplyr::row_number()) |>
@@ -219,7 +219,7 @@ validation_rule_53 <- function(x, exceptions)
       dplyr::coalesce(.data$days > .data$patient_days, FALSE)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 53L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     # One finding per slot, as in rule 52.
     dplyr::mutate(finding = dplyr::row_number()) |>
     tidyr::nest(context = c("index", "substance_code", "substance", "days",
@@ -287,7 +287,7 @@ validation_rule_54 <- function(x, exceptions)
       FALSE)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 54L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     # One finding per pair, as in rule 52.
     dplyr::mutate(finding = dplyr::row_number()) |>
     tidyr::nest(context = c("substance_code", "substance", "index", "index_other",
@@ -336,7 +336,7 @@ validation_rule_62 <- function(x, exceptions)
     dplyr::filter(dplyr::coalesce(.data$substance_days > .data$ab_days, FALSE)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 62L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     # One finding per substance: on the keys alone, a form's substances would
     # nest into one finding with a context row per substance.
     dplyr::mutate(finding = dplyr::row_number()) |>
@@ -387,7 +387,7 @@ validation_rule_63 <- function(x, exceptions)
     dplyr::filter(dplyr::coalesce(.data$substance_days > .data$patient_days, FALSE)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 63L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     # One finding per substance, as in rule 62.
     dplyr::mutate(finding = dplyr::row_number()) |>
     tidyr::nest(context = c("substance_code", "substance", "substance_days", "patient_days")) |>

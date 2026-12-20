@@ -1,0 +1,16 @@
+{
+  "trackedEntities": [
+    {
+      "trackedEntity": "TE_I1",
+      "orgUnit": "OU_DEPT_1",
+      "inactive": false,
+      "potentialDuplicate": false,
+      "attributes": [
+        { "attribute": "yQwpowV0o08", "value": "PAT_INEL" },
+        { "attribute": "ZbL9VmLRB6D", "value": "1600" },
+        { "attribute": "qLGOhTzMVyY", "value": "30+7" },
+        { "attribute": "Qyu9KOWyazL", "value": "252" }
+      ]
+    }
+  ]
+}

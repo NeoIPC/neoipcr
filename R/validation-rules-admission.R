@@ -40,7 +40,7 @@ validation_rule_45 <- function(x, exceptions)
     dplyr::filter(.data$type == "3" & .data$dol > .admission_max_dol) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 45L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = "dol") |>
     dplyr::mutate(
       rule_id        = 45L,
@@ -69,7 +69,7 @@ validation_rule_46 <- function(x, exceptions)
     dplyr::filter(.data$type == "3" & (is.na(.data$dol) | .data$dol < 2L)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 46L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = "dol") |>
     dplyr::mutate(
       rule_id        = 46L,
@@ -104,7 +104,7 @@ validation_rule_47 <- function(x, exceptions)
       .data$enrolledAt_previous, by = "enrollment_key", with_ties = FALSE) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 47L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = c("type", "enrolledAt", "enrolledAt_previous")) |>
     dplyr::mutate(
       rule_id        = 47L,

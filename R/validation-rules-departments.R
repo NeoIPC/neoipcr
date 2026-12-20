@@ -27,7 +27,7 @@ validation_rule_64 <- function(x, exceptions)
     dplyr::select("patient_key", "enrollment_key", "event_key",
                   "event_department_key", "enrollment_department_key") |>
     dplyr::anti_join(.rule_exceptions(exceptions, 64L),
-                     dplyr::join_by("event_key")) |>
+                     dplyr::join_by("event_key"), na_matches = "never") |>
     tidyr::nest(context = c("event_department_key",
                             "enrollment_department_key")) |>
     dplyr::mutate(
@@ -79,7 +79,7 @@ validation_rule_65 <- function(x, exceptions)
              .data$enrollment_department_key == .data$department_key)) |>
     dplyr::ungroup() |>
     dplyr::anti_join(.rule_exceptions(exceptions, 65L),
-                     dplyr::join_by("patient_key")) |>
+                     dplyr::join_by("patient_key"), na_matches = "never") |>
     tidyr::nest(context = c("department_key", "enrollment_department_key")) |>
     dplyr::mutate(
       rule_id        = 65L,

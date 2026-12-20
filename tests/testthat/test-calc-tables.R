@@ -3,12 +3,15 @@
 
 calc_ds <- make_calc_test_ds()
 
-# A reference-figure dataset: patient i has birth weight bw[i] and stays in
-# department dept[i], with one enrolment per patient. Departments are given
-# explicitly so several patients can share one, which is what a concentrated
-# (failing) tail needs. Where ga is given, patient i also carries that
-# gestational age in days, its gest_age text set to the completed week.
-make_fig_trim_ds <- function(bw, dept = seq_along(bw), ga = NULL) {
+# A reference-figure dataset: patient i has birth weight bw[i] and a patient
+# record naming department dept[i], with one enrolment per patient. Departments
+# are given explicitly so several patients can share one, which is what a
+# concentrated (failing) tail needs. Where ga is given, patient i also carries that
+# gestational age in days, its gest_age text set to the completed week. The
+# stay's department, which the figure's department tests read, is stay[i]; an
+# NA there is the import's unimported department: the record is drawn and
+# counted, and no test reads it (§13.10.4).
+make_fig_trim_ds <- function(bw, dept = seq_along(bw), ga = NULL, stay = dept) {
   n <- length(bw)
   n_dep <- max(dept)
   md <- read_test_metadata(
@@ -28,7 +31,7 @@ make_fig_trim_ds <- function(bw, dept = seq_along(bw), ga = NULL) {
     patients = do.call(make_test_patients, c(
       list(n, department_key = dept, birth_weight = bw), ga_arg)),
     enrollments = make_test_enrollments(n,
-      patient_keys = seq_len(n), department_key = dept,
+      patient_keys = seq_len(n), department_key = stay,
       enrolledAt = rep(as.Date("2024-01-01"), n)))
 }
 
@@ -718,6 +721,293 @@ test_that(".figure_record_departments joins records to their stay departments", 
       dplyr::mutate(enrollment_key = 3L, department_key = 2L))
   joined3 <- neoipcr:::.figure_record_departments(both, both$patients$birth_weight)
   expect_equal(sum(joined3$patient_key == 1L), 2L)
+
+  # A stay without a department is dropped the same way: its record draws the
+  # curve and counts in n, and the frame the department tests read never
+  # carries it (§13.10.4).
+  unkeyed <- make_fig_trim_ds(c(500L, 600L, 700L), stay = c(1L, NA, 3L))
+  joined4 <- neoipcr:::.figure_record_departments(unkeyed, unkeyed$patients$birth_weight)
+  expect_equal(sum(joined4$patient_key == 2L), 0L)
+  expect_equal(nrow(joined4), 2L)
+
+  # A patient with one named stay and one stay without a department keeps the
+  # named row: the drop takes the join row, not the whole record (§13.10.4).
+  mixed <- make_fig_trim_ds(c(500L, 600L), dept = c(1L, 2L))
+  mixed$enrollments <- dplyr::bind_rows(
+    mixed$enrollments,
+    mixed$enrollments[1, ] |>
+      dplyr::mutate(enrollment_key = 3L, department_key = NA_integer_))
+  joined5 <- neoipcr:::.figure_record_departments(mixed, mixed$patients$birth_weight)
+  expect_equal(sum(joined5$patient_key == 1L), 1L)
+  expect_equal(nrow(joined5), 2L)
+})
+
+# The unknown stay department, which the import leaves where the stay's
+# organisation unit is not among the imported departments and validation
+# warnings 64 and 65 skip without a word, reaches the reference build. The
+# figures draw and count such a record as they do a record whose patient has
+# no enrolment at all; the trim and marks tests read only the records with a
+# known department (§13.10.4).
+
+test_that("a stay without a department draws the curve and never a department test", {
+  # The trim fixture of "a reference curve is stored only between its trim
+  # points, where each tail passes" beside one more record at 450 g whose stay
+  # carries no department. The reference axis takes the outermost bin edges of
+  # all the records: with the added record the lowest centre is the 450 g bin,
+  # so the axis min sits 25 g below it, and the record counts in n.
+  named <- c(1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 10L, 10L)
+  ref <- neoipcr:::get_birthweight_figure_data(
+    make_fig_trim_ds(c(450L, 500L, 500L, 800L, 850L, 900L, 950L, 1000L,
+                       1050L, 1100L, 1150L, 1200L, 1250L, 1300L, 1500L, 1500L),
+                     dept = c(1L, named), stay = c(NA, named)),
+    reference = TRUE)
+  expect_equal(ref$location_parameters$n, 16L)
+  expect_equal(ref$scale$min, 425)
+  # The trim tests see the fifteen records with a department: the lower tail
+  # is the baseline's, passing at the 875 g edge, so the stored curve keeps
+  # the baseline's bounds.
+  curve <- ref$density
+  expect_gt(nrow(curve), 0L)
+  expect_gte(min(curve$birth_weight), 875)
+  expect_lt(min(curve$birth_weight), 925)
+  expect_lte(max(curve$birth_weight), 1225)
+  expect_gt(max(curve$birth_weight), 1175)
+
+  # The tail the record cannot open, read on its own: the 450 and 800 g
+  # records beside the two 500 g ones. Out of the test, the tail lies in
+  # departments 1 and 2, spans no 3 departments, and stays trimmed.
+  below <- tibble::tibble(
+    patient_key = c(1L, 2L, 3L, 4L),
+    value = c(450, 500, 500, 800),
+    enrollment_department_key = c(NA, 1L, 1L, 2L))
+  known <- below[!is.na(below$enrollment_department_key), ]
+  expect_false(neoipcr:::.tail_department_test(known))
+  # Read into the test as a department of its own, the same tail spans three
+  # departments, its largest at half of its 4 records and the 1 beyond the
+  # two largest past 10% of that: the test would pass, and a build that let
+  # the record stand there would trim from 825 g, one edge lower.
+  bucketed <- below
+  bucketed$enrollment_department_key <- as.character(below$enrollment_department_key)
+  bucketed$enrollment_department_key[is.na(below$enrollment_department_key)] <-
+    "no department"
+  expect_true(neoipcr:::.tail_department_test(bucketed))
+})
+
+test_that("a stay without a department does not open its mark's bin", {
+  # Three 1010 g records, their stays in departments 1, 2 and no department,
+  # above a 710 g and a 1310 g record: the quartiles and the mean all sit at
+  # 1010 g, in the 1000 g bin, whose known records span 2 departments. The
+  # bucket read as a third department would open the bin and keep every mark
+  # exact; out of the test, all four marks round to the bin's centre (§13.10.4).
+  marks <- neoipcr:::get_birthweight_figure_data(
+    make_fig_trim_ds(c(710L, 1010L, 1010L, 1010L, 1310L),
+                     dept = c(3L, 1L, 2L, 4L, 5L),
+                     stay = c(3L, 1L, 2L, NA, 5L)),
+    reference = TRUE)$location_parameters
+  expect_equal(marks$n, 5L)
+  expect_equal(marks$q1, 1000)
+  expect_equal(marks$q2, 1000)
+  expect_equal(marks$q3, 1000)
+  expect_equal(marks$mean, 1000)
+})
+
+test_that("a stay without a department does not open its gestational-age mark's bin", {
+  # Three 210-day records, their stays in departments 1, 2 and no department,
+  # above a 150-day and a 270-day record: the quartiles and the mean all sit
+  # at 210 days, inside the 30-week bin, whose known records span 2
+  # departments. The stay read as a third department would open the bin and
+  # keep every mark exact at 210 days; out of the test, all four marks round
+  # to the middle of their completed week, 213.5 days (§13.10.4).
+  marks <- neoipcr:::get_gestational_age_figure_data(
+    make_fig_trim_ds(rep(2800L, 5L), ga = c(150L, 210L, 210L, 210L, 270L),
+                     dept = c(3L, 1L, 2L, 4L, 5L),
+                     stay = c(3L, 1L, 2L, NA, 5L)),
+    reference = TRUE)$location_parameters
+  expect_equal(marks$n, 5L)
+  expect_equal(marks$q1, 213.5)
+  expect_equal(marks$q2, 213.5)
+  expect_equal(marks$q3, 213.5)
+  expect_equal(marks$mean, 213.5)
+})
+
+test_that("the whole reference build completes over a stay without a department holding no procedure", {
+  # The min-cell pool fixture beside one more record: patient 33 carries
+  # 450 g and 150 days, its only stay stands without a department and holds
+  # no procedure, so §13.10.4's refusal of a dataset counting a procedure on
+  # an unmapped stay stands aside and the build runs. The record counts in
+  # `n` and extends both figures' axes down to its bins; the marks stay exact
+  # on the named records' 1500 g and 210 days, no curve is stored where the
+  # pool's records store none, and the stored table stays the pool's — the
+  # record's stay adds no procedure to any cell (§13.10.4).
+  ds <- make_ssi_min_ds(
+    code = c(rep("MAA.FA.AA", 16L), rep("PAK.FC.AA", 10L), rep("PAM.MK.AA", 6L)),
+    department = c(rep(1L, 6L), rep(2L, 5L), rep(3L, 5L),
+                   rep(1L, 5L), rep(2L, 3L), rep(3L, 2L),
+                   rep(1L, 3L), rep(2L, 2L), rep(3L, 1L)),
+    ssi_cases = c(17L, 18L, 22L, 27L, 30L))
+  pool_table <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  ds$patients <- dplyr::bind_rows(
+    ds$patients,
+    make_test_patients(1L, patient_key = 33L, trackedEntity = "TE_33",
+                       patient_id = "PAT_33", birth_weight = 450L,
+                       total_gestation_days = 150L, gest_age = "21+0"))
+  ds$enrollments <- dplyr::bind_rows(
+    ds$enrollments,
+    make_test_enrollments(1L, patient_keys = 33L, enrollment_key = 33L,
+                          enrollment = "ENR_33",
+                          department_key = NA_integer_))
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  bw <- ref$birth_weight_figure
+  expect_identical(bw$location_parameters$n, 33L)
+  # The axis takes the outermost bin edges of all the records: with the
+  # added record the lowest centre is the 450 g bin, so the min sits 25 g
+  # below it; the marks read the named records alone and stay exact.
+  expect_equal(bw$scale$min, 425)
+  expect_equal(bw$location_parameters$q1, 1500)
+  expect_equal(bw$location_parameters$q2, 1500)
+  expect_equal(bw$location_parameters$q3, 1500)
+  expect_equal(nrow(bw$density), 0L)
+  ga <- ref$gestational_age_figure
+  expect_identical(ga$location_parameters$n, 33L)
+  # The 150 days draw the axis down to the day its completed week starts,
+  # less the days from its middle.
+  expect_equal(ga$scale$min, 147)
+  expect_equal(ga$location_parameters$q2, 210)
+  expect_equal(nrow(ga$density), 0L)
+  expect_identical(ref$ssi_rate_table, pool_table)
+})
+
+test_that("the whole reference build completes when no stay carries a department", {
+  # The five-procedure fixture emptied of its procedures and of every stay's
+  # department: no procedure is counted on any unmapped stay, so the refusal
+  # stands aside and the build completes. The records stand in the figures
+  # with no department test reading them: their marks round to the centres of
+  # their bins — the 210 days print at the middle of their completed week,
+  # 213.5 days — and no curve is stored (§13.10.4).
+  ds <- make_ssi_min_ds(code = rep("PAK.FC.AA", 5L), department = rep(1L, 5L),
+                        ssi_cases = c(1L, 2L))
+  ds$events <- ds$events[ds$events$event_type_key %in% c("adm", "end"), ]
+  ds$surgeryData <- ds$surgeryData[0L, ]
+  ds$ssiData <- ds$ssiData[0L, ]
+  ds$enrollments$department_key[] <- NA_integer_
+  ds$events$event_department_key[] <- NA_integer_
+  ds$events$enrollment_department_key[] <- NA_integer_
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  bw <- ref$birth_weight_figure
+  expect_identical(bw$location_parameters$n, 5L)
+  expect_equal(nrow(bw$density), 0L)
+  ga <- ref$gestational_age_figure
+  expect_identical(ga$location_parameters$n, 5L)
+  expect_equal(ga$location_parameters$q2, 213.5)
+  # No department stands in the dataset counts either: these stays record
+  # their days, but the build leaves every blank key out of the per-department
+  # patient-day distribution, so nothing enters its quartiles.
+  expect_identical(ref$n_patient_days$quartile_departments, 0L)
+  expect_identical(ref$n_patient_days$pooled_mean, NA_integer_)
+})
+
+test_that("a stay without a department stands in none of the build's department counts", {
+  # The min-cell pool fixture once as built and once with patient 33's stay
+  # added without a department: the record counts in the totals that are not
+  # per department, as it counts in `n`, and stands in none of the build's
+  # per-department counts and distributions (§13.10.4, §13.11.1) — it opens
+  # no count of the departments, shifts no pooled mean and no quartile, and
+  # adds no row to the surgical join.
+  base <- make_ssi_min_ds(
+    code = c(rep("MAA.FA.AA", 16L), rep("PAK.FC.AA", 10L), rep("PAM.MK.AA", 6L)),
+    department = c(rep(1L, 6L), rep(2L, 5L), rep(3L, 5L),
+                   rep(1L, 5L), rep(2L, 3L), rep(3L, 2L),
+                   rep(1L, 3L), rep(2L, 2L), rep(3L, 1L)),
+    ssi_cases = c(17L, 18L, 22L, 27L, 30L))
+  with <- base
+  with$patients <- dplyr::bind_rows(
+    with$patients,
+    make_test_patients(1L, patient_key = 33L, trackedEntity = "TE_33",
+                       patient_id = "PAT_33", birth_weight = 450L,
+                       total_gestation_days = 150L, gest_age = "21+0"))
+  with$enrollments <- dplyr::bind_rows(
+    with$enrollments,
+    make_test_enrollments(1L, patient_keys = 33L, enrollment_key = 33L,
+                          enrollment = "ENR_33",
+                          department_key = NA_integer_))
+  ref <- calculate_reference_data(with, use_cache = FALSE)
+  ref_without <- calculate_reference_data(base, use_cache = FALSE)
+  dist <- c("pooled_mean", "q1", "q2", "q3")
+  expect_identical(ref$n_departments, 3L)
+  expect_identical(ref$n_departments, ref_without$n_departments)
+  expect_identical(ref$n_surgical_departments, ref_without$n_surgical_departments)
+  expect_identical(ref$n_patients[dist], ref_without$n_patients[dist])
+  expect_identical(ref$n_enrollments[dist], ref_without$n_enrollments[dist])
+  expect_identical(
+    ref$n_patient_days[c(dist, "quartile_departments")],
+    ref_without$n_patient_days[c(dist, "quartile_departments")])
+  expect_identical(ref$n_surgical_patients[dist],
+                   ref_without$n_surgical_patients[dist])
+  expect_identical(ref$n_surgical_procedures[dist],
+                   ref_without$n_surgical_procedures[dist])
+  expect_identical(ref$n_infections, ref_without$n_infections)
+  # The stay stands in the totals that hold it: one patient and one
+  # enrolment more than the same dataset without the stay.
+  expect_identical(ref$n_patients$total, ref_without$n_patients$total + 1L)
+  expect_identical(ref$n_enrollments$total, ref_without$n_enrollments$total + 1L)
+})
+
+test_that("a procedure on a cancelled stay without a department stands in none of the build's surgical department counts", {
+  # The min-cell pool fixture once as built and once with patient 33's
+  # cancelled stay added without a department, carrying one procedure — a
+  # stay a dataset can hold outright, and one an import can hold as
+  # completed when it does not keep the incomplete enrolments that report
+  # their status (R/calc-tables.R, `.ssi_rate_option_check`). The procedure
+  # counts in the totals: `get_surgery_counts()` reads no enrolment status,
+  # and §13.9 takes the totals from that denominator's overall row. It
+  # stands in no department count and no distribution: the stay records no
+  # department, and the §13.10.1 denominator behind the SSI rate table
+  # skips a cancelled stay's procedure outright.
+  base <- make_ssi_min_ds(
+    code = c(rep("MAA.FA.AA", 16L), rep("PAK.FC.AA", 10L), rep("PAM.MK.AA", 6L)),
+    department = c(rep(1L, 6L), rep(2L, 5L), rep(3L, 5L),
+                   rep(1L, 5L), rep(2L, 3L), rep(3L, 2L),
+                   rep(1L, 3L), rep(2L, 2L), rep(3L, 1L)),
+    ssi_cases = c(17L, 18L, 22L, 27L, 30L))
+  with <- base
+  with$patients <- dplyr::bind_rows(
+    with$patients,
+    make_test_patients(1L, patient_key = 33L, trackedEntity = "TE_33",
+                       patient_id = "PAT_33"))
+  with$enrollments <- dplyr::bind_rows(
+    with$enrollments,
+    make_test_enrollments(1L, patient_keys = 33L, enrollment_key = 33L,
+                          enrollment = "ENR_33", department_key = NA_integer_,
+                          status = factor("CANCELLED",
+                            levels = c("ACTIVE", "COMPLETED", "CANCELLED"))))
+  stay_event <- make_test_events(
+    1L, enrollment_keys = 33L, patient_keys = 33L,
+    event_type_keys = "pro", occurredAt = as.Date("2024-01-06"),
+    department_key = NA_integer_)
+  stay_event$event_key <- 200L
+  stay_event$event <- "EVT_200"
+  with$events <- dplyr::bind_rows(with$events, stay_event)
+  with$surgeryData <- dplyr::bind_rows(
+    with$surgeryData,
+    make_test_surgery_data(
+      200L, main_procedure_code = "PAM.MK.AA",
+      wound_class = factor("1", levels = c("1", "2", "3", "4")),
+      primary_closure = FALSE, implant = FALSE))
+  ref <- calculate_reference_data(with, use_cache = FALSE)
+  ref_without <- calculate_reference_data(base, use_cache = FALSE)
+  dist <- c("pooled_mean", "q1", "q2", "q3")
+  expect_identical(ref$n_surgical_departments,
+                   ref_without$n_surgical_departments)
+  expect_identical(ref$n_surgical_patients[dist],
+                   ref_without$n_surgical_patients[dist])
+  expect_identical(ref$n_surgical_procedures[dist],
+                   ref_without$n_surgical_procedures[dist])
+  # The procedure keeps its place in the totals that count it apart from the
+  # departments' distribution: one operated patient and one operation more.
+  expect_identical(ref$n_surgical_patients$total,
+                   ref_without$n_surgical_patients$total + 1L)
+  expect_identical(ref$n_surgical_procedures$total,
+                   ref_without$n_surgical_procedures$total + 1L)
 })
 
 # The counts form `.passes_department_test` and the record form are tested together in
@@ -2398,37 +2688,53 @@ tested_quartile_cols <- c(
   "tested_q3_ci_lower", "tested_q3_ci_upper",
   "tested_quartile_departments")
 
-test_that("the reference per-type table gives each share the departments' quartiles over its own denominator", {
-  # Each department has `size` pneumonias: `tested[d]` of department d are
-  # tested, `positive[d]` of these positive with an infectious agent in an own
-  # slot, and every pneumonia is followed up for a secondary BSI and answered
-  # No. The departments take the keys 1, 2, 4, 5, and so on: department 3 has
-  # no infections and enters no quartiles.
-  departments <- function(tested, positive, size = 20L) {
-    size <- rep_len(size, length(tested))
-    forms <- dplyr::bind_rows(lapply(seq_along(tested), \(d) tibble::tibble(
-      department_key              = d + (d >= 3L),
-      microbiological_test_result = rep(
-        c("1", "0", "-1"),
-        c(positive[d], tested[d] - positive[d], size[d] - tested[d])),
-      sec_bsi                     = "0")))
-    make_infection_calc_test_ds(
-      forms    = dplyr::mutate(forms, event_type_key = "hap"),
-      findings = tibble::tibble(
-        form          = which(forms$microbiological_test_result == "1"),
-        secondary_bsi = FALSE,
-        pathogen_key  = 1L))
-  }
-  quartiles <- function(row, prefix = "")
-    unlist(row[paste0(prefix, c("q1", "q2", "q3"))], use.names = FALSE)
-  intervals <- function(row, prefix = "")
-    unlist(row[paste0(prefix, c("q1_ci_lower", "q1_ci_upper", "q2_ci_lower",
-                                "q2_ci_upper", "q3_ci_lower", "q3_ci_upper"))],
-           use.names = FALSE)
-  binomial_intervals <- function(events, denominators)
-    unlist(bootstrap_quantile_ci(events, denominators, type = "binomial",
-                                 multiplier = 100), use.names = FALSE)
+# Each department has `size` pneumonias: `tested[d]` of department d are
+# tested, `positive[d]` of these positive with an infectious agent in an own
+# slot, and every pneumonia is followed up for a secondary BSI and answered
+# No. `keys` gives the departments' keys; its default numbers them 1, 2, 4,
+# 5, and so on, and a variant enumerates its departments in another order by
+# passing keys.
+hap_departments <- function(tested, positive, size = 20L,
+                        keys = seq_along(tested) + (seq_along(tested) >= 3L)) {
+  size <- rep_len(size, length(tested))
+  forms <- dplyr::bind_rows(lapply(seq_along(tested), \(d) tibble::tibble(
+    department_key              = keys[[d]],
+    microbiological_test_result = rep(
+      c("1", "0", "-1"),
+      c(positive[d], tested[d] - positive[d], size[d] - tested[d])),
+    sec_bsi                     = "0")))
+  make_infection_calc_test_ds(
+    forms    = dplyr::mutate(forms, event_type_key = "hap"),
+    findings = tibble::tibble(
+      form          = which(forms$microbiological_test_result == "1"),
+      secondary_bsi = FALSE,
+      pathogen_key  = 1L))
+}
+quartiles <- function(row, prefix = "")
+  unlist(row[paste0(prefix, c("q1", "q2", "q3"))], use.names = FALSE)
+intervals <- function(row, prefix = "")
+  unlist(row[paste0(prefix, c("q1_ci_lower", "q1_ci_upper", "q2_ci_lower",
+                              "q2_ci_upper", "q3_ci_lower", "q3_ci_upper"))],
+         use.names = FALSE)
+binomial_intervals <- function(events, denominators)
+  unlist(bootstrap_quantile_ci(events, denominators, type = "binomial",
+                               multiplier = 100), use.names = FALSE)
 
+# The positions of `department_keys` in the order the builder feeds its
+# department rows to the quartile bootstrap: `.infectious_agent_rate_columns()`
+# summarizes the counts per department and `dplyr::arrange()`s ascending over
+# the integer `department_key` before handing the events and denominators to
+# `.department_quartiles()`. `bootstrap_quantile_ci()` pairs its seeded
+# per-replicate draws with the departments by position, so its realized limits
+# depend on that order and a recomputation must be fed in it. The permutation
+# covers every key given, so it is the feed order only where all those
+# departments enter the quartiles; a test using it pins the entering count.
+builder_row_order <- function(department_keys) {
+  (data.frame(pos = seq_along(department_keys), key = department_keys) |>
+     dplyr::arrange(key))$pos
+}
+
+test_that("the reference per-type table gives each share the departments' quartiles over its own denominator", {
   # Departments 1-5 have 20 pneumonias each and test 25, 50, 75, 100, and
   # 100% of them, and find an infectious agent in 40, 0, 60, 25, and 100% of
   # the tested, department 2 entering the positive share's quartiles at 0.
@@ -2439,7 +2745,7 @@ test_that("the reference per-type table gives each share the departments' quarti
   # median of 20 pneumonias and of 15 tested ones.
   tested   <- c(5L, 10L, 15L, 20L, 20L, 4L)
   positive <- c(2L, 0L, 9L, 5L, 20L, 4L)
-  ds <- departments(tested, positive, size = c(rep(20L, 5), 4L))
+  ds <- hap_departments(tested, positive, size = c(rep(20L, 5), 4L))
   r <- get_infectious_agent_detection_rate_per_inf_type_table(
     ds, use_cache = TRUE)
   expect_equal(
@@ -2475,7 +2781,7 @@ test_that("the reference per-type table gives each share the departments' quarti
   # their number given all the same.
   hap <- (\(r) r[r$inf == "hap", ])(
     get_infectious_agent_detection_rate_per_inf_type_table(
-      departments(c(5L, 10L, 15L, 20L, 0L), c(2L, 0L, 9L, 5L, 0L)),
+      hap_departments(c(5L, 10L, 15L, 20L, 0L), c(2L, 0L, 9L, 5L, 0L)),
       use_cache = FALSE))
   expect_equal(quartiles(hap, "tested_"), c(25, 50, 75))
   expect_equal(hap$tested_quartile_departments, 5L)
@@ -2488,7 +2794,7 @@ test_that("the reference per-type table gives each share the departments' quarti
   # exceed them, though all 5 enter.
   hap <- (\(r) r[r$inf == "hap", ])(
     get_infectious_agent_detection_rate_per_inf_type_table(
-      departments(rep(8L, 5), rep(1L, 5), size = 8L), use_cache = FALSE))
+      hap_departments(rep(8L, 5), rep(1L, 5), size = 8L), use_cache = FALSE))
   expect_equal(quartiles(hap, "tested_"), c(100, 100, 100))
   expect_true(all(is.na(c(quartiles(hap), intervals(hap)))))
   expect_equal(hap$quartile_departments, 5L)
@@ -2496,7 +2802,7 @@ test_that("the reference per-type table gives each share the departments' quarti
   # 4 departments are too few for either share's quartiles.
   hap <- (\(r) r[r$inf == "hap", ])(
     get_infectious_agent_detection_rate_per_inf_type_table(
-      departments(tested[1:4], positive[1:4]), use_cache = FALSE))
+      hap_departments(tested[1:4], positive[1:4]), use_cache = FALSE))
   expect_true(all(is.na(c(quartiles(hap), intervals(hap)))))
   expect_true(all(is.na(unlist(hap[tested_quartile_cols[1:9]]))))
   expect_equal(c(hap$quartile_departments, hap$tested_quartile_departments),
@@ -2526,6 +2832,45 @@ test_that("the reference per-type table gives each share the departments' quarti
   expect_true(all(is.na(unlist(bsi[c("tested_pooled", "tested_ci_lower",
                                      "tested_ci_upper",
                                      tested_quartile_cols)]))))
+})
+
+test_that("the per-type table's share quartiles stand on the departments in the builder's key order", {
+  # Six departments with 20 pneumonias each, all tested, finding an
+  # infectious agent in 9, 0, 18, 1, 4, and 14 of them — shares of 45, 0,
+  # 90, 5, 20, and 70% — enumerated under the keys 4, 10, 1, 11, 3, and 2.
+  # All six enter the positive share's quartiles, at 8.75, 32.5, and 63.75.
+  # These shares stand far enough apart that the seeded bootstrap's interval
+  # limits respond to the feed order in all three quartile intervals, and
+  # the key order is no order of the events or the shares — not ascending,
+  # not descending, not the enumeration's — so an arrangement feeding the
+  # departments in another order pairs the seeded draws differently.
+  tested   <- rep(20L, 6L)
+  positive <- c(9L, 0L, 18L, 1L, 4L, 14L)
+  keys     <- c(4L, 10L, 1L, 11L, 3L, 2L)
+  hap <- (\(r) r[r$inf == "hap", ])(
+    get_infectious_agent_detection_rate_per_inf_type_table(
+      hap_departments(tested, positive, keys = keys), use_cache = FALSE))
+  expect_identical(hap$quartile_departments, 6L)
+  expect_equal(quartiles(hap), c(8.75, 32.5, 63.75))
+  # The premise this pin rests on: these keys sort out of their enumeration
+  # order, so the builder's feed is an order the fixture itself does not
+  # present.
+  pos <- builder_row_order(keys)
+  expect_false(identical(pos, seq_along(keys)))
+  expect_equal(intervals(hap), binomial_intervals(positive[pos], tested[pos]))
+  # Three orders a dropped or wrong arrangement would feed instead, each
+  # realizing other limits: 1 the fixture's enumeration, 2 an arrangement
+  # by descending events, and 3 the same keys sorted as character.
+  expect_false(isTRUE(all.equal(intervals(hap),
+                               binomial_intervals(positive, tested))))
+  pos_desc <- order(positive, decreasing = TRUE)
+  expect_false(isTRUE(all.equal(intervals(hap),
+                               binomial_intervals(positive[pos_desc],
+                                                  tested[pos_desc]))))
+  pos_char <- order(as.character(keys))
+  expect_false(isTRUE(all.equal(intervals(hap),
+                               binomial_intervals(positive[pos_char],
+                                                  tested[pos_char]))))
 })
 
 # --- Infectious agents detected: golden tests --------------------------------

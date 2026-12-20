@@ -27,7 +27,7 @@ validation_rule_20 <- function(x, exceptions)
       dplyr::join_by("event_key")) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 20L),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     tidyr::nest(context = c("index", "secondary_bsi", "name")) |>
     dplyr::mutate(
       rule_id        = 20L,

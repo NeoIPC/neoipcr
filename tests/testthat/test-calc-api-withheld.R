@@ -204,6 +204,20 @@ test_that("get_benchmark_data carries each dataset's withheld coordinates under 
     benchmark$withheld$ref, "birth_weight_figure", part = "density"))
 })
 
+test_that("the benchmark refuses an unnamed dataset that carries withheld marks", {
+  # An unnamed dataset's marks ride under the empty name, which reads back
+  # as nothing: neither the blanking before a join nor the check after it
+  # finds them, and a report cannot tell the dataset's cells from another's.
+  # The call refuses the dataset.
+  ds <- make_calc_test_ds()
+  own <- withhold_cells(
+    calculate_department_data(ds, use_cache = FALSE),
+    "n_patients", part = "total")
+  expect_error(
+    suppressWarnings(get_benchmark_data(own)),
+    class = "neoipcr_unnamed_benchmark_dataset")
+})
+
 test_that("a dataset without a withheld index contributes no withheld entry to the benchmark", {
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
@@ -835,12 +849,14 @@ test_that("every withholdable table slot names its key columns and they stand in
   # withholdable neither by row (its keys are unknown) nor whole (its non-numeric
   # key columns would not be blanked). A `*_table` result slot added without an
   # entry trips this. The guard enumerates the real result tables — each
-  # `*_table` and `n_infections`, the slots a coordinate can key by row — not the
-  # summaries or the index, which no coordinate names.
+  # `*_table`, `n_infections`, and the contributors' entries, the slots a
+  # coordinate can key by row — not the summaries or the index, which no
+  # coordinate names.
   own <- calculate_department_data(make_calc_test_ds(), use_cache = FALSE)
   ref <- calculate_reference_data(make_calc_test_ds(), use_cache = FALSE)
   kc <- neoipcr:::.withheld_key_columns
-  withholdable <- function(slot) grepl("_table$", slot) || identical(slot, "n_infections")
+  withholdable <- function(slot)
+    grepl("_table$", slot) || slot %in% c("n_infections", "table_contributors")
   for (ds in list(own, ref))
     for (slot in names(ds)) {
       if (!is.data.frame(ds[[slot]]) || !withholdable(slot))
@@ -1233,6 +1249,31 @@ test_that("the stale withheld mark's refusal names a repair that works", {
   expect_false(grepl("Blank the cell with `withhold_cells()`", advice, fixed = TRUE))
   expect_true(grepl("recalculate", advice, fixed = TRUE) ||
                 grepl("drop", advice, fixed = TRUE))
+  # The carried (contributors) refusal advises the same way. On the dataset that
+  # raises it the row's data cell is already blank, so the circular advice to
+  # withhold the row and its entry with `withhold_cells()` would check that same
+  # dataset and raise the refusal again — the repair must name dropping the
+  # coordinate or recalculating, never re-running `withhold_cells()`.
+  dev <- "dev_ass_incidence_density_rate_table"
+  good <- calculate_reference_data(make_two_department_patient_ds(), use_cache = FALSE)
+  # Recreate the stale index faithfully: the withheld entry holds the counts the
+  # same entry held before the mark, so no fixture number is hard-coded.
+  gi <- which(good$table_contributors$table == dev & good$table_contributors$row == "cvc")
+  keep <- unlist(good$table_contributors[gi, c("n_departments", "n_patients")])
+  expect_true(all(!is.na(keep)))
+  bad <- withhold_cells(good, dev, keys = c(dev = "cvc"))
+  bi <- which(bad$table_contributors$table == dev & bad$table_contributors$row == "cvc")
+  # The mark alone blanks the entry; only a stale index that outlived the
+  # blanking leaves it holding a number, which the two lines below recreate.
+  expect_true(all(is.na(bad$table_contributors$n_departments[bi])))
+  bad$table_contributors$n_departments[bi] <- keep[[1]]
+  bad$table_contributors$n_patients[bi] <- keep[[2]]
+  carried <- expect_error(
+    neoipcr:::check_neoipcr_rep_ds(bad), class = "neoipcr_withheld_value")
+  carried_advice <- conditionMessage(carried)
+  expect_false(grepl("withhold_cells()", carried_advice, fixed = TRUE))
+  expect_true(grepl("recalculate", carried_advice, fixed = TRUE) ||
+                grepl("drop", carried_advice, fixed = TRUE))
 })
 
 test_that("a damaged withheld index is refused, not read as marking nothing", {
@@ -1289,4 +1330,68 @@ test_that("a damaged withheld index is refused wherever a dataset is checked", {
   ds$withheld$cell <- NA_integer_
   expect_error(neoipcr:::check_neoipcr_rep_ds(ds),
                class = "neoipcr_malformed_withheld_index")
+})
+
+test_that("a withheld row carries its mark to its contributors entry", {
+  # §13.11.2: a withheld row withholds the numbers of who stands behind it, so
+  # its `table_contributors` entry must not be left standing beside the blank row.
+  dev <- "dev_ass_incidence_density_rate_table"
+  ref <- calculate_reference_data(make_two_department_patient_ds(), use_cache = FALSE)
+  entry <- ref$table_contributors
+  bi <- which(entry$table == dev & entry$row == "cvc")
+  expect_length(bi, 1L)
+  # The entry must hold numbers before the mark, or the NA below proves nothing.
+  expect_false(any(is.na(unlist(entry[bi, c("n_departments", "n_patients")]))))
+  ref <- withhold_cells(ref, dev, keys = c(dev = "cvc"))
+  entry <- ref$table_contributors
+  expect_true(all(is.na(unlist(entry[bi, c("n_departments", "n_patients")]))))
+  # The table's own entry counts every row, so a single withheld row leaves it.
+  whole <- which(entry$table == dev & is.na(entry$row))
+  expect_length(whole, 1L)
+  expect_false(any(is.na(unlist(entry[whole, c("n_departments", "n_patients")]))))
+})
+
+test_that("a mark of one figure carries nothing to the contributors entry", {
+  # A single figure is no withheld row, so its mark withholds no contributors number.
+  dev <- "dev_ass_incidence_density_rate_table"
+  ref <- calculate_reference_data(make_two_department_patient_ds(), use_cache = FALSE)
+  ref <- withhold_cells(ref, dev, part = "n", keys = c(dev = "cvc"))
+  entry <- ref$table_contributors
+  bi <- which(entry$table == dev & entry$row == "cvc")
+  expect_length(bi, 1L)
+  expect_false(any(is.na(unlist(entry[bi, c("n_departments", "n_patients")]))))
+})
+
+test_that("a whole-table mark blanks every contributors entry of its table", {
+  dev <- "dev_ass_incidence_density_rate_table"
+  ref <- calculate_reference_data(make_two_department_patient_ds(), use_cache = FALSE)
+  # The entries must hold numbers before the mark, or the NA below proves nothing.
+  pre <- which(ref$table_contributors$table == dev)
+  expect_gt(length(pre), 1L)
+  expect_false(any(is.na(unlist(
+    ref$table_contributors[pre, c("n_departments", "n_patients")]))))
+  ref <- withhold_cells(ref, dev)
+  entry <- ref$table_contributors
+  rows <- which(entry$table == dev)
+  expect_gt(length(rows), 1L)
+  expect_true(all(is.na(unlist(entry[rows, c("n_departments", "n_patients")]))))
+  # A table the mark does not name keeps its own entries.
+  usage <- which(entry$table == "usage_density_rate_table" & is.na(entry$row))
+  expect_length(usage, 1L)
+  expect_false(any(is.na(unlist(entry[usage, c("n_departments", "n_patients")]))))
+})
+
+test_that("the backstop refuses a withheld row whose contributors entry stands", {
+  # The cross-check catches a marker that missed the carry: a coordinate on a
+  # dataset whose data cell was blanked by other means, such as an index built by
+  # hand. The row is blanked, the entry left standing.
+  dev <- "dev_ass_incidence_density_rate_table"
+  ref <- calculate_reference_data(make_two_department_patient_ds(), use_cache = FALSE)
+  bad <- withhold_cells(ref, dev, keys = c(dev = "cvc"))
+  bi <- which(bad$table_contributors$table == dev & bad$table_contributors$row == "cvc")
+  expect_length(bi, 1L)
+  bad$table_contributors$n_departments[bi] <- 2L
+  bad$table_contributors$n_patients[bi] <- 3L
+  expect_error(neoipcr:::.assert_withheld_cells_blank(bad),
+               class = "neoipcr_withheld_value")
 })

@@ -91,6 +91,25 @@ test_that("get_ssi_rate_table builds the overall, depth, group, stratum and rema
   expect_equal(tbl$pooled[[1]], 80)
   # A row the effective SSI count leaves below 16 carries the flag.
   expect_true(all(tbl$sparse_data))
+  # The public `row_id` (§13.1.6) names each row by its identity triple: the
+  # overall row alone, a depth or group row its level, a stratum row its parent
+  # and the stratum, a remainder row its parent. The tokens are unique and cover
+  # all five row kinds, so the `table_contributors` slot keys every row by one
+  # column that cannot collide.
+  expect_identical(
+    tbl$row_id,
+    c("overall", "depth|superficial_incisional", "depth|deep_incisional",
+      "depth|organ_space",
+      "group|neurosurgery", "group|cardiac_great_vessel_surgery",
+      "group|non_cardiac_thoracic_surgery",
+      "group|abdominal_surgery", "stratum|abdominal_surgery|clean_contaminated",
+      "remainder|abdominal_surgery",
+      "group|abdominal_wall_surgery",
+      "group|inguinal_umbilical_hernia_repair",
+      "remainder|inguinal_umbilical_hernia_repair",
+      "group|head_neck_upper_airway_surgery",
+      "group|skin_soft_tissue_urogenital_surgery"))
+  expect_identical(tbl$row_id, unique(tbl$row_id))
 })
 
 test_that("a group with no procedure shows 0 procedures and no rate", {
@@ -448,12 +467,15 @@ test_that("get_ssi_rate_table refuses an import below each tier its cells read, 
   # The cells read four tiers: the full event tier for the events columns, whose
   # `patient_key` and `enrollment_department_key` additionally need the patient
   # and department tiers not `"no"`, and the full enrolment tier for the `status`
-  # the cancelled-stay exclusion reads (§13.10.1). Each import below its tier
-  # must abort with the actionable import-options refusal naming the option, not
-  # a tidyselect error deep in the cells or a miscounted cancelled stay. Enrolment
-  # lowers to "pseudo" rather than "no": the exclusion's `status` stands only at
-  # the full tier, so a pseudonymized import sits below it and must be refused,
-  # exactly as the below-"no" tiers are.
+  # the cancelled-stay exclusion reads (§13.10.1). Each import below its tier must
+  # abort with the actionable import-options refusal naming the option, not a
+  # tidyselect error deep in the cells or a miscounted cancelled stay. The patient,
+  # event and department tiers stand whatever the import held; the enrolment tier
+  # stands only where the import kept an incomplete enrolment, since below the full
+  # tier the absent `status` would read a kept cancelled stay completed. Enrolment
+  # therefore lowers together with `include_incomplete` naming `"enrollments"`,
+  # which the `status` column then has to cover, and its refusal additionally names
+  # the cancelled stay it protects.
   lowered <- list(
     include_patient    = "no",
     include_enrollment = "pseudo",
@@ -462,9 +484,218 @@ test_that("get_ssi_rate_table refuses an import below each tier its cells read, 
   for (option in names(lowered)) {
     ds <- ssi_guard_ds()
     ds$metadata$dataset_options[[option]] <- lowered[[option]]
+    if (option == "include_enrollment")
+      ds$metadata$dataset_options$include_incomplete <- "enrollments"
     cnd <- expect_error(
       get_ssi_rate_table(ds, use_cache = FALSE),
       class = "neoipcr_unmet_import_options")
     expect_match(conditionMessage(cnd), option, fixed = TRUE)
+    if (option == "include_enrollment")
+      expect_match(conditionMessage(cnd), "cancelled stay", fixed = TRUE)
   }
+})
+
+test_that("the SSI rate table's per-row contributors are the units in its own procedure scope", {
+  # Four procedures of one surgical group across two departments and three
+  # patients, so the table's widest denominator is two departments and three
+  # patients, and a count that swapped the two is red here. Contributors count the
+  # units in each row's procedure scope; the SSI below is not present at surgery,
+  # so it removes no procedure and changes no scope count. All four procedures are
+  # the group's remainder, so the group and its remainder carry the whole
+  # two-and-three, while an empty group carries neither (§13.1.6).
+  ds <- make_test_ds(
+    patients = make_test_patients(3),
+    enrollments = make_test_enrollments(
+      3, patient_keys = c(1L, 2L, 3L), department_key = c(1L, 1L, 2L)),
+    events = make_test_events(
+      n = 5, enrollment_keys = c(1L, 2L, 3L, 3L, 1L),
+      patient_keys = c(1L, 2L, 3L, 3L, 1L),
+      event_type_keys = c("pro", "pro", "pro", "pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 0L, 0L, 1L, 10L),
+      enrollment_department_key = c(1L, 1L, 2L, 2L, 1L)),
+    surgeryData = make_test_surgery_data(1:4),
+    ssiData = make_test_ssi_data(
+      5L, infection_type = attrib_ssi_type("1"), infection_present = FALSE))
+  contrib <- neoipcr:::.ssi_rate_contributors(ds, use_cache = FALSE)
+  tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
+
+  # One contributor entry per table row, keyed by the same `row_id`, no row
+  # missing or duplicated.
+  expect_identical(contrib$row_id, tbl$row_id)
+  expect_identical(contrib$row_id, unique(contrib$row_id))
+
+  # Both editions carry the same row identity, so the reference edition holds the
+  # `row_id` column too and covers every dataset row's identity (§13.1.6).
+  ref_tbl <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  expect_identical(tbl$row_id, ref_tbl$row_id[match(tbl$row_id, ref_tbl$row_id)])
+
+  # The whole-table (overall) contributors: two departments, three patients.
+  overall <- contrib[contrib$row_id == "overall", ]
+  expect_identical(overall$n_departments, 2L)
+  expect_identical(overall$n_patients, 3L)
+  # The group and its remainder hold every procedure, so they carry the whole.
+  for (row in c("group|inguinal_umbilical_hernia_repair",
+                "remainder|inguinal_umbilical_hernia_repair")) {
+    hit <- contrib[contrib$row_id == row, ]
+    expect_identical(c(hit$n_departments, hit$n_patients), c(2L, 3L), info = row)
+  }
+  # A group the dataset holds no procedure of divides nothing, so it states no
+  # contributor — a count copied from the dataset's population would stand its two
+  # departments and three patients, not the zero of an empty scope, and go red.
+  empty <- contrib[contrib$row_id == "group|neurosurgery", ]
+  expect_identical(c(empty$n_departments, empty$n_patients), c(0L, 0L))
+  # The public slot path carries the same counts: an `entry()` call at the SSI call
+  # site that swapped its two counts, or a per-row helper that reused another row's
+  # or swapped its pair, is red here, where the overall and group rows' two counts
+  # differ (§13.1.6).
+  wired <- neoipcr:::.table_contributors(ds, use_cache = FALSE)
+  ssi_all <- wired[wired$table == "ssi_rate_table", ]
+  ssi_overall <- ssi_all[is.na(ssi_all$row), ]
+  expect_identical(c(ssi_overall$n_departments, ssi_overall$n_patients), c(2L, 3L))
+  ssi_group <- ssi_all[!is.na(ssi_all$row) &
+                         ssi_all$row == "group|inguinal_umbilical_hernia_repair", ]
+  expect_identical(c(ssi_group$n_departments, ssi_group$n_patients), c(2L, 3L))
+})
+
+test_that("the SSI rate table's per-row contributors split stratum and remainder by unit", {
+  # Two patients of two departments in one surgical group: patient 1 (department 1)
+  # three clean-contaminated procedures, patient 2 (department 2) one with no
+  # stratum. The group's row counts both units, its clean-contaminated stratum only
+  # department 1 and patient 1, and its remainder only department 2 and patient 2 —
+  # so a stratum or remainder that reused its group's scope is red: it would state
+  # two departments and two patients where its own scope holds one of each (§13.1.6).
+  wc <- \(v) factor(v, levels = c("1", "2", "3", "4"))
+  ds <- make_test_ds(
+    patients = make_test_patients(2),
+    enrollments = make_test_enrollments(
+      2, patient_keys = c(1L, 2L), department_key = c(1L, 2L)),
+    events = make_test_events(
+      n = 4, enrollment_keys = c(1L, 1L, 1L, 2L), patient_keys = c(1L, 1L, 1L, 2L),
+      event_type_keys = rep("pro", 4),
+      occurredAt = as.Date("2024-01-01") + c(5L, 5L, 5L, 20L),
+      enrollment_department_key = c(1L, 1L, 1L, 2L)),
+    surgeryData = make_test_surgery_data(
+      1:4,
+      main_procedure_code = rep("PAK.FC.AA", 4),
+      wound_class       = wc(c("2", "2", "2", "1")),
+      primary_closure   = c(TRUE, TRUE, TRUE, FALSE),
+      implant           = rep(FALSE, 4)))
+  contrib <- neoipcr:::.ssi_rate_contributors(ds, use_cache = FALSE)
+  keyed <- function(row) contrib[contrib$row_id == row, ]
+  # The group holds every procedure: two departments and two patients.
+  group <- keyed("group|abdominal_surgery")
+  expect_identical(c(group$n_departments, group$n_patients), c(2L, 2L))
+  expect_identical(group$n_procedures, 4L)
+  # The stratum holds only patient 1's three procedures and the remainder only
+  # patient 2's one, each strictly under the group in both unit counts.
+  stratum <- keyed("stratum|abdominal_surgery|clean_contaminated")
+  remainder <- keyed("remainder|abdominal_surgery")
+  expect_identical(c(stratum$n_departments, stratum$n_patients), c(1L, 1L))
+  expect_identical(c(remainder$n_departments, remainder$n_patients), c(1L, 1L))
+  expect_identical(c(stratum$n_procedures, remainder$n_procedures), c(3L, 1L))
+  expect_lt(stratum$n_departments, group$n_departments)
+  expect_lt(stratum$n_patients, group$n_patients)
+  # The overall row spans both patients and both departments, the widest scope.
+  expect_identical(
+    c(keyed("overall")$n_departments, keyed("overall")$n_patients), c(2L, 2L))
+})
+
+test_that("get_ssi_rate_table computes on a genuine pseudonymized-enrolment import that keeps no incomplete enrolment", {
+  # The full enrolment tier is needed only for the `status` the cancelled-stay
+  # exclusion reads, and that column matters only once the import is set to keep
+  # incomplete enrolments. An import not so set has already dropped every
+  # cancelled stay, so its cells count the denominator without the `status` and
+  # the table must build at the pseudonymized enrolment tier — a report runs on a
+  # pseudonymized import (§13.10.1). The enrolments are built at that tier, so the
+  # frame carries no `status` column at all: this is the absent-status shape the
+  # guard accepts, not a full-tier frame relabelled as pseudonymized.
+  ds <- make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(
+      1, include_enrollment = "pseudo", include_incomplete = character()),
+    events = make_test_events(
+      n = 4, enrollment_keys = rep(1L, 4), patient_keys = rep(1L, 4),
+      event_type_keys = c("pro", "pro", "pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 1L, 2L, 10L),
+      enrollment_department_key = rep(1L, 4)),
+    surgeryData = make_test_surgery_data(
+      1:3, main_procedure_code = rep("PAK.FC.AA", 3L)),
+    ssiData = make_test_ssi_data(
+      4L, infection_type = attrib_ssi_type("1"), infection_present = FALSE))
+  ds$metadata$dataset_options$include_enrollment <- "pseudo"
+  ds$metadata$dataset_options$include_incomplete <- character()
+  expect_false("status" %in% names(ds$enrollments))
+  tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
+  overall <- tbl[tbl$row_kind == "overall", ]
+  expect_identical(unname(overall$n_procedures), 3L)
+  expect_identical(unname(overall$n_ssi), 1L)
+})
+
+test_that("an SSI table cached before the row ids is computed again", {
+  # The contributors' keyed entries pin the SSI rate table's rows by their
+  # `row_id`, a column builds before them did not carry (§13.1.6). A table
+  # cached by such a build must not answer a build that needs the column: the
+  # SSI cache keys carry `.ssi_table_cache_layout`, which retired the
+  # pre-`row_id` shape while the rate-definitions version stayed at its
+  # release-line value. The stale frames are seeded as a build of the old
+  # shape left them, under the keys without that part, and every edition
+  # answers with the recomputed table.
+  ds <- make_ssi_min_ds(
+    code = c(rep("PAK.FC.AA", 9L), rep("PAM.MK.AA", 13L)),
+    department = c(rep(1L, 6L), rep(2L, 3L), rep(1L, 3L), rep(2L, 6L),
+                   rep(3L, 4L)),
+    ssi_cases = c(1L, 2L, 13L))
+  def_ver <- neoipcr:::.surgical_definitions_version()
+  # The rate-definitions version the old build put in its keys, read rather
+  # than hard-coded so the stale keys stay real if that version rises.
+  rate_ver <- neoipcr:::rate_definition_versions[["ssi_rate_table"]]
+
+  full <- get_ssi_rate_table(ds, use_cache = FALSE)
+  expect_true("row_id" %in% names(full))
+  ds$.cache[[paste0("ssi_rate_table.v", def_ver, ".", rate_ver)]] <-
+    full[, setdiff(names(full), "row_id")]
+  expect_identical(get_ssi_rate_table(ds, use_cache = TRUE), full)
+
+  # The reference edition caches a pair — the table beside its withheld
+  # coordinates — so the stale entry is that pair as the old build wrote it,
+  # with the table's `row_id` taken out.
+  ref_full <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  expect_true("row_id" %in% names(ref_full))
+  pair_key <- grep("^ref_ssi_rate_table\\.pair", ls(ds$.cache), value = TRUE)
+  expect_length(pair_key, 1L)
+  stale_pair <- ds$.cache[[pair_key]]
+  stale_pair$table <- stale_pair$table[, setdiff(names(stale_pair$table),
+                                                  "row_id")]
+  ds$.cache[[paste0("ref_ssi_rate_table.pair.v", def_ver, ".", rate_ver)]] <- stale_pair
+  expect_identical(get_ref_ssi_rate_table(ds, use_cache = TRUE), ref_full)
+
+  # The department edition caches on the department dataset, keyed by the
+  # version beside a hash of the reference's stored effects; the version
+  # part stands for this edition too, so a pre-`row_id` entry can never
+  # answer here either.
+  dept_ds <- make_ssi_department_ds()
+  ref_ds <- calculate_reference_data(make_ssi_network_ds(), use_cache = FALSE)
+  dept_full <- calculate_department_data(dept_ds, use_cache = FALSE,
+                                         ref = ref_ds)$ssi_rate_table
+  expect_true("row_id" %in% names(dept_full))
+  ref_de <- get_ref_ssi_rate_table(ref_ds, use_cache = FALSE)
+  dept_ds$.cache[[paste0(
+    "ssi_rate_table.dept.v", def_ver, ".", rate_ver, ".",
+    rlang::hash(ref_de[c("row_kind", "level", "parent_group",
+                         "design_effect")]))]] <-
+    dept_full[, setdiff(names(dept_full), "row_id")]
+  returned <- calculate_department_data(dept_ds, use_cache = TRUE, ref = ref_ds)
+  expect_true("row_id" %in% names(returned$ssi_rate_table))
+
+  # The contributors slot keys its SSI rate entries by `row_id` too, so it
+  # shares the stored-shape part: a slot as a build before the column wrote
+  # it, with no row-keyed SSI entries, must not answer the fresh tables whose
+  # withheld rows look their entries up by that column.
+  slot_full <- neoipcr:::.table_contributors(ds, use_cache = FALSE)
+  expect_true(any(slot_full$table == "ssi_rate_table" &
+                    !is.na(slot_full$row)))
+  ds$.cache[["table_contributors"]] <-
+    slot_full[!(slot_full$table == "ssi_rate_table" & !is.na(slot_full$row)), ]
+  again <- neoipcr:::.table_contributors(ds, use_cache = TRUE)
+  expect_identical(again, slot_full)
 })

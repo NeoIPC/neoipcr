@@ -7,20 +7,28 @@
 get_ssi_rate_table(x, use_cache = TRUE)
 }
 \arguments{
-\item{x}{A \code{neoipcr_ds} imported with \code{include_enrollment = "full"} and
-\code{include_event = "full"}, and with \code{include_patient} and
-\code{include_department} not \code{"no"}: the events table's own columns, the stay's
-department, the enrolment status the cancelled-stay exclusion reads and the
-patient key the rows cluster on are what its cells read.}
+\item{x}{A \code{neoipcr_ds} imported with \code{include_event = "full"}, with
+\code{include_patient} and \code{include_department} not \code{"no"}, and with
+\code{include_enrollment = "full"} wherever \code{include_incomplete} names
+\code{"enrollments"}: the events table's own columns, the stay's department and the
+patient key the rows cluster on are what its cells read, and the full enrolment
+tier supplies the \code{status} the cancelled-stay exclusion needs once the import
+is set to keep incomplete enrolments. An import not so set drops every
+cancelled stay that reports its status, so its cells count the denominator
+on the reported statuses at the pseudonymized tier; a cancelled stay whose
+payload omits the status reads completed and stays in, since a missing
+status reads completed.}
 
 \item{use_cache}{Use the per-dataset cache to short-circuit recomputation.}
 }
 \value{
 A tibble with the columns \code{row_kind}, \code{level}, \code{parent_group},
-\code{n_ssi}, \code{n_procedures}, \code{n_present_at_surgery}, \code{pooled}, \code{ci_lower},
-\code{ci_upper} and \code{sparse_data}. \code{row_kind}, \code{level}, and \code{parent_group} are
-the keys, the remainder keyed by its \code{parent_group}; the internal \code{key}
-joins the measures and is dropped on return.
+\code{row_id}, \code{n_procedures}, \code{n_ssi}, \code{n_present_at_surgery}, \code{pooled},
+\code{ci_lower}, \code{ci_upper} and \code{sparse_data}. \code{row_kind}, \code{level}, and
+\code{parent_group} are the keys, the remainder keyed by its \code{parent_group};
+\code{row_id} is the one-column identity built from them, the key the
+\code{table_contributors} slot carries for a row of this table (§13.1.6); the
+internal \code{key} joins the measures and is dropped on return.
 }
 \description{
 The table of API design §13.10 for one dataset, unsuppressed: per

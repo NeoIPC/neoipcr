@@ -369,6 +369,74 @@ test_that("assert_serializable_dataset_options refuses a data frame and, for ref
     marked, allow_department_filter = FALSE))
 })
 
+# --- Edition recount slots: the kept content stays trimmed ---------------
+
+test_that("assert_data_protection aborts when a recount slot carries a column beyond its kept shape", {
+  # The recount reads keys and judge columns only: the exempted findings
+  # without the value their exception is taken on, the class values only as
+  # the returned patients table carries them, the log without the repaired
+  # value and its audit fields.
+  leaked <- base_ds
+  leaked$patients <- leaked$patients |>
+    dplyr::select(!tidyselect::any_of(
+      c("birth_weight", "total_gestation_days", "gest_age")))
+  leaked$editionClassValues <- tibble::tibble(
+    patient_key = 1L, birth_weight = 1200L,
+    total_gestation_days = 210L, gest_age = "30+0")
+  expect_error(guard_with(leaked), "editionClassValues")
+
+  leaked <- base_ds
+  leaked$validationExempted <- tibble::tibble(
+    rule_id = 58L, patient_key = 1L, enrollment_key = NA_integer_,
+    event_key = NA_integer_,
+    context = list(tibble::tibble(gest_age = "30+7")))
+  expect_error(guard_with(leaked), "validationExempted")
+
+  leaked <- base_ds
+  leaked$reconciliationLog <- tibble::tibble(
+    reconciliation_id = 3L, action = "repair", patient_key = 1L,
+    enrollment_key = NA_integer_, event_key = NA_integer_,
+    total_gestation_days = 210L)
+  expect_error(guard_with(leaked), "reconciliationLog")
+
+  # Slots in the shapes the import keeps pass — among them the class values
+  # stripped to keys beside a patients table without the attributes.
+  trimmed <- base_ds
+  trimmed$patients <- trimmed$patients |>
+    dplyr::select(!tidyselect::any_of(
+      c("birth_weight", "total_gestation_days", "gest_age")))
+  trimmed$editionClassValues <- tibble::tibble(patient_key = 1L)
+  trimmed$validationExempted <- tibble::tibble(
+    rule_id = 58L, patient_key = 1L, enrollment_key = NA_integer_,
+    event_key = NA_integer_)
+  trimmed$reconciliationLog <- tibble::tibble(
+    reconciliation_id = 3L, action = "repair", patient_key = 1L,
+    enrollment_key = NA_integer_, event_key = NA_integer_)
+  expect_no_error(guard_with(trimmed))
+})
+
+test_that("an edition class slot carries only the judge columns, never an attribute the recount does not read", {
+  # The recount judges by birth weight, total gestation days and the
+  # gestational-age text alone. `sex` rides on the returned patients table
+  # but is no judge column, so a slot that carries it re-exposes an attribute
+  # the public finding tables deliberately lose. A guardian that shadows the
+  # whole patients table admits this; one that keeps the four judge columns
+  # the returned table also carries refuses it.
+  leaked <- base_ds
+  leaked$editionClassValues <- tibble::tibble(
+    patient_key = 1L, birth_weight = 1500L,
+    total_gestation_days = 210L, gest_age = "30+0", sex = "M")
+  expect_error(guard_with(leaked), "editionClassValues")
+
+  # The four judge columns pass in any order, since the slot's own column
+  # order is what the recount's shape gate names.
+  judges <- base_ds
+  judges$editionClassValues <- tibble::tibble(
+    gest_age = "30+0", patient_key = 1L,
+    birth_weight = 1500L, total_gestation_days = 210L)
+  expect_no_error(guard_with(judges))
+})
+
 # --- The stored SSI attribution slot ----------------------------------------
 
 test_that("assert_data_protection passes a dataset without the SSI attribution slot", {

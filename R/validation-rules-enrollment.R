@@ -10,7 +10,7 @@ validation_rule_1 <- function(x, exceptions)
       dplyr::join_by("patient_key")) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 1L),
-      dplyr::join_by("patient_key")) |>
+      dplyr::join_by("patient_key"), na_matches = "never") |>
     dplyr::mutate(
       rule_id        = 1L,
       patient_key    = .data$patient_key,
@@ -36,7 +36,7 @@ validation_rule_2 <- function(x, exceptions)
       dplyr::join_by("enrollment_key")) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 2L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     dplyr::mutate(
       rule_id        = 2L,
       patient_key    = .data$patient_key,
@@ -83,7 +83,8 @@ validation_rule_17 <- function(x, exceptions)
     dplyr::select(!c("surveillanceInterval_this", "surveillanceInterval_other")) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 17L),
-      dplyr::join_by("enrollment_key_this" == "enrollment_key")) |>
+      dplyr::join_by("enrollment_key_this" == "enrollment_key"),
+      na_matches = "never") |>
     tidyr::nest(context = c(
       "enrolledAt_this", "endOccurredAt_this",
       "enrolledAt_other", "endOccurredAt_other")) |>
@@ -110,7 +111,7 @@ validation_rule_25 <- function(x, exceptions)
       dplyr::join_by("enrollment_key")) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 25L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     dplyr::mutate(
       rule_id        = 25L,
       patient_key    = .data$patient_key,
@@ -134,7 +135,7 @@ validation_rule_26 <- function(x, exceptions)
       dplyr::join_by("enrollment_key")) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 26L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     dplyr::mutate(
       rule_id        = 26L,
       patient_key    = .data$patient_key,
@@ -174,7 +175,7 @@ validation_rule_43 <- function(x, exceptions, as_of)
     dplyr::filter(.data$days_open > .open_enrolment_max_days) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 43L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = c("enrolledAt", "days_open")) |>
     dplyr::mutate(
       rule_id        = 43L,
@@ -206,7 +207,7 @@ validation_rule_44 <- function(x, exceptions, as_of)
     dplyr::filter(.data$days_open > .open_enrolment_max_days) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 44L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = c("enrolledAt", "days_open", "status")) |>
     dplyr::mutate(
       rule_id        = 44L,
@@ -261,7 +262,7 @@ validation_rule_48 <- function(x, exceptions)
     dplyr::filter(.data$enrolledAt >= .data$death_date) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 48L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = c("enrolledAt", "death_date")) |>
     dplyr::mutate(
       rule_id        = 48L,

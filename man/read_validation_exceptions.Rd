@@ -37,6 +37,14 @@ type (one the rule concerns) and date as well. \code{DEPARTMENT_CODE} may be
 absent, or left empty throughout, when the list covers a single
 department. Dates are read in ISO 8601 form.
 }
+\details{
+A record exempts findings only of the dataset records it resolves to. An
+exception whose key is \code{NA} therefore exempts nothing: a record naming a
+patient, enrolment or event the dataset does not hold resolves to \code{NA}
+keys throughout and exempts no finding, not even one whose key is
+likewise missing, and \code{\link[=validation_exception_usage]{validation_exception_usage()}} reports it as
+unmatched.
+}
 \seealso{
 Other validation:
 \code{\link[=resolve_validation_exceptions]{resolve_validation_exceptions()}},

@@ -302,6 +302,154 @@ test_that(".ssi_unpaired_death_procedure_keys ignores a death form on a cancelle
     integer(0))
 })
 
+# The department edition's design-effect ladder (§13.1.4 item 4). A row's own
+# effect is kept at 8 or more degrees of freedom; below 8, and for a 0 or a single
+# patient, the row takes the network's design effect that the reference edition
+# stores, falling back to 1 where it stores none, and a row of two or more patients
+# takes the larger of that fallback and its own. `ref_de` carries the reference's
+# `design_effect` per row by the internal key; without it (NULL, every row NA) the
+# engine keeps its own effect or 1, the single-dataset behaviour.
+
+test_that(".ssi_rate_ci widens a below-8 df row to a larger reference design effect", {
+  # A department row clustering its SSIs so its own effect rests on fewer than 8
+  # degrees of freedom (five patients, the own-or-1 fixture above). §13.1.4 item 4
+  # gives such a row of two or more patients the larger of the network's effect and
+  # its own, so a reference effect above its own widens the interval. The engine
+  # divides the counts by the reference effect, not the narrower own pair.
+  cl <- tibble::tibble(
+    key = "group:c", patient_key = as.character(1:5),
+    n_procedures = c(1L, 1L, 3L, 2L, 1L), n_ssi = c(0L, 1L, 3L, 1L, 0L))
+  rows <- tibble::tibble(key = "group:c", n_ssi = sum(cl$n_ssi),
+                         n_procedures = sum(cl$n_procedures))
+  own <- neoipcr:::.design_effect(cl$n_ssi, cl$n_procedures, family = "poisson")
+  expect_gt(own$effect, 1)
+  expect_lt(own$df, 8)
+  ref_effect <- own$effect + 2
+
+  ci <- neoipcr:::.ssi_rate_ci(
+    rows, cl, ref_de = tibble::tibble(key = "group:c", ref_effect = ref_effect))
+
+  pin_ref <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / ref_effect,
+                                      sum(cl$n_procedures) / ref_effect,
+                                      multiplier = 100)
+  pin_own <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / own$effect,
+                                      sum(cl$n_procedures) / own$effect,
+                                      multiplier = 100)
+  expect_equal(ci$ci_lower[[1]], pin_ref$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper[[1]], pin_ref$upper, tolerance = 1e-6)
+  expect_false(isTRUE(all.equal(ci$ci_lower[[1]], pin_own$lower)))
+})
+
+test_that(".ssi_rate_ci keeps a below-8 df row's own effect when the reference is smaller", {
+  # The same below-8 df row with a reference effect below its own: the larger of the
+  # fallback and the row's own is its own (max), so the interval rests on the own
+  # effect, not the narrower reference pair (§13.1.4 item 4).
+  cl <- tibble::tibble(
+    key = "group:c", patient_key = as.character(1:5),
+    n_procedures = c(1L, 1L, 3L, 2L, 1L), n_ssi = c(0L, 1L, 3L, 1L, 0L))
+  rows <- tibble::tibble(key = "group:c", n_ssi = sum(cl$n_ssi),
+                         n_procedures = sum(cl$n_procedures))
+  own <- neoipcr:::.design_effect(cl$n_ssi, cl$n_procedures, family = "poisson")
+  ref_effect <- 1
+
+  ci <- neoipcr:::.ssi_rate_ci(
+    rows, cl, ref_de = tibble::tibble(key = "group:c", ref_effect = ref_effect))
+
+  pin_own <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / own$effect,
+                                      sum(cl$n_procedures) / own$effect,
+                                      multiplier = 100)
+  expect_equal(ci$ci_lower[[1]], pin_own$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper[[1]], pin_own$upper, tolerance = 1e-6)
+})
+
+test_that(".ssi_rate_ci takes a zero-SSI row to the reference design effect when it stands", {
+  # A 0 leaves nothing to estimate an own effect from, so it takes the network's
+  # effect (§13.1.4 item 4): the upper limit widens over the d = 1 pair by that
+  # effect, and the row stays flagged (its effective count is 0).
+  cl <- tibble::tibble(
+    key = "group:z", patient_key = as.character(1:4),
+    n_procedures = c(2L, 3L, 1L, 4L), n_ssi = c(0L, 0L, 0L, 0L))
+  rows <- tibble::tibble(key = "group:z", n_ssi = 0L, n_procedures = 10L)
+  ref_effect <- 2.5
+
+  ci <- neoipcr:::.ssi_rate_ci(
+    rows, cl, ref_de = tibble::tibble(key = "group:z", ref_effect = ref_effect))
+
+  pin_ref <- neoipcr:::.gamma_rate_ci(0 / ref_effect, 10 / ref_effect, multiplier = 100)
+  pin_one <- neoipcr:::.gamma_rate_ci(0, 10, multiplier = 100)
+  expect_equal(ci$ci_upper[[1]], pin_ref$upper, tolerance = 1e-6)
+  expect_false(isTRUE(all.equal(ci$ci_upper[[1]], pin_one$upper)))
+  expect_true(ci$sparse_data[[1]])
+})
+
+test_that(".ssi_rate_ci takes a zero-SSI row to 1 where the reference stores none", {
+  # Where the reference stores no effect for the row (NA), the SSI rate counts
+  # procedures and so takes the "any other" fallback of 1, not a network effect it
+  # does not have: the interval is the plain d = 1 pair (§13.1.4 item 4).
+  cl <- tibble::tibble(
+    key = "group:z", patient_key = as.character(1:4),
+    n_procedures = c(2L, 3L, 1L, 4L), n_ssi = c(0L, 0L, 0L, 0L))
+  rows <- tibble::tibble(key = "group:z", n_ssi = 0L, n_procedures = 10L)
+
+  ci <- neoipcr:::.ssi_rate_ci(
+    rows, cl, ref_de = tibble::tibble(key = "group:z", ref_effect = NA_real_))
+
+  pin_one <- neoipcr:::.gamma_rate_ci(0, 10, multiplier = 100)
+  expect_equal(ci$ci_lower[[1]], pin_one$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper[[1]], pin_one$upper, tolerance = 1e-6)
+})
+
+test_that(".ssi_rate_ci keeps a row's own effect at 8 df or more against a larger reference", {
+  # The decisive branch §13.1.4 item 4 gives a row of 8 or more degrees of freedom:
+  # it keeps its own effect with a reference or without, even one larger than its own.
+  # Twelve clustered patients put the own effect above 1 on 8 or more degrees of
+  # freedom; a reference above it must NOT widen the row — dropping the degree-of-
+  # freedom gate and always taking the larger would widen it and go red here.
+  mk <- function(key, ssis, procs) {
+    tibble::tibble(key = key, patient_key = as.character(seq_along(ssis)),
+                   n_procedures = procs, n_ssi = ssis)
+  }
+  cl <- mk("group:a", c(rep(4L, 6), rep(0L, 6)), rep(5L, 12))
+  rows <- tibble::tibble(key = "group:a", n_ssi = sum(cl$n_ssi),
+                         n_procedures = sum(cl$n_procedures))
+  own <- neoipcr:::.design_effect(cl$n_ssi, cl$n_procedures, family = "poisson")
+  expect_gt(own$effect, 1)
+  expect_gte(own$df, 8)
+  ref_effect <- own$effect + 2
+
+  ci <- neoipcr:::.ssi_rate_ci(
+    rows, cl, ref_de = tibble::tibble(key = "group:a", ref_effect = ref_effect))
+
+  pin_own <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / own$effect,
+                                      sum(cl$n_procedures) / own$effect,
+                                      multiplier = 100)
+  pin_ref <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / ref_effect,
+                                      sum(cl$n_procedures) / ref_effect,
+                                      multiplier = 100)
+  expect_equal(ci$ci_lower[[1]], pin_own$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper[[1]], pin_own$upper, tolerance = 1e-6)
+  expect_false(isTRUE(all.equal(ci$ci_upper[[1]], pin_ref$upper)))
+})
+
+test_that(".ssi_rate_ci takes a row the reference lacks to the no-reference fallback", {
+  # A department row whose key the reference table does not carry joins no
+  # reference effect and so falls back as if the reference stored none: a 0 counts
+  # its procedures independent (1), not a default the join might otherwise supply.
+  # This drives the join miss, distinct from an explicit NA the reference stores.
+  cl <- tibble::tibble(
+    key = "group:z", patient_key = as.character(1:4),
+    n_procedures = c(2L, 3L, 1L, 4L), n_ssi = c(0L, 0L, 0L, 0L))
+  rows <- tibble::tibble(key = "group:z", n_ssi = 0L, n_procedures = 10L)
+
+  ci <- neoipcr:::.ssi_rate_ci(
+    rows, cl,
+    ref_de = tibble::tibble(key = "group:other", ref_effect = 3.5))
+
+  pin_one <- neoipcr:::.gamma_rate_ci(0, 10, multiplier = 100)
+  expect_equal(ci$ci_upper[[1]], pin_one$upper, tolerance = 1e-6)
+  expect_true(ci$sparse_data[[1]])
+})
+
 test_that(".ssi_unpaired_death_procedure_keys reads the stored death date where a slot stands", {
   # The patient's death form stood on a stay the period dropped, so the dataset
   # holds no death form and the recompute sees no death, keeping the day-30
