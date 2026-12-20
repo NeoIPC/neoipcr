@@ -39,7 +39,7 @@
     dplyr::filter(.data$dol != .data$dol_calc) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, id),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     tidyr::nest(context = c("dol", "dol_calc")) |>
     dplyr::mutate(
       rule_id        = id,
@@ -77,7 +77,7 @@
     dplyr::filter(.data$los != .data$los_calc) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, id),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     tidyr::nest(context = c("los", "los_calc")) |>
     dplyr::mutate(
       rule_id        = id,
@@ -149,7 +149,7 @@
     dplyr::filter(.data$dol < 4L) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, id),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     tidyr::nest(context = "dol") |>
     dplyr::mutate(
       rule_id        = id,
@@ -190,7 +190,7 @@
     dplyr::filter(.data$dos < 3L) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, id),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     tidyr::nest(context = "dos") |>
     dplyr::mutate(
       rule_id        = id,

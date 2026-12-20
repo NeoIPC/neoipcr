@@ -128,6 +128,23 @@ test_that("rule 49 orders one date by microbiological confirmation, then by the 
   expect_declared_context(result)
 })
 
+test_that("rule 49 reads no confirmation from a finding recorded under no key", {
+  # Two infections on one day, the later-created one carrying a
+  # microbiological confirmation the caller left without an event key. A
+  # keyless finding confirms no infection: the sequence falls to the ranks,
+  # the infection created first opens it, and the keyless later-created one
+  # is the repeat.
+  ds <- infection_sequence_ds(c("2024-01-05", "2024-01-05"),
+                              ranks = c(2L, 1L), confirmed = c(TRUE, FALSE))
+  ds$events$event_key[1] <- NA_integer_
+  ds$infectiousAgentFindings$event_key <- NA_integer_
+  result <- neoipcr:::validation_rule_49(ds, NULL)
+  expect_equal(nrow(result), 1L)
+  expect_identical(result$event_key, NA_integer_)
+  expect_declared_context(result)
+  expect_equal(result$context[[1]]$days_between, 0L)
+})
+
 test_that("rule 49 spans the patient's enrolments but not other patients or other types", {
   result <- neoipcr:::validation_rule_49(
     infection_sequence_ds(c("2024-01-01", "2024-01-10"), enrollment_keys = c(1L, 2L)), NULL)

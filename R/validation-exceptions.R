@@ -14,6 +14,13 @@
 #' absent, or left empty throughout, when the list covers a single
 #' department. Dates are read in ISO 8601 form.
 #'
+#' A record exempts findings only of the dataset records it resolves to. An
+#' exception whose key is `NA` therefore exempts nothing: a record naming a
+#' patient, enrolment or event the dataset does not hold resolves to `NA`
+#' keys throughout and exempts no finding, not even one whose key is
+#' likewise missing, and [validation_exception_usage()] reports it as
+#' unmatched.
+#'
 #' @param path Path to the CSV file.
 #'
 #' @returns A tibble with one row per exception record: `RULE_ID` (integer),

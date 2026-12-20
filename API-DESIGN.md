@@ -2589,7 +2589,10 @@ which keeps only the stays whose organisation unit stands among the imported
 departments; on the `"pseudo"` enrolment tier the enrolments carry no department key,
 that step has no effect, and a stay whose organisation unit stands outside the
 imported departments reaches the build with its department blank, so the refusal
-catches those imports and datasets assembled by hand alike.
+catches those imports and datasets assembled by hand alike. A stay with no
+department that counts no procedure stands in the build as §13.11.1 gives it: it
+draws the case-mix figures and enters the totals that are not per department,
+but stands as no department in the build's dataset counts.
 
 The groups below the minimum are pooled into 1 row: while the pool misses the minimum, a further group with procedures
 joins it, the one with the fewest procedures among those with which it would meet it, or, where none would, the one with
@@ -2637,6 +2640,14 @@ others, leaving its own records out must leave at least 2 records lying in the 2
 with stays in both is one patient, not the records of 2. Records beyond the 2 largest are those with no stay in either
 of them; where parts tie for the largest or the second largest, the records beyond the 2 largest are the fewest that
 any pair of a largest and a second-largest part leaves outside.
+
+A record whose stay carries no department stands in the figure and counts as no department: its value draws the curve,
+extends the axis and counts in `n`, while the department tests of the trim and the marks leave it out, never counting it
+as a department of its own. The reference build reads such a stay the same way in its dataset counts: the record enters
+the totals that are not per department, as it enters `n`, while the departments' distributions behind the `n_patients`,
+`n_enrollments`, `n_patient_days` and surgical-count slots and the `n_departments` count itself leave the blank key out,
+so such a stay opens no bin, shifts no pooled mean and no quartile, and raises neither `n_departments` nor the count of
+the departments entering the quartiles (§13.10.4).
 
 A 50 g bin is centred on a multiple of 50 g, so that the 1500 g bin holds 1475 to 1524 g: recorded birth weights heap at
 the class boundaries that reimbursement draws, an infant being recorded on the side of a boundary that pays more, and

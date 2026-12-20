@@ -13,7 +13,7 @@ validation_rule_5 <- function(x, exceptions)
       dplyr::join_by("enrollment_key")) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 5L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = "status") |>
     dplyr::mutate(
       rule_id        = 5L,
@@ -40,7 +40,7 @@ validation_rule_6 <- function(x, exceptions)
       dplyr::join_by("enrollment_key")) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 6L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = "status") |>
     dplyr::mutate(
       rule_id        = 6L,
@@ -80,7 +80,7 @@ validation_rule_6 <- function(x, exceptions)
                   .data$end_status == "COMPLETED") |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, id),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     dplyr::rename_with(\(nm) status_col, .cols = "form_status") |>
     tidyr::nest(context = c(
       "enrollment_status", "end_status", tidyselect::all_of(status_col))) |>

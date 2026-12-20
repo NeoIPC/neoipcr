@@ -673,6 +673,50 @@ test_that("warning 71 names the procedures of the most recent date that hold the
                c("KBF.LI.AA", "PAM.MK.AA"))
 })
 
+test_that("warning 71 names each SSI its own procedures where two forms carry no event key", {
+  # Three SSI forms, each held by a same-date pair of procedures: the first
+  # two forms' event keys are set to `NA_integer_` by the caller, the third
+  # keeps its key. A stay recorded under no key cannot be identified by one,
+  # so each finding names the two procedures that hold its own SSI and none
+  # of another stay's.
+  ds <- attrib_ds(
+    procedures = list(
+      attrib_procedure(day = 10L, main = "KBF.LI.AA",
+                       description = "First holder"),
+      attrib_procedure(day = 10L, main = "PAM.MK.AA",
+                       description = "Second holder"),
+      attrib_procedure(day = 40L, main = "KBF.LI.AA",
+                       description = "Third holder"),
+      attrib_procedure(day = 40L, main = "PAM.MK.AA",
+                       description = "Fourth holder"),
+      attrib_procedure(day = 70L, main = "KBF.LI.AA",
+                       description = "Fifth holder"),
+      attrib_procedure(day = 70L, main = "PAM.MK.AA",
+                       description = "Sixth holder")),
+    ssis = list(attrib_ssi(day = 20L), attrib_ssi(day = 50L),
+                attrib_ssi(day = 80L)))
+  ds$events$event_key[c(7L, 8L)] <- NA_integer_
+  ds$ssiData$event_key[c(1L, 2L)] <- NA_integer_
+  result <- neoipcr:::validation_rule_71(ds, NULL)
+  # Each keyless SSI form shows under both keyless event rows as well, as
+  # the attribution itself reads the forms: four keyless findings stand
+  # beside the keyed one. Each finding still names only the two procedures
+  # that hold its own SSI.
+  expect_equal(nrow(result), 5L)
+  expect_declared_context(result)
+  keyed <- result$context[[which(!is.na(result$event_key))]]
+  expect_equal(keyed$procedure_description,
+               c("Fifth holder", "Sixth holder"))
+  keyless <- result$context[is.na(result$event_key)]
+  expect_equal(length(keyless), 4L)
+  named <- vapply(keyless, function(ctx)
+    paste(unique(ctx$procedure_description), collapse = " + "),
+    character(1))
+  expect_equal(sort(named),
+               sort(rep(c("First holder + Second holder",
+                          "Third holder + Fourth holder"), 2L)))
+})
+
 test_that("warning 71 stays silent for one procedure of the most recent date", {
   expect_equal(nrow(neoipcr:::validation_rule_71(attrib_ds(
     procedures = list(attrib_procedure(day = 0L, main = "JBA.MK.AA"),

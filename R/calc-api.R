@@ -171,13 +171,20 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
   range_bound <- .import_has_range_bound(x)
 
   pd <- get_risk_time(x, use_cache = use_cache)$patient_days
+  # A stay without a department counts in the totals that are not per
+  # department, as it counts in `n`, and stands as no department of its own
+  # (§13.10.4, §13.11.1): the per-department reads below drop its blank key,
+  # and the infection distributions leave it out already in
+  # `get_infection_counts()`.
   # The departments with a known patient-day total stand under
   # quartile_departments whatever the range; their quantile and pooled mean
   # only for the whole range.
   pd_dept <- get_risk_time(
     x,
     group_cols = "enrollment_department_key",
-    use_cache = use_cache)$patient_days
+    use_cache = use_cache) |>
+    dplyr::filter(!is.na(.data$enrollment_department_key)) |>
+    dplyr::pull("patient_days")
   # A department whose stays record no patient days carries a missing
   # total: it enters neither the quartiles nor the pooled mean, standing
   # out of them rather than coalescing to 0 (§13.2).
@@ -194,7 +201,8 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
       stats::quantile(probs = quartile_probs) |>
       as.integer()
     rp_dept <- x |>
-      get_risk_population(group_cols = "enrollment_department_key", use_cache = use_cache)
+      get_risk_population(group_cols = "enrollment_department_key", use_cache = use_cache) |>
+      dplyr::filter(!is.na(.data$enrollment_department_key))
     pat_q <- rp_dept$n_patients |>
       stats::quantile(probs = quartile_probs) |>
       as.integer()
@@ -210,10 +218,17 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
   # overview slots below).
   surgery_counts <- x |>
     get_surgery_counts(use_cache = use_cache)
+  # The grouped counts stand keyed by the stay leg's department, so a stay
+  # recorded under none contributes a row the blank key alone identifies;
+  # every per-department count here leaves the blank key out, as in the
+  # patient-day and enrolment counts above. The totals above keep such a
+  # stay's procedures: §13.9 counts them apart from the departments'
+  # distribution.
   surgery_counts_by_dept <- x |>
     get_surgery_counts(
       group_cols = "enrollment_department_key",
-      use_cache = use_cache)
+      use_cache = use_cache) |>
+    dplyr::filter(!is.na(.data$enrollment_department_key))
   surgery_by_dept <- NULL
   sur_pat_q <- NULL
   sur_proc_q <- NULL
@@ -221,6 +236,7 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
     surgery_by_dept <- surgery_counts_by_dept |>
       dplyr::full_join(
         x$enrollments |>
+          dplyr::filter(!is.na(.data$department_key)) |>
           dplyr::select(enrollment_department_key = "department_key") |>
           dplyr::distinct(),
         dplyr::join_by("enrollment_department_key")) |>
@@ -303,7 +319,8 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE) {
   tables <- rlang::list2(
       birth_weight_figure = x|> get_birthweight_figure_data(reference = TRUE),
       gestational_age_figure = x|> get_gestational_age_figure_data(reference = TRUE),
-      n_departments = x$enrollments$department_key |> unique() |> length(),
+      n_departments = x$enrollments$department_key[
+        !is.na(x$enrollments$department_key)] |> unique() |> length(),
       n_patients = tibble::tibble(
         total = rp$n_patients,
         !!!distribution_fields(rp_dept$n_patients, pat_q)),

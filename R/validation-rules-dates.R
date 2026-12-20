@@ -14,7 +14,7 @@ validation_rule_3 <- function(x, exceptions)
     dplyr::filter(.data$enrolledAt != .data$occurredAt) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 3L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = c("enrolledAt", "occurredAt")) |>
     dplyr::mutate(
       rule_id        = 3L,
@@ -46,7 +46,7 @@ validation_rule_4 <- function(x, exceptions)
     dplyr::filter(.data$endOccurredAt < .data$admOccurredAt) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 4L),
-      dplyr::join_by("enrollment_key")) |>
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
     tidyr::nest(context = c("admOccurredAt", "endOccurredAt")) |>
     dplyr::mutate(
       rule_id        = 4L,
@@ -104,7 +104,7 @@ validation_rule_4 <- function(x, exceptions)
                    .data$eventOccurredAt > .data$endOccurredAt)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, id),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     dplyr::rename_with(\(nm) date_col, .cols = "eventOccurredAt") |>
     tidyr::nest(context = c(
       "enrolledAt", "admOccurredAt", "endOccurredAt",

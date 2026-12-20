@@ -305,7 +305,10 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
 # used. `values` is the figure's own value per patient record (aligned to
 # `x$patients`, NAs for the records that lack it), so a gestational age read
 # through its text fallback joins the same way the curve is computed. Records
-# without the value are left out.
+# without the value are left out, and so is a stay without a department, which
+# the import leaves where the stay's organisation unit is not among the imported
+# ones: like a record without any stay, its value draws the curve and counts in
+# n, but no department test reads it (§13.10.4).
 .figure_record_departments <- function(x, values) {
   present <- !is.na(values)
   records <- tibble::tibble(
@@ -315,7 +318,8 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
     return(tibble::tibble(patient_key = integer(), value = double(),
                           enrollment_department_key = integer()))
   }
-  enrollments <- .enrollment_hierarchy_cols(x$enrollments)
+  enrollments <- .enrollment_hierarchy_cols(x$enrollments) |>
+    dplyr::filter(!is.na(.data$enrollment_department_key))
   records |>
     dplyr::inner_join(
       enrollments |> dplyr::select("patient_key", "enrollment_department_key"),

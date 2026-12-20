@@ -442,12 +442,13 @@ validation_rules <- list(
 
 # The exception records addressed to one rule, in key form with every key
 # column present. A rule anti-joins its findings on its natural key — the
-# key of its level — so a record that is `NA` there exempts nothing. A
-# record in the user's form is written at its rule's level, which
-# `check_exception_list()` enforces, so once it has resolved it carries that
-# key — with the event's key too when it named the form an enrolment-level
-# finding is shown on, which the anti-join does not read; a key form built
-# by hand may name another level and then exempts nothing.
+# key of its level — with `na_matches = "never"`: an exception whose key is
+# `NA` exempts nothing, the contract the `read_validation_exceptions()`
+# documentation states. A record in the user's form is written at its rule's
+# level, which `check_exception_list()` enforces, so once it has resolved it
+# carries that key — with the event's key too when it named the form an
+# enrolment-level finding is shown on, which the anti-join does not read; a
+# key form built by hand may name another level and then exempts nothing.
 .rule_exceptions <- function(exceptions, rule_id)
 {
   if (is.null(exceptions))

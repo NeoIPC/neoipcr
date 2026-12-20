@@ -14,6 +14,18 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* An unresolved validation exception record now exempts nothing. Such a
+  record — one naming a patient, enrolment or event the dataset does not
+  hold — resolves to `NA` keys, and those keys matched every finding whose
+  key is likewise `NA` and exempted it in silence; every rule's exception
+  anti-join now runs with `na_matches = "never"`, and rule 49 reads its
+  exception keys the same way. The contract is documented on
+  `read_validation_exceptions()`, and the rules now behave as
+  `validation_exception_usage()` has always reported for such a record:
+  unmatched, exempting nothing. A dataset built by hand or by a downstream
+  tool is where an `NA` key stands: an imported dataset's own record keys are
+  row numbers and never `NA`, while an import's exception records can still
+  fail to resolve.
 * `calculate_reference_data()` gains the `edition` argument: a named list of
   the four range options (`birth_weight_from`, `birth_weight_to`,
   `gestational_age_from`, `gestational_age_to`), each a whole number within
@@ -281,6 +293,17 @@ section above it for the next changes.
   `neoipcr_unmet_import_options` names the missing columns and the patient attributes whose
   addition to `patient_columns` brings them. Before, the department calculation died
   unclassed on the missing column inside the first denominator read.
+* The reference birth-weight and gestational-age figures now take a record whose
+  stay carries no department: its value draws the density curve, extends the
+  axis, and counts in `n`, and only the department tests of the trim and the
+  marks drop it, never counted as a department of its own: the build's dataset
+  counts and the departments' distributions behind its summary slots leave such
+  a stay's department out, while the totals that are not per department hold
+  the record. The whole reference
+  build completes over such stays as long as none of them counts a procedure,
+  where it aborted with `neoipcr_department_test_count`; a dataset counting a
+  procedure on a stay without a department is refused with
+  `neoipcr_unmapped_departments` (§13.10.4).
 * The import's validation pass now judges rules 19 and 49, and the attribution warnings 70 to 72, over the patient's
   every stay the import's org units hold:
   where the pass runs, the import fetches the enrolments and events that are not completed before the reporting period

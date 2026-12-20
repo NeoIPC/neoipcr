@@ -129,7 +129,7 @@ validation_rule_59 <- function(x, exceptions)
     dplyr::filter(!.data$clinical_sepsis) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 59L),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     dplyr::select("patient_key", "enrollment_key", "event_key", "findings") |>
     tidyr::nest(context = "findings") |>
     dplyr::mutate(
@@ -176,7 +176,7 @@ validation_rule_60 <- function(x, exceptions)
       .data$surgical_count < 1L) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 60L),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     dplyr::select("patient_key", "enrollment_key", "event_key",
                   "imaging_count", "clinical_count", "surgical_count") |>
     tidyr::nest(context = c("imaging_count", "clinical_count", "surgical_count")) |>
@@ -256,7 +256,7 @@ validation_rule_61 <- function(x, exceptions)
       .default = FALSE)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 61L),
-      dplyr::join_by("event_key")) |>
+      dplyr::join_by("event_key"), na_matches = "never") |>
     dplyr::select("patient_key", "enrollment_key", "event_key",
                   "infection_type") |>
     tidyr::nest(context = "infection_type") |>

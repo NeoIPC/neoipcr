@@ -20,7 +20,7 @@ validation_rule_56 <- function(x, exceptions)
                   .data$siblings < 2L) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 56L),
-      dplyr::join_by("patient_key")) |>
+      dplyr::join_by("patient_key"), na_matches = "never") |>
     tidyr::nest(context = "siblings") |>
     dplyr::mutate(
       rule_id        = 56L,
@@ -63,7 +63,7 @@ validation_rule_57 <- function(x, exceptions)
     dplyr::select("patient_key") |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 57L),
-      dplyr::join_by("patient_key")) |>
+      dplyr::join_by("patient_key"), na_matches = "never") |>
     dplyr::mutate(
       rule_id        = 57L,
       patient_key    = .data$patient_key,
@@ -102,7 +102,7 @@ validation_rule_58 <- function(x, exceptions)
       !stringr::str_detect(.data$gest_age, .gestational_age_text_pattern)) |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 58L),
-      dplyr::join_by("patient_key")) |>
+      dplyr::join_by("patient_key"), na_matches = "never") |>
     tidyr::nest(context = "gest_age") |>
     dplyr::mutate(
       rule_id        = 58L,
@@ -143,7 +143,7 @@ validation_rule_73 <- function(x, exceptions)
     dplyr::select("patient_key") |>
     dplyr::anti_join(
       .rule_exceptions(exceptions, 73L),
-      dplyr::join_by("patient_key")) |>
+      dplyr::join_by("patient_key"), na_matches = "never") |>
     dplyr::mutate(
       rule_id        = 73L,
       patient_key    = .data$patient_key,
