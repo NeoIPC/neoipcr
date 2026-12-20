@@ -1153,6 +1153,39 @@ test_that("the contributors stay out of the rate-definition stamps and join no b
                    sort(c(ssi_keyed, ssi_whole)))
 })
 
+test_that("a dataset saved before the carry is refused where its entry still stands", {
+  # The carried check is the backstop for datasets this build did not blank: a
+  # dataset as a build before the carry saved it — the overall row withheld, its
+  # keyed entry blank, and the table's own entry left holding the numbers the
+  # old build left there — is refused by the public check with both ways out
+  # named, so the withheld row's figures cannot leave the package serialized.
+  # No compatibility marker reads the old shape differently: the refusal is the
+  # behaviour, and the dataset is recalculated.
+  res <- calculate_reference_data(make_ssi_min_ds(
+    code = c(rep("PAK.FC.AA", 9L), rep("PAM.MK.AA", 13L)),
+    department = c(rep(1L, 6L), rep(2L, 3L), rep(1L, 3L), rep(2L, 6L),
+                   rep(3L, 4L)),
+    ssi_cases = c(1L, 2L, 13L)), use_cache = FALSE)
+  old_before <- res$table_contributors[
+    res$table_contributors$table == "ssi_rate_table" &
+      is.na(res$table_contributors$row), ]
+  expect_gt(nrow(old_before), 0L)
+  expect_false(any(is.na(unlist(
+    old_before[c("n_departments", "n_patients")]))))
+  marked <- withhold_cells(res, "ssi_rate_table", keys = c(row_kind = "overall"))
+  contrib <- marked$table_contributors
+  wi <- which(contrib$table == "ssi_rate_table" & is.na(contrib$row))
+  expect_length(wi, 1L)
+  # Stand the entry back up as the earlier build saved it: the mark reaches only
+  # its own blanked keyed entry, not this one.
+  contrib$n_departments[wi] <- old_before$n_departments[[1]]
+  contrib$n_patients[wi] <- old_before$n_patients[[1]]
+  marked$table_contributors <- contrib
+  cnd <- expect_error(check_neoipcr_rep_ds(marked),
+                      class = "neoipcr_withheld_value")
+  expect_match(conditionMessage(cnd), "contributors entry", fixed = TRUE)
+})
+
 test_that("the backstop refuses a row mark whose table cannot name its entries", {
   # A table stored before it carried the column naming its per-row entries cannot
   # say which contributors a mark reaches; the mark is refused rather than
