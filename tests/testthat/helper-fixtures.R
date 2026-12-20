@@ -2617,6 +2617,56 @@ expect_declared_form <- function(result, ds) {
   testthat::expect_equal(unique(as.character(carried)), declared)
 }
 
+# The surgical site infection fixtures for the department edition
+# (test-calc-api-ssi-department.R) and its benchmark join. The department's
+# overall row stands behind a single patient, whose own patient-clustering
+# effect is not estimable, so §13.1.4 item 4 gives the row the network effect
+# the reference stores. The reference is twenty patients, one SSI over two
+# procedures each, whose events run across two departments, so its stored
+# overall effect stands finite.
+make_ssi_department_ds <- function() {
+  make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(1, department_key = 1L),
+    events = make_test_events(
+      n = 4, enrollment_keys = rep(1L, 4), patient_keys = rep(1L, 4),
+      event_type_keys = c("pro", "pro", "pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 1L, 2L, 10L),
+      enrollment_department_key = rep(1L, 4)),
+    surgeryData = make_test_surgery_data(
+      1:3, main_procedure_code = rep("PAK.FC.AA", 3L)),
+    ssiData = make_test_ssi_data(
+      4L, infection_type = attrib_ssi_type("1"),
+      infection_present = FALSE))
+}
+
+# The whole-range reference the department edition's ladder builds from: 40
+# procedures over 20 patients, two procedures and one surgical site infection
+# each. The patients stand in three departments holding 16, 12 and 12 of the
+# procedures, which passes the minimum cell of §13.10.4 for the overall row:
+# at least 16 procedures, from at least 3 departments, none holding more than
+# half (16 of 40), and the department beyond the two largest reaching at least
+# 10% of the largest one's count (12 against 1.6). The stored design effect
+# rests on the patients' clustering, which the department count leaves as it is.
+make_ssi_network_ds <- function() {
+  dept <- rep(c(1L, 2L, 3L), times = c(8L, 6L, 6L))
+  make_test_ds(
+    patients = make_test_patients(20, department_key = dept),
+    enrollments = make_test_enrollments(20, department_key = dept),
+    events = make_test_events(
+      n = 60, enrollment_keys = rep(seq_len(20), times = 3L),
+      patient_keys = rep(seq_len(20), times = 3L),
+      event_type_keys = c(rep("pro", 20), rep("pro", 20), rep("ssi", 20)),
+      occurredAt = as.Date("2024-01-01") +
+        c(rep(0L, 20), rep(20L, 20), rep(10L, 20)),
+      enrollment_department_key = rep(dept, 3L)),
+    surgeryData = make_test_surgery_data(
+      1:40, main_procedure_code = rep("PAK.FC.AA", 40L)),
+    ssiData = make_test_ssi_data(
+      41:60, infection_type = attrib_ssi_type(rep("1", 20L)),
+      infection_present = rep(FALSE, 20L)))
+}
+
 # One completed stay per case: its procedure code and department, its admission
 # and surveillance-end forms; `ssi_cases` names the cases whose stay carries a
 # superficial SSI dated five days after the procedure, which the attribution
@@ -2675,4 +2725,19 @@ make_ssi_min_ds <- function(code, department, ssi_cases = integer()) {
     ssiData = make_test_ssi_data(
       ssi_key, infection_type = attrib_ssi_type(rep("1", ssi_n)),
       infection_present = rep(FALSE, ssi_n)))
+}
+
+# Neurosurgery (16 procedures), abdominal (10) and inguinal (6) over three
+# departments: the overall row and the neurosurgery row meet the minimum, the
+# abdominal and inguinal rows do not, and their union does without holding
+# every group with procedures — the pool of §13.10.4 forms, its row placed
+# ahead of abdominal surgery, the earliest member in §13.9.2 order. The
+# minimum-cell tests and the benchmark's pooled-row order test build from it.
+make_pool_ds <- function() {
+  make_ssi_min_ds(
+    code = c(rep("MAA.FA.AA", 16L), rep("PAK.FC.AA", 10L), rep("PAM.MK.AA", 6L)),
+    department = c(rep(1L, 6L), rep(2L, 5L), rep(3L, 5L),
+                   rep(1L, 5L), rep(2L, 3L), rep(3L, 2L),
+                   rep(1L, 3L), rep(2L, 2L), rep(3L, 1L)),
+    ssi_cases = c(17L, 18L, 22L, 27L, 30L))
 }

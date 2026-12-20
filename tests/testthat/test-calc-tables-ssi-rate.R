@@ -467,12 +467,15 @@ test_that("get_ssi_rate_table refuses an import below each tier its cells read, 
   # The cells read four tiers: the full event tier for the events columns, whose
   # `patient_key` and `enrollment_department_key` additionally need the patient
   # and department tiers not `"no"`, and the full enrolment tier for the `status`
-  # the cancelled-stay exclusion reads (§13.10.1). Each import below its tier
-  # must abort with the actionable import-options refusal naming the option, not
-  # a tidyselect error deep in the cells or a miscounted cancelled stay. Enrolment
-  # lowers to "pseudo" rather than "no": the exclusion's `status` stands only at
-  # the full tier, so a pseudonymized import sits below it and must be refused,
-  # exactly as the below-"no" tiers are.
+  # the cancelled-stay exclusion reads (§13.10.1). Each import below its tier must
+  # abort with the actionable import-options refusal naming the option, not a
+  # tidyselect error deep in the cells or a miscounted cancelled stay. The patient,
+  # event and department tiers stand whatever the import held; the enrolment tier
+  # stands only where the import kept an incomplete enrolment, since below the full
+  # tier the absent `status` would read a kept cancelled stay completed. Enrolment
+  # therefore lowers together with `include_incomplete` naming `"enrollments"`,
+  # which the `status` column then has to cover, and its refusal additionally names
+  # the cancelled stay it protects.
   lowered <- list(
     include_patient    = "no",
     include_enrollment = "pseudo",
@@ -481,10 +484,14 @@ test_that("get_ssi_rate_table refuses an import below each tier its cells read, 
   for (option in names(lowered)) {
     ds <- ssi_guard_ds()
     ds$metadata$dataset_options[[option]] <- lowered[[option]]
+    if (option == "include_enrollment")
+      ds$metadata$dataset_options$include_incomplete <- "enrollments"
     cnd <- expect_error(
       get_ssi_rate_table(ds, use_cache = FALSE),
       class = "neoipcr_unmet_import_options")
     expect_match(conditionMessage(cnd), option, fixed = TRUE)
+    if (option == "include_enrollment")
+      expect_match(conditionMessage(cnd), "cancelled stay", fixed = TRUE)
   }
 })
 
@@ -591,4 +598,35 @@ test_that("the SSI rate table's per-row contributors split stratum and remainder
   # The overall row spans both patients and both departments, the widest scope.
   expect_identical(
     c(keyed("overall")$n_departments, keyed("overall")$n_patients), c(2L, 2L))
+})
+
+test_that("get_ssi_rate_table computes on a genuine pseudonymized-enrolment import that keeps no incomplete enrolment", {
+  # The full enrolment tier is needed only for the `status` the cancelled-stay
+  # exclusion reads, and that column matters only once the import is set to keep
+  # incomplete enrolments. An import not so set has already dropped every
+  # cancelled stay, so its cells count the denominator without the `status` and
+  # the table must build at the pseudonymized enrolment tier — a report runs on a
+  # pseudonymized import (§13.10.1). The enrolments are built at that tier, so the
+  # frame carries no `status` column at all: this is the absent-status shape the
+  # guard accepts, not a full-tier frame relabelled as pseudonymized.
+  ds <- make_test_ds(
+    patients = make_test_patients(1),
+    enrollments = make_test_enrollments(
+      1, include_enrollment = "pseudo", include_incomplete = character()),
+    events = make_test_events(
+      n = 4, enrollment_keys = rep(1L, 4), patient_keys = rep(1L, 4),
+      event_type_keys = c("pro", "pro", "pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 1L, 2L, 10L),
+      enrollment_department_key = rep(1L, 4)),
+    surgeryData = make_test_surgery_data(
+      1:3, main_procedure_code = rep("PAK.FC.AA", 3L)),
+    ssiData = make_test_ssi_data(
+      4L, infection_type = attrib_ssi_type("1"), infection_present = FALSE))
+  ds$metadata$dataset_options$include_enrollment <- "pseudo"
+  ds$metadata$dataset_options$include_incomplete <- character()
+  expect_false("status" %in% names(ds$enrollments))
+  tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
+  overall <- tbl[tbl$row_kind == "overall", ]
+  expect_identical(unname(overall$n_procedures), 3L)
+  expect_identical(unname(overall$n_ssi), 1L)
 })

@@ -4,12 +4,20 @@
 \alias{calculate_department_data}
 \title{Calculate a NeoIPC department report data set}
 \usage{
-calculate_department_data(x, use_cache = TRUE)
+calculate_department_data(x, use_cache = TRUE, ref = NULL)
 }
 \arguments{
 \item{x}{The neoipcr_ds object containing the data}
 
 \item{use_cache}{Use the cache}
+
+\item{ref}{A whole-range \code{neoipcr_ref_ds} whose \code{ssi_rate_table} supplies the
+network design effect each row falls back to (§13.1.4 item 4). \code{NULL}, the
+default, leaves each row on its own design effect or 1. A reference dataset
+that predates the surgical site infection table is refused, naming it and its
+recalculation. A reference whose import bounds birth weight or gestational
+age is refused too, naming the bound, as §13.1.4 item 4 needs the design
+effect the reference stores over its whole range.}
 }
 \value{
 A NeoIPC department report data set
@@ -38,9 +46,27 @@ aborts with that class when the patient table lacks \code{birth_weight} or
 \code{total_gestation_days}, which the department calculation reads for every
 dataset it builds; the patient table decides, not the options.
 
+The department's \code{ssi_rate_table} asks more of the enrolment tier: it needs
+\code{include_enrollment = "full"} wherever \code{include_incomplete} names
+\code{"enrollments"}. Only the full tier's \code{status} column lets a cancelled stay
+leave the denominator; below it an import that kept incomplete enrolments
+reads a cancelled stay as completed and counts its procedures in. A dataset
+imported below that tier is refused with the same class, naming
+\code{calculate_department_data}.
+
 Where the findings hold codes the NeoIPC infectious-agent list lacks, a
 warning of class \code{neoipcr_unknown_infectious_agent_code} is raised once,
 as \code{\link[=calculate_reference_data]{calculate_reference_data()}} raises it. The result carries the versions
 of its tables' rate definitions as \code{\link[=calculate_reference_data]{calculate_reference_data()}} describes
 them.
+
+The result carries \code{ssi_rate_table}: the department's own surgical site
+infection rate of API design §13.10. Where \code{ref} is given, each row's interval
+follows §13.1.4 item 4's ladder: a row keeps its own design effect where it
+rests on 8 or more degrees of freedom; below that it widens its interval to at
+least the design effect the reference's \code{ssi_rate_table} stored for the row,
+or takes that effect outright where its own cannot be estimated, falling back
+to a design effect of 1 where the reference stores none.
+Without \code{ref} the table keeps each row's own design effect or 1, as
+\code{\link[=get_ssi_rate_table]{get_ssi_rate_table()}} does.
 }

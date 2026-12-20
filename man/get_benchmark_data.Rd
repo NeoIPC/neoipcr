@@ -64,6 +64,15 @@ dataset has a value in it are not joined. A dataset calculated before the
 datasets carried these stamps counts, for every table, as calculated under
 other definitions.
 
+The department's \code{ssi_rate_table} joins the reference's to the department's
+on the row's public triple (\code{row_kind}, \code{level}, \code{parent_group}). Like the
+other tables it is compared for stamps, and it is carried for a single
+non-reference dataset: the table sets one department's surgical site
+infection rates beside the reference's. Where the call holds more than one
+non-reference dataset, the slot is left out of the result entirely, with no
+entry in \code{not_comparable} and no warning: with more than one department
+there is no single department's table to carry.
+
 The joined antibiotic utilization table holds each side's count of
 patients given any antibiotic in \code{n_any_antibiotic}, the same in every
 row of that side, the rows backfilled from the other side included; a
