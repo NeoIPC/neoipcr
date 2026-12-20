@@ -1577,8 +1577,9 @@ table's whole-table entry wherever that entry states exactly the scope that row 
 overall row, whose scope the entry states, and the `Total` row of each per-agent detection-rate table, whose entry
 counts the departments and patients of the microbiologically confirmed infections that row divides. A node row's
 mark does not reach the entry, since those rows divide the in-tree infections only, and neither does an SSI depth
-row's: the entry states the overall row's scope, and §13.10.4 lets a depth row be withheld only while that row
-stands. A `Total` row of the §13.8.5 density tables
+row's: the entry states the overall row's scope, and §13.10.4 has a suppressed overall row withhold every row
+beneath it, which its depths ride; a depth is therefore withheld only together with its overall row, whose own
+mark takes the entry down. A `Total` row of the §13.8.5 density tables
 keeps it standing, since its entry counts every patient-day contributor while that row divides only what its category's
 leave-out lets stand; the §13.8.6 resistance-rate tables print no `Total` row.
 The slot takes no row of `metadata$rate_definitions` (§13.1.7): its counts describe the tables beside it, and

@@ -1188,10 +1188,11 @@ test_that("a dataset saved before the carry is refused where its entry still sta
 
 test_that("the backstop refuses a row mark whose table cannot name its entries", {
   # A table stored before it carried the column naming its per-row entries cannot
-  # say which contributors a mark reaches; the mark is refused rather than
-  # checked against nothing. The figures stand blanked, so only the missing
-  # column refuses. With the column present the same mark finds no entry holding
-  # a number and passes: the refusal is the missing column, not the mark.
+  # say which contributors a mark reaches; the mark is refused where the slot
+  # holds entries of the table, whose numbers the check could not find. The
+  # figures stand blanked, so only the missing column refuses. With the column
+  # present the same mark finds no entry holding a number and passes: the
+  # refusal is the missing column, not the mark.
   ds <- list(
     withheld = neoipcr:::withheld_mark(NULL, "ssi_rate_table",
                                        keys = c(row_kind = "overall")),
@@ -1199,11 +1200,43 @@ test_that("the backstop refuses a row mark whose table cannot name its entries",
       row_kind = "overall", level = NA_character_, parent_group = NA_character_,
       n_procedures = NA_integer_, n_ssi = NA_integer_),
     table_contributors = tibble::tibble(
-      table = character(), abr = character(), row = character(),
-      n_departments = integer(), n_patients = integer()))
+      table = "ssi_rate_table", abr = NA_character_, row = "overall",
+      n_departments = NA_integer_, n_patients = NA_integer_))
   expect_error(neoipcr:::.assert_withheld_cells_blank(ds),
                class = "neoipcr_withheld_value")
   ds$ssi_rate_table$row_id <- "overall"
+  expect_no_error(neoipcr:::.assert_withheld_cells_blank(ds))
+})
+
+test_that("the backstop passes a dataset that holds no entry of the marked table", {
+  # A dataset saved before the slot existed carries the marks and no
+  # `table_contributors` slot, and its table names no row: no entry can state a
+  # withheld number, so nothing stands and the mark passes — with 1 the slot
+  # absent, 2 with it holding no entry at all, and 3 with it holding entries of
+  # other tables only; shape 3 is what separates this from any slot with rows.
+  # NEOIPC-PERMANENT(dataset-format): see `.assert_withheld_cells_blank()`.
+  # The refusal of the missing column reaches only the datasets whose entries
+  # of the marked table the mark could leave holding a number.
+  ds <- list(
+    withheld = neoipcr:::withheld_mark(NULL, "ssi_rate_table",
+                                       keys = c(row_kind = "overall")),
+    ssi_rate_table = tibble::tibble(
+      row_kind = "overall", level = NA_character_, parent_group = NA_character_,
+      n_procedures = NA_integer_, n_ssi = NA_integer_))
+  expect_no_error(neoipcr:::.assert_withheld_cells_blank(ds))
+  ds$table_contributors <- tibble::tibble(
+    table = character(), abr = character(), row = character(),
+    n_departments = integer(), n_patients = integer())
+  expect_no_error(neoipcr:::.assert_withheld_cells_blank(ds))
+  ds$table_contributors <- tibble::tibble(
+    table = "usage_density_rate_table", abr = NA_character_, row = "total",
+    n_departments = NA_integer_, n_patients = NA_integer_)
+  expect_no_error(neoipcr:::.assert_withheld_cells_blank(ds))
+  # A damaged slot entry whose `table` is `NA` names no table and does not
+  # refuse the mark.
+  ds$table_contributors <- tibble::tibble(
+    table = NA_character_, abr = NA_character_, row = "total",
+    n_departments = NA_integer_, n_patients = NA_integer_)
   expect_no_error(neoipcr:::.assert_withheld_cells_blank(ds))
 })
 
@@ -1570,10 +1603,10 @@ test_that("a withheld row carries to the entry its own row names, in every poole
     held_str <- key_str(keyed_before[vapply(seq_len(nrow(keyed_before)),
       function(j) held(keyed_before[j, ]), logical(1)), ])
     # A sibling that held numbers must survive, or a whole-table blanking would
-    # pass for a per-row carry. A `whole_goes` target is itself not a survivor
-    # to keep standing: its entry may be the one that comes down with the
+    # pass for a per-row carry. The target is itself not a survivor to keep
+    # standing for any target: its entry may be the one that comes down with the
     # whole-table entry, and its blanking is pinned below.
-    survivors0 <- if (whole_goes) setdiff(held_str, tgt_str) else held_str
+    survivors0 <- setdiff(held_str, tgt_str)
     expect_true(length(survivors0) > 0L, info = slot)
     keys <- vapply(keys_cols,
       function(cn) as.character(tbl[[cn]][target]), character(1))

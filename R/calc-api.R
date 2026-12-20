@@ -1848,7 +1848,13 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
 #' except that a whole-row or whole-table mark of a pooled table reaches that
 #' table's contributors entries in `table_contributors` too (§13.1.6): its
 #' statement of who stands behind a figure withholds with the row whose figure it
-#' describes. A part coordinate widens nothing at all — it names one figure, which
+#' describes. A `Total` or overall row's figures also stand in the rows beneath it
+#' wherever those rows ride its counts, so a caller withholding that `Total` or
+#' overall row marks the rows beneath it too; a withheld row's contributors entry
+#' follows the marks on its own rows, not the `Total` or overall mark above them
+#' (a shared entry such as the exposed-patients table's, which two rows name, is
+#' blanked by either). A
+#' part coordinate widens nothing at all — it names one figure, which
 #' is no withheld row, so it carries no contributors mark and leaves the figure
 #' recoverable from the row's other columns wherever those carry it: a part mark on
 #' a count hides nothing on its own, and the caller marks the whole row when a
@@ -3392,7 +3398,9 @@ withheld_is_withheld <- function(index, table, part = "",
     # the table rests on that row's denominator (§13.1.4), so a withheld
     # overall row takes the table's own entry down beside its keyed one. A
     # depth row's mark does not: the entry states the overall row's scope,
-    # and §13.10.4 lets a depth row be withheld only while that row stands.
+    # and §13.10.4 has a suppressed overall row withhold every row beneath it,
+    # which its depths ride; the pipeline marks a depth only together with
+    # that row, whose own mark takes the entry down.
     # The per-agent tables' entry counts the departments and patients of every
     # microbiologically confirmed infection — the infections the Total row
     # (the table's one blank `node_id`) divides — so its mark carries too.
@@ -3531,10 +3539,19 @@ withheld_is_withheld <- function(index, table, part = "",
     # means (an index built by hand) still has to find the entry blank, so this
     # refuses the mark when the entry holds a number. A slot that lacks the column
     # naming its entries — a table written before it carried one — cannot name
-    # which entry the mark reaches, so it is refused here rather than passing a
-    # check that could find nothing to check.
+    # which entry the mark reaches; it is refused wherever the slot holds entries
+    # of the table, whose numbers the check could not find. A dataset holding no
+    # entry of the table — a file saved before the slot existed — has no entry
+    # that could state a withheld number, and passes; reading such a file is owed
+    # to a persisted artefact (NEOIPC-PERMANENT(dataset-format): a file on disk
+    # outlives the code that wrote it). An unvalidated slot can hold an `NA` in
+    # its `table` column; such an entry names no table and must not decide the
+    # test, hence `na.rm`.
     spec <- .contributors_row_of[[cell$table]]
-    if (!is.null(spec) && cell$part == "" && length(cell$keys)) {
+    contrib_tbl <- ds[["table_contributors"]]
+    has_entries <- is.data.frame(contrib_tbl) &&
+      any(contrib_tbl[["table"]] == cell$table, na.rm = TRUE)
+    if (!is.null(spec) && cell$part == "" && length(cell$keys) && has_entries) {
       slot_tbl <- ds[[cell$table]]
       if (is.data.frame(slot_tbl)) {
         needed <- c(spec$row, if (isTRUE(spec$abr)) "abr")

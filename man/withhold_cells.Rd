@@ -39,7 +39,13 @@ coordinate it is given and widens nothing to the wider row that would hide it,
 except that a whole-row or whole-table mark of a pooled table reaches that
 table's contributors entries in \code{table_contributors} too (§13.1.6): its
 statement of who stands behind a figure withholds with the row whose figure it
-describes. A part coordinate widens nothing at all — it names one figure, which
+describes. A \code{Total} or overall row's figures also stand in the rows beneath it
+wherever those rows ride its counts, so a caller withholding that \code{Total} or
+overall row marks the rows beneath it too; a withheld row's contributors entry
+follows the marks on its own rows, not the \code{Total} or overall mark above them
+(a shared entry such as the exposed-patients table's, which two rows name, is
+blanked by either). A
+part coordinate widens nothing at all — it names one figure, which
 is no withheld row, so it carries no contributors mark and leaves the figure
 recoverable from the row's other columns wherever those carry it: a part mark on
 a count hides nothing on its own, and the caller marks the whole row when a

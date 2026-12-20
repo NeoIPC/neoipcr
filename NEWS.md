@@ -180,11 +180,6 @@ section above it for the next changes.
   even for an absurd week: the completed week is multiplied by seven in double,
   whose day count never overflows to the `NA` that integer arithmetic produced
   near its ceiling, which emptied the cohort behind an integer-overflow warning.
-* `get_antibiotic_utilization_table()` and `calculate_department_data()` no longer
-  stop with a base-R error when a department's patient-days count is blank. They read
-  the blank as no denominator, as the tables that print the figures already do, so the
-  utilization rates carry an `NA` interval and the department's effective-patients
-  estimate is `NA` rather than an error.
 * A reference dataset now carries, beside its tables, the contributors of
   every pooled table (API design §13.1.6) in a `table_contributors` slot,
   keyed by `table`, `abr`, and `row`: the departments `n_departments` and the
