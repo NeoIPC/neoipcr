@@ -1969,6 +1969,19 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
   ) else list(), fn_name = fn_name)
 }
 
+# The stored-shape part of the cache keys whose values rest on the SSI rate
+# tables carrying `row_id`: the three table editions (the dataset edition, the
+# department edition, and the reference pair), the two intermediate frames, and
+# the `table_contributors` slot, which keys its SSI rate entries by that column.
+# The table keys already carry the surgical tag and the table's rate-definition
+# version; that version stays at its release-line value until the package is
+# tagged, so it cannot by itself retire a value stored under a shape that
+# changed after it was cached — the `row_id` column arrived after builds before
+# this part. The stored shape is read from here: change it whenever one of
+# these cached shapes changes, so a value stored under the old shape can never
+# answer a build that reads the new.
+.ssi_table_cache_layout <- "shape2"
+
 #' Get the table of surgical site infections per 100 surgical procedures
 #'
 #' The table of API design §13.10 for one dataset, unsuppressed: per
@@ -2026,9 +2039,11 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
   # table shares the surgical placement denominators) and their own version: a
   # change to the SSI rate definitions alone, which the surgical tag does not
   # carry, must retire the cached table so it never answers for a stamp that
-  # `metadata$rate_definitions` reports under a newer version.
+  # `metadata$rate_definitions` reports under a newer version. The layout part
+  # below retires it over the stored shape instead; see `.ssi_table_cache_layout`.
   cache_key <- paste0("ssi_rate_table.v", .surgical_definitions_version(),
-                      ".", rate_definition_versions[["ssi_rate_table"]])
+                      ".", rate_definition_versions[["ssi_rate_table"]],
+                      ".", .ssi_table_cache_layout)
   if (use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
@@ -2066,6 +2081,7 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
   # stored effect differs.
   cache_key <- paste0("ssi_rate_table.dept.v", .surgical_definitions_version(),
                       ".", rate_definition_versions[["ssi_rate_table"]],
+                      ".", .ssi_table_cache_layout,
                       ".", rlang::hash(reference_de[
                         c("row_kind", "level", "parent_group",
                           "design_effect")]))
@@ -2185,7 +2201,8 @@ get_ref_ssi_rate_table <- function(ref, use_cache = TRUE) {
   # under the key, so a table cached by any other shape can never answer here.
   cache_key <- paste0("ref_ssi_rate_table.pair.v",
                       .surgical_definitions_version(), ".",
-                      rate_definition_versions[["ssi_rate_table"]])
+                      rate_definition_versions[["ssi_rate_table"]],
+                      ".", .ssi_table_cache_layout)
   if (use_cache && !is.null(r <- get_cached(ref, cache_key)))
     return(r)
   tbl <- .ssi_rate_measures(ref, use_cache = use_cache, reference = TRUE) |>

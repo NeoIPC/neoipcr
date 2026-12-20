@@ -403,14 +403,16 @@ test_that("the reference accessor refuses a calculated dataset that lacks its ta
   expect_match(conditionMessage(cnd), "ssi_rate_table", fixed = TRUE)
 })
 
-test_that("the SSI rate cache keys name the surgical tag and the rate-definitions version", {
+test_that("the SSI rate cache keys name the surgical tag, the rate-definitions version and the layout", {
   # The cached tables must retire when the SSI rate definitions bump, so the
   # version joins the surgical tag in the key of the table and of the numerator
-  # cells it rebuilds from. The keys are asserted whole: a key that dropped the
-  # version must not pass a suffix match for one that carries it, and these
-  # exact keys go red the moment either part is missing or rises. The reference
-  # entry carries the builder's ".pair" shape mark, so its key names the pair it
-  # stores.
+  # cells it rebuilds from. The stored shape rides `.ssi_table_cache_layout`,
+  # which the shape-marked table keys carry: the numerator cells keep their own
+  # shape and keep no layout part. The keys are asserted whole: a key that
+  # dropped the version must not pass a suffix match for one that carries it,
+  # and these exact keys go red the moment either part is missing or rises. The
+  # reference entry carries the builder's ".pair" shape mark, so its key names
+  # the pair it stores.
   ds <- make_calc_test_ds()
   invisible(get_ssi_rate_table(ds, use_cache = TRUE))
   invisible(get_ref_ssi_rate_table(ds, use_cache = TRUE))
@@ -418,8 +420,10 @@ test_that("the SSI rate cache keys name the surgical tag and the rate-definition
                ls(ds$.cache), value = TRUE)
   versions <- paste0(".v", neoipcr:::.surgical_definitions_version(), ".",
                      neoipcr:::rate_definition_versions[["ssi_rate_table"]])
-  expected <- paste0(c("ssi_rate_table", "ssi_numerator_cells",
-                       "ref_ssi_rate_table.pair"), versions)
+  layout <- paste0(".", neoipcr:::.ssi_table_cache_layout)
+  expected <- c(paste0("ssi_rate_table", versions, layout),
+                paste0("ssi_numerator_cells", versions),
+                paste0("ref_ssi_rate_table.pair", versions, layout))
   expect_identical(sort(keys), sort(expected))
 })
 

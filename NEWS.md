@@ -202,9 +202,18 @@ section above it for the next changes.
   `withhold_cells()` coordinate blanks an entry's whole pair or, with part
   `n_patients`, the number of patients alone, so a report can state its
   departments while withholding its patients. A whole-row or whole-table mark of
-  a pooled table carries to its contributors entries beside the row's figures, so
-  a withheld row never leaves its entry standing, and a mark that leaves one
-  holding a number is refused (`neoipcr_withheld_value`). No benchmark joins the
+  a pooled table carries to its contributors entries beside the row's figures —
+  the table's own entry beside a withheld row goes with it wherever that entry
+  states the scope the row divides: the SSI rate table's overall row, and the
+  per-agent detection-rate tables' `Total` row, whose contributors are the
+  patients that row counts. The §13.8.5 density tables' `Total` rows keep the
+  entry, whose count of every patient-day contributor is wider than the row's
+  leave-out remainder. So a
+  withheld row never leaves an entry of its own scope standing, and a mark that
+  leaves one holding a number is refused (`neoipcr_withheld_value`). The SSI
+  rate table's cache keys carry a layout token, so a table cached before it
+  gained the `row_id` column that keys its row entries is computed again rather
+  than answered from the cache without that column. No benchmark joins the
   counts
   into a compared table; `get_benchmark_data()` carries the reference's frame
   unjoined under its name, withheld marks included, and now refuses a dataset

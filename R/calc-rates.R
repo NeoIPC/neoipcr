@@ -962,7 +962,10 @@ get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
 # pools it from; each table's own entry keeps the plain rule. The slot names no
 # department.
 .table_contributors <- function(x, use_cache = TRUE) {
-  cache_key <- "table_contributors"
+  # The slot keys its SSI rate rows by `row_id`, so it shares the tables'
+  # stored-shape part: a slot serialized before the tables carried that column
+  # must not answer a build that reads it from the table's rows.
+  cache_key <- paste0("table_contributors.", .ssi_table_cache_layout)
   if (use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
@@ -2442,7 +2445,8 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # dropped by the callers.
 .ssi_rate_row_frame <- function(x, use_cache = TRUE) {
   cache_key <- paste0("ssi_rate_row_frame.v", .surgical_definitions_version(),
-                      ".", rate_definition_versions[["ssi_rate_table"]])
+                      ".", rate_definition_versions[["ssi_rate_table"]],
+                      ".", .ssi_table_cache_layout)
   if (use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 
@@ -2498,7 +2502,8 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # procedures all left holds neither, as it holds no procedure.
 .ssi_rate_contributors <- function(x, use_cache = TRUE) {
   cache_key <- paste0("ssi_rate_contributors.v", .surgical_definitions_version(),
-                      ".", rate_definition_versions[["ssi_rate_table"]])
+                      ".", rate_definition_versions[["ssi_rate_table"]],
+                      ".", .ssi_table_cache_layout)
   if (use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
 

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-20 14:06+0100\n"
+"POT-Creation-Date: 2026-12-20 14:43+0100\n"
 "PO-Revision-Date: 2025-05-27 16:54+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -186,56 +186,68 @@ msgstr ""
 msgid "A withheld key value must be character, not %s."
 msgstr ""
 
-#: R/calc-api.R:3398
+#: R/calc-api.R:3426
 msgid ""
 "The withheld index is malformed: it is not the index the package writes."
 msgstr ""
 
-#: R/calc-api.R:3400
+#: R/calc-api.R:3428
 msgid "It is not a data frame."
 msgstr ""
 
-#: R/calc-api.R:3402
+#: R/calc-api.R:3430
 msgid "It has the columns %s."
 msgstr ""
 
-#: R/calc-api.R:3404
+#: R/calc-api.R:3432
 msgid "A withheld index has %s."
 msgstr ""
 
-#: R/calc-api.R:3409
+#: R/calc-api.R:3437
 msgid ""
 "The withheld index is malformed: a marked cell has no coordinate, table, or "
 "part."
 msgstr ""
 
-#: R/calc-api.R:3410
+#: R/calc-api.R:3438
 msgid "A row is missing `cell`, `table`, or `part`."
 msgstr ""
 
-#: R/calc-api.R:3411
+#: R/calc-api.R:3439
 msgid ""
 "`withheld_mark()` records all three, so a stored index that lost one was "
 "edited or damaged after it was written."
 msgstr ""
 
-#: R/calc-api.R:3479
+#: R/calc-api.R:3507
 msgid ""
 "The calculated dataset still holds a value under the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:3481
+#: R/calc-api.R:3509
 msgid ""
 "Drop the stale coordinate from the dataset's `withheld` index, or "
 "recalculate the dataset and blank the cell with `withhold_cells()`."
 msgstr ""
 
-#: R/calc-api.R:3496
+#: R/calc-api.R:3528
+msgid ""
+"The withheld coordinate of %s cannot be checked against the dataset's "
+"`table_contributors` entries: the table carries no %s column to name its row."
+msgstr ""
+
+#: R/calc-api.R:3531
+msgid ""
+"Recalculate the dataset, or drop the stale coordinate from the dataset's "
+"`withheld` index."
+msgstr ""
+
+#: R/calc-api.R:3543
 msgid ""
 "The withheld coordinate of %s leaves its contributors entry holding a number."
 msgstr ""
 
-#: R/calc-api.R:3498
+#: R/calc-api.R:3545
 msgid ""
 "A whole-row or whole-table mark reaches the dataset's `table_contributors` "
 "entries; drop the stale coordinate from the dataset's `withheld` index, or "
@@ -324,11 +336,11 @@ msgstr "Sonstige"
 msgid "Not yet categorized"
 msgstr "Noch nicht kategorisiert"
 
-#: R/calc-tables.R:454 R/calc-tables.R:2154
+#: R/calc-tables.R:454 R/calc-tables.R:2170
 msgid "The calculated dataset has no table %s."
 msgstr ""
 
-#: R/calc-tables.R:456 R/calc-tables.R:2156
+#: R/calc-tables.R:456 R/calc-tables.R:2172
 msgid ""
 "It was calculated by a version of neoipcr that did not compute this table; "
 "calculate it again from its raw dataset."
@@ -345,27 +357,27 @@ msgid ""
 "miscount it."
 msgstr ""
 
-#: R/calc-tables.R:2444
+#: R/calc-tables.R:2461
 msgid "%s must be a data frame."
 msgstr ""
 
-#: R/calc-tables.R:2449
+#: R/calc-tables.R:2466
 msgid "%s lacks a required column:"
 msgstr ""
 
-#: R/calc-tables.R:2451
+#: R/calc-tables.R:2468
 msgid "%s lacks required columns:"
 msgstr ""
 
-#: R/calc-tables.R:2455
+#: R/calc-tables.R:2472
 msgid "%s and %s must be %s columns."
 msgstr ""
 
-#: R/calc-tables.R:2458
+#: R/calc-tables.R:2475
 msgid "Every window needs %s, with neither date missing."
 msgstr ""
 
-#: R/calc-tables.R:2461
+#: R/calc-tables.R:2478
 msgid "Every window must have a non-missing %s."
 msgstr ""
 

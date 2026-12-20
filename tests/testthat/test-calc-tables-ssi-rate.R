@@ -630,3 +630,72 @@ test_that("get_ssi_rate_table computes on a genuine pseudonymized-enrolment impo
   expect_identical(unname(overall$n_procedures), 3L)
   expect_identical(unname(overall$n_ssi), 1L)
 })
+
+test_that("an SSI table cached before the row ids is computed again", {
+  # The contributors' keyed entries pin the SSI rate table's rows by their
+  # `row_id`, a column builds before them did not carry (§13.1.6). A table
+  # cached by such a build must not answer a build that needs the column: the
+  # SSI cache keys carry `.ssi_table_cache_layout`, which retired the
+  # pre-`row_id` shape while the rate-definitions version stayed at its
+  # release-line value. The stale frames are seeded as a build of the old
+  # shape left them, under the keys without that part, and every edition
+  # answers with the recomputed table.
+  ds <- make_ssi_min_ds(
+    code = c(rep("PAK.FC.AA", 9L), rep("PAM.MK.AA", 13L)),
+    department = c(rep(1L, 6L), rep(2L, 3L), rep(1L, 3L), rep(2L, 6L),
+                   rep(3L, 4L)),
+    ssi_cases = c(1L, 2L, 13L))
+  def_ver <- neoipcr:::.surgical_definitions_version()
+  # The rate-definitions version the old build put in its keys, read rather
+  # than hard-coded so the stale keys stay real if that version rises.
+  rate_ver <- neoipcr:::rate_definition_versions[["ssi_rate_table"]]
+
+  full <- get_ssi_rate_table(ds, use_cache = FALSE)
+  expect_true("row_id" %in% names(full))
+  ds$.cache[[paste0("ssi_rate_table.v", def_ver, ".", rate_ver)]] <-
+    full[, setdiff(names(full), "row_id")]
+  expect_identical(get_ssi_rate_table(ds, use_cache = TRUE), full)
+
+  # The reference edition caches a pair — the table beside its withheld
+  # coordinates — so the stale entry is that pair as the old build wrote it,
+  # with the table's `row_id` taken out.
+  ref_full <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  expect_true("row_id" %in% names(ref_full))
+  pair_key <- grep("^ref_ssi_rate_table\\.pair", ls(ds$.cache), value = TRUE)
+  expect_length(pair_key, 1L)
+  stale_pair <- ds$.cache[[pair_key]]
+  stale_pair$table <- stale_pair$table[, setdiff(names(stale_pair$table),
+                                                  "row_id")]
+  ds$.cache[[paste0("ref_ssi_rate_table.pair.v", def_ver, ".", rate_ver)]] <- stale_pair
+  expect_identical(get_ref_ssi_rate_table(ds, use_cache = TRUE), ref_full)
+
+  # The department edition caches on the department dataset, keyed by the
+  # version beside a hash of the reference's stored effects; the version
+  # part stands for this edition too, so a pre-`row_id` entry can never
+  # answer here either.
+  dept_ds <- make_ssi_department_ds()
+  ref_ds <- calculate_reference_data(make_ssi_network_ds(), use_cache = FALSE)
+  dept_full <- calculate_department_data(dept_ds, use_cache = FALSE,
+                                         ref = ref_ds)$ssi_rate_table
+  expect_true("row_id" %in% names(dept_full))
+  ref_de <- get_ref_ssi_rate_table(ref_ds, use_cache = FALSE)
+  dept_ds$.cache[[paste0(
+    "ssi_rate_table.dept.v", def_ver, ".", rate_ver, ".",
+    rlang::hash(ref_de[c("row_kind", "level", "parent_group",
+                         "design_effect")]))]] <-
+    dept_full[, setdiff(names(dept_full), "row_id")]
+  returned <- calculate_department_data(dept_ds, use_cache = TRUE, ref = ref_ds)
+  expect_true("row_id" %in% names(returned$ssi_rate_table))
+
+  # The contributors slot keys its SSI rate entries by `row_id` too, so it
+  # shares the stored-shape part: a slot as a build before the column wrote
+  # it, with no row-keyed SSI entries, must not answer the fresh tables whose
+  # withheld rows look their entries up by that column.
+  slot_full <- neoipcr:::.table_contributors(ds, use_cache = FALSE)
+  expect_true(any(slot_full$table == "ssi_rate_table" &
+                    !is.na(slot_full$row)))
+  ds$.cache[["table_contributors"]] <-
+    slot_full[!(slot_full$table == "ssi_rate_table" & !is.na(slot_full$row)), ]
+  again <- neoipcr:::.table_contributors(ds, use_cache = TRUE)
+  expect_identical(again, slot_full)
+})

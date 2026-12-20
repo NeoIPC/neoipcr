@@ -52,7 +52,8 @@ test_that("a reference dataset carries the contributors of its pooled tables", {
       infectious_agent_resistance_rate_ontology_table = as.character(tbl$node_id),
       abr_infection_rate_table = as.character(tbl$node_id),
       abr_infection_rate_ontology_table = as.character(tbl$node_id),
-      stop("printed_keys: no key column mapped for ", slot))
+      rlang::abort(paste0("printed_keys: no key column mapped for ", slot),
+                   .internal = TRUE))
     row <- if (identical(slot, "antibiotic_utilization_table"))
       ifelse(is.na(row), "no_atc_group", row) else ifelse(is.na(row), "Total", row)
     abr <- if (slot %in% c("infectious_agent_resistance_rate_table",
@@ -114,6 +115,36 @@ test_that("the per-row entries of the shared-frame tables carry the counted numb
   }
 })
 
+test_that("the shared-frame tables key their rows by their own denominator's frame", {
+  # `make_calc_test_ds()` cannot tell these tables' frames apart: its day and
+  # population contributors are the same two departments and three patients, so
+  # a row entry built over either frame reads the same. The contributor-families
+  # fixture separates them — seven patients over the population, five of them
+  # over the day frame with the two zero-day stays left out — so the incidence
+  # density table's rows must carry the day frame and the exposed-patients and
+  # surgery tables' rows the population, each table its own. A row entry built
+  # over another table's frame goes red here whatever the counts happen to be.
+  contrib <- calculate_reference_data(make_contributor_families_test_ds(),
+                                      use_cache = FALSE)$table_contributors
+  keyed <- function(slot) contrib[contrib$table == slot & !is.na(contrib$row), ]
+  density <- keyed("incidence_density_rate_table")
+  exposed <- keyed("patients_exposed_table")
+  surgery <- keyed("surgery_rate_table")
+  expect_true(nrow(density) > 0L)
+  expect_true(nrow(exposed) > 0L)
+  expect_true(nrow(surgery) > 0L)
+  expect_true(all(density$n_departments == 3L) &&
+                all(density$n_patients == 5L))
+  expect_true(all(exposed$n_departments == 3L) &&
+                all(exposed$n_patients == 7L))
+  expect_true(all(surgery$n_departments == 3L) &&
+                all(surgery$n_patients == 7L))
+  # The frames stand apart on this fixture: five day-frame patients beside
+  # seven population-frame ones. Compared over the tables' distinct counts,
+  # so the unequal row counts of the two tables cannot recycle.
+  expect_false(any(unique(density$n_patients) %in% unique(exposed$n_patients)))
+})
+
 # The rows of the SSI rate table that a calculated dataset withholds, read from
 # the dataset's own `withheld` index: every whole-row mark names its row frame
 # entry through its key columns, matched as `.withheld_blank_cell` matches them,
@@ -147,7 +178,9 @@ test_that("the SSI rate table's slot entries carry its per-scope counts", {
   # reference pipeline withholds the cells below the minimum on its own (§13.10.4)
   # and the carry of §13.1.6 blanks the contributors of every row a mark reaches:
   # the slot equals the helper wherever no mark reaches, counted rows included, and
-  # holds `NA` wherever one does. On the shared fixture every row with procedures
+  # holds `NA` wherever one does. The table's own entry states the overall row's
+  # counts, the table's widest denominator, so a mark reaching that row takes it
+  # down too (§13.11.2). On the shared fixture every row with procedures
   # is withheld; the second fixture keeps the overall row and its depths open over
   # 22 procedures while the two groups with procedures stay below the minimum, so
   # the equality branch meets standing counts and the blanked rows stand in one
@@ -163,8 +196,14 @@ test_that("the SSI rate table's slot entries carry its per-scope counts", {
     # The reference pipeline records every withheld SSI cell with all three
     # key columns, so no whole-table mark reaches these datasets.
     expect_false(marks$whole_table)
-    expect_identical(c(whole$n_departments, whole$n_patients),
-                     c(overall$n_departments, overall$n_patients))
+    # The table's own entry states the overall row's counts, its widest
+    # denominator, so §13.11.2 withholds it with that row: blank where a mark
+    # reaches the overall row, standing on the row's counts where none does.
+    overall_marked <- "overall" %in% marks$keyed
+    expect_identical(
+      c(whole$n_departments, whole$n_patients),
+      if (overall_marked) c(NA_integer_, NA_integer_) else
+        c(overall$n_departments, overall$n_patients))
     keyed <- ssi[!is.na(ssi$row), ]
     # Same rows in the same order, each carrying its scope's two counts where
     # no withheld coordinate reaches it, blanked where one does.
@@ -185,6 +224,136 @@ test_that("the SSI rate table's slot entries carry its per-scope counts", {
     department = c(rep(1L, 6L), rep(2L, 3L), rep(1L, 3L), rep(2L, 6L),
                    rep(3L, 4L)),
     ssi_cases = c(1L, 2L, 13L)))
+})
+
+test_that("a withheld SSI overall row takes the table's own entry down with it", {
+  # The whole-table entry of the SSI rate table states the overall row's counts
+  # (§13.1.6), so §13.11.2 carries a whole-row mark of that row to the table's
+  # own entry beside the keyed one. The fixture keeps the overall row and its
+  # depths open, so only the coordinate here reaches them; a mark of a depth
+  # row leaves the table's own entry standing, which keeps the carry bound to
+  # the overall row instead of blanking the entry on every withheld SSI row.
+  open_ssi_ds <- function() make_ssi_min_ds(
+    code = c(rep("PAK.FC.AA", 9L), rep("PAM.MK.AA", 13L)),
+    department = c(rep(1L, 6L), rep(2L, 3L), rep(1L, 3L), rep(2L, 6L),
+                   rep(3L, 4L)),
+    ssi_cases = c(1L, 2L, 13L))
+  res <- calculate_reference_data(open_ssi_ds(), use_cache = FALSE)
+  slot_of <- function(ds, rows)
+    ds$table_contributors[
+      ds$table_contributors$table == "ssi_rate_table" &
+        ds$table_contributors$row %in% rows, ]
+  open <- slot_of(res, c(NA, "overall"))
+  expect_identical(nrow(open), 2L)
+  expect_false(any(is.na(open$n_departments)))
+  expect_false(any(is.na(open$n_patients)))
+
+  marked <- withhold_cells(res, "ssi_rate_table", keys = c(row_kind = "overall"))
+  hit <- slot_of(marked, c(NA, "overall"))
+  expect_identical(hit$n_departments, c(NA_integer_, NA_integer_))
+  expect_identical(hit$n_patients, c(NA_integer_, NA_integer_))
+  # The withheld overall row keeps its own figures blanked, so the mark took
+  # the entry down beside the row, not the row to the entry.
+  overall_row <- marked$ssi_rate_table[marked$ssi_rate_table$row_kind == "overall", ]
+  expect_true(all(is.na(overall_row[c("n_ssi", "ci_lower", "ci_upper")])))
+
+  depth_marked <- withhold_cells(res, "ssi_rate_table", keys = c(row_kind = "depth"))
+  depth_rows <- depth_marked$ssi_rate_table$row_id[
+    depth_marked$ssi_rate_table$row_kind == "depth"]
+  expect_gt(length(depth_rows), 0L)
+  depth_hit <- depth_marked$table_contributors[
+    depth_marked$table_contributors$table == "ssi_rate_table" &
+      depth_marked$table_contributors$row %in% depth_rows, ]
+  expect_gt(nrow(depth_hit), 0L)
+  expect_true(all(is.na(depth_hit$n_departments)))
+  stand <- slot_of(depth_marked, c(NA, "overall"))
+  expect_false(any(is.na(stand$n_departments)))
+  expect_false(any(is.na(stand$n_patients)))
+})
+
+test_that("a withheld Total row takes a per-agent table's own entry down with it", {
+  # §13.1.6: the whole-table entry goes with a withheld row where it counts the
+  # same units that row divides. The per-agent tables' whole-table entry counts
+  # the departments and patients of every microbiologically confirmed infection
+  # (`n_confirmed_departments` and `n_confirmed_patients` in
+  # `.table_contributors()`), the very infections the Total row divides, so a
+  # mark of that Total row — the table's one blank `node_id` — takes the whole-
+  # table entry down beside the keyed "Total" one. A withheld node row leaves
+  # it standing (test 2 below): the node rows divide the in-tree infections
+  # only, fewer units than the entry counts. `make_sec_bsi_departments_test_ds`
+  # holds both per-agent tables with the Total row standing before the mark.
+  cols <- c("n_departments", "n_patients")
+  for (slot in c("infectious_agent_detection_rate_per_agent_table",
+                 "infectious_agent_detection_rate_per_agent_ontology_table")) {
+    ref <- calculate_reference_data(make_sec_bsi_departments_test_ds(),
+                                    use_cache = FALSE)
+    tbl <- ref[[slot]]
+    total_i <- which(is.na(tbl$node_id))
+    expect_length(total_i, 1L)
+    keys_cols <- neoipcr:::.withheld_slot_keys(slot)
+    keys <- vapply(keys_cols,
+                   function(cn) as.character(tbl[[cn]][total_i]), character(1))
+    before <- ref$table_contributors
+    whole_before <- before[before$table == slot & is.na(before$row), ]
+    keyed_before <- before[before$table == slot & !is.na(before$row), ]
+    # The whole-table entry and every keyed entry, the Total row included, must
+    # hold numbers before the mark, or a blank below proves nothing.
+    expect_true(nrow(whole_before) == 1L && !any(is.na(unlist(whole_before[cols]))))
+    expect_false(any(is.na(unlist(keyed_before[cols]))))
+    # The whole-table entry must state the Total row's counts before the mark —
+    # the same departments and patients the Total row divides — or the carry
+    # below would be a blanking without a shared scope to justify it.
+    expect_identical(
+      unname(unlist(whole_before[cols])),
+      unname(unlist(keyed_before[keyed_before$row == "Total", cols])))
+    after <- withhold_cells(ref, slot, keys = keys)$table_contributors
+    keyed <- after[after$table == slot & !is.na(after$row), ]
+    # The Total row's own keyed entry blanks: the mark reached that row, not a
+    # whole-table mark. Every other keyed entry stands, so the blanking is
+    # bounded by the mark.
+    total_hit <- keyed[keyed$row == "Total", ]
+    expect_true(nrow(total_hit) == 1L && all(is.na(unlist(total_hit[cols]))))
+    others <- keyed[keyed$row != "Total", ]
+    expect_gt(nrow(others), 0L)
+    expect_false(any(is.na(unlist(others[cols]))))
+    # The table's own entry goes with it.
+    whole <- after[after$table == slot & is.na(after$row), ]
+    expect_true(nrow(whole) == 1L && all(is.na(unlist(whole[cols]))))
+  }
+})
+
+test_that("a withheld node row leaves a per-agent table's own entry standing", {
+  # Test 1 of §13.1.6's per-agent case is the carry; this is its bound. The
+  # node rows divide the in-tree infections, which the whole-table entry does
+  # not count, so a node row's mark reaches its own keyed entry only: the
+  # table's own entry and the keyed "Total" one stand.
+  cols <- c("n_departments", "n_patients")
+  for (slot in c("infectious_agent_detection_rate_per_agent_table",
+                 "infectious_agent_detection_rate_per_agent_ontology_table")) {
+    ref <- calculate_reference_data(make_sec_bsi_departments_test_ds(),
+                                    use_cache = FALSE)
+    tbl <- ref[[slot]]
+    keyed <- ref$table_contributors[
+      ref$table_contributors$table == slot &
+        !is.na(ref$table_contributors$row) &
+        ref$table_contributors$row != "Total", ]
+    expect_gt(nrow(keyed), 0L)
+    node_id <- keyed$row[[1]]
+    node_i <- which(!is.na(tbl$node_id) & as.character(tbl$node_id) == node_id)
+    expect_true(length(node_i) >= 1L)
+    keys_cols <- neoipcr:::.withheld_slot_keys(slot)
+    keys <- vapply(keys_cols,
+                   function(cn) as.character(tbl[[cn]][node_i[[1]]]), character(1))
+    after <- withhold_cells(ref, slot, keys = keys)$table_contributors
+    node_hit <- after[after$table == slot & !is.na(after$row) &
+                        after$row == node_id, ]
+    expect_identical(nrow(node_hit), 1L)
+    expect_true(all(is.na(unlist(node_hit[cols]))))
+    stand <- after[after$table == slot &
+                     (is.na(after$row) | after$row == "Total"), ]
+    expect_gt(nrow(stand), 0L)
+    expect_false(any(is.na(unlist(stand[cols]))))
+  }
 })
 
 test_that("a coordinate naming part of a row's key blanks every row it matches", {
@@ -941,16 +1110,23 @@ test_that("the contributors stay out of the rate-definition stamps and join no b
   expect_gt(length(usage), 1L)
   expect_true(all(is.na(carried$n_patients[usage])))
   # The reference's own disclosure-control marks blank the keyed SSI entries
-  # through the carry of §13.1.6: outside the usage table the blanked patients
-  # are exactly the withheld SSI rows, and those rows hold the carried frame's
-  # only blanked departments — the carry blanks both columns, nothing else.
+  # through the carry of §13.1.6, and the table's whole entry beside them once
+  # the overall row is among the withheld rows — the whole entry states that
+  # row's scope. Outside the usage table the blanked patients are exactly the
+  # withheld SSI rows and the whole entry, and those rows hold the carried
+  # frame's only blanked departments — the carry blanks both columns, nothing
+  # else.
   ssi_marks <- ssi_withheld_rows(ref_ds, ref)
   expect_false(ssi_marks$whole_table)
+  expect_true("overall" %in% ssi_marks$keyed)
   ssi_keyed <- which(carried$table == "ssi_rate_table" & !is.na(carried$row) &
                       carried$row %in% ssi_marks$keyed)
+  ssi_whole <- which(carried$table == "ssi_rate_table" & is.na(carried$row))
   expect_gt(length(ssi_keyed), 0L)
-  expect_identical(which(is.na(carried$n_patients)), sort(c(usage, ssi_keyed)))
-  expect_identical(which(is.na(carried$n_departments)), ssi_keyed)
+  expect_identical(which(is.na(carried$n_patients)),
+                   sort(c(usage, ssi_keyed, ssi_whole)))
+  expect_identical(which(is.na(carried$n_departments)),
+                   sort(c(ssi_keyed, ssi_whole)))
   # A stale mark: the frame the dataset carries was computed again after the
   # mark was set and still holds its numbers, the way a dataset serialized
   # around a mark can. The benchmark blanks it all the same on its way out,
@@ -966,11 +1142,36 @@ test_that("the contributors stay out of the rate-definition stamps and join no b
   expect_true(all(is.na(carried$n_patients[usage])))
   # The re-blanking of the stale frame leaves the control's own blanked rows
   # untouched: the same rows stand blanked as above, located again in this
-  # pass's own frame.
+  # pass's own frame — the overall row's carry to the whole-table entry rides
+  # in the re-blanking as it did in the original mark.
   ssi_keyed <- which(carried$table == "ssi_rate_table" & !is.na(carried$row) &
                       carried$row %in% ssi_marks$keyed)
-  expect_identical(which(is.na(carried$n_patients)), sort(c(usage, ssi_keyed)))
-  expect_identical(which(is.na(carried$n_departments)), ssi_keyed)
+  ssi_whole <- which(carried$table == "ssi_rate_table" & is.na(carried$row))
+  expect_identical(which(is.na(carried$n_patients)),
+                   sort(c(usage, ssi_keyed, ssi_whole)))
+  expect_identical(which(is.na(carried$n_departments)),
+                   sort(c(ssi_keyed, ssi_whole)))
+})
+
+test_that("the backstop refuses a row mark whose table cannot name its entries", {
+  # A table stored before it carried the column naming its per-row entries cannot
+  # say which contributors a mark reaches; the mark is refused rather than
+  # checked against nothing. The figures stand blanked, so only the missing
+  # column refuses. With the column present the same mark finds no entry holding
+  # a number and passes: the refusal is the missing column, not the mark.
+  ds <- list(
+    withheld = neoipcr:::withheld_mark(NULL, "ssi_rate_table",
+                                       keys = c(row_kind = "overall")),
+    ssi_rate_table = tibble::tibble(
+      row_kind = "overall", level = NA_character_, parent_group = NA_character_,
+      n_procedures = NA_integer_, n_ssi = NA_integer_),
+    table_contributors = tibble::tibble(
+      table = character(), abr = character(), row = character(),
+      n_departments = integer(), n_patients = integer()))
+  expect_error(neoipcr:::.assert_withheld_cells_blank(ds),
+               class = "neoipcr_withheld_value")
+  ds$ssi_rate_table$row_id <- "overall"
+  expect_no_error(neoipcr:::.assert_withheld_cells_blank(ds))
 })
 
 test_that(".assert_benchmark_cells_blank refuses a benchmark whose carried contributors frame shows a marked figure", {
@@ -1277,7 +1478,8 @@ test_that("the completeness and per-infection-type rows count their patients, no
     infectious_agent_resistance_rate_table = "node_id",
     infectious_agent_resistance_rate_ontology_table = "node_id",
     antibiotic_utilization_table = "row_id",
-    stop(".contrib_key_of_test: no row column stated for ", slot))
+    rlang::abort(paste0(".contrib_key_of_test: no row column stated for ", slot),
+                 .internal = TRUE))
   na_row <- switch(slot,
     infectious_agent_detection_rate_per_agent_table = "Total",
     infectious_agent_detection_rate_per_agent_ontology_table = "Total",
@@ -1305,8 +1507,10 @@ test_that("a withheld row carries to the entry its own row names, in every poole
   # table it withholds one ordinary data row — whose own entry blanks while its
   # siblings and the whole-table entry stand — pinning the row-id column and, for
   # the `abr` tables, the resistance category paired beside it; and where the table
-  # has a blank row id standing for a token (a per-agent total, a codeless
-  # antibiotic row), it withholds that row too, pinning the token substitution. A
+  # has a blank row id standing for a token, it withholds that row too, pinning
+  # the token substitution (the antibiotic codeless row and the density
+  # tables' Total row; the per-agent Total row goes through the carry branch
+  # below). A
   # map that reads `cond` without `abr`, or the antibiotic codeless row without its
   # `no_atc_group` token, matches no keyed entry and leaves the target standing.
   ref <- calculate_reference_data(make_calc_test_ds(), use_cache = FALSE)
@@ -1321,8 +1525,11 @@ test_that("a withheld row carries to the entry its own row names, in every poole
   }
   # Withhold the data row `target` of `slot` whole: its own entry blanks, every
   # keyed entry that held numbers before still does (the target apart), and the
-  # whole-table entry stands.
-  check_target <- function(slot, tbl, target) {
+  # whole-table entry keeps the state it arrived in — except where
+  # §13.1.6's carry reaches it, which the caller names by `whole_goes`: the
+  # target is then a row whose scope the whole-table entry states, and both the
+  # entry and the row's own entry blank.
+  check_target <- function(slot, tbl, target, whole_goes = FALSE) {
     keys_cols <- neoipcr:::.withheld_slot_keys(slot)
     key <- .contrib_key_of_test(slot, tbl[target, , drop = FALSE])
     tgt_str <- key_str(list(table = slot, abr = key$abr, row = key$row))
@@ -1330,15 +1537,18 @@ test_that("a withheld row carries to the entry its own row names, in every poole
     held_str <- key_str(keyed_before[vapply(seq_len(nrow(keyed_before)),
       function(j) held(keyed_before[j, ]), logical(1)), ])
     # A sibling that held numbers must survive, or a whole-table blanking would
-    # pass for a per-row carry.
-    expect_true(length(setdiff(held_str, tgt_str)) > 0L, info = slot)
+    # pass for a per-row carry. A `whole_goes` target is itself not a survivor
+    # to keep standing: its entry may be the one that comes down with the
+    # whole-table entry, and its blanking is pinned below.
+    survivors0 <- if (whole_goes) setdiff(held_str, tgt_str) else held_str
+    expect_true(length(survivors0) > 0L, info = slot)
     keys <- vapply(keys_cols,
       function(cn) as.character(tbl[[cn]][target]), character(1))
     after <- withhold_cells(ref, slot, keys = keys)$table_contributors
     keyed_after <- after[after$table == slot & !is.na(after$row), ]
     tgt <- keyed_after[key_str(keyed_after) == tgt_str, ]
     expect_true(nrow(tgt) == 1L && all(is.na(unlist(tgt[cols]))), info = slot)
-    survivors <- setdiff(held_str, tgt_str)
+    survivors <- setdiff(survivors0, tgt_str)
     survivor_rows <- keyed_after[key_str(keyed_after) %in% survivors, ]
     # Each survivor is a distinct keyed entry, so a missing or blanked one fails:
     # the row count pins that none were dropped, and `held` that none were blanked.
@@ -1346,14 +1556,25 @@ test_that("a withheld row carries to the entry its own row names, in every poole
                   all(vapply(seq_len(nrow(survivor_rows)),
                     function(j) held(survivor_rows[j, ]), logical(1))), info = slot)
     whole <- after[after$table == slot & is.na(after$row), ]
-    expect_true(nrow(whole) == 1L && held(whole), info = slot)
+    expect_true(nrow(whole) == 1L, info = slot)
+    # The entry keeps whatever it arrived with and comes down only under the
+    # carry: this fixture's SSI rate table entry arrives blank, because the
+    # calculation already carries its suppressed overall row.
+    whole_arrived <- held(cc[cc$table == slot & is.na(cc$row), ])
+    expect_identical(held(whole), whole_arrived && !whole_goes, info = slot)
   }
   for (slot in names(neoipcr:::.contributors_row_of)) {
     tbl <- ref[[slot]]
     # The whole-table entry and the target rows must hold numbers before the mark,
-    # or a blank below proves nothing.
+    # or a blank below proves nothing — except in the SSI rate table, where this
+    # fixture suppresses the overall row at calculation, so the carry of §13.1.4
+    # leaves the whole-table entry already blanked when it arrives (its own test
+    # above pins that blanking and the withheld row behind it).
     whole_before <- entry_of(slot, list(row = NA, abr = NA))
-    expect_true(nrow(whole_before) == 1L && held(whole_before), info = slot)
+    if (identical(slot, "ssi_rate_table"))
+      expect_true(nrow(whole_before) == 1L && !held(whole_before), info = slot)
+    else
+      expect_true(nrow(whole_before) == 1L && held(whole_before), info = slot)
     blank_i_raw <- vapply(seq_len(nrow(tbl)),
       function(i) .contrib_key_of_test(slot, tbl[i, , drop = FALSE])$blank, logical(1))
     held_row <- vapply(seq_len(nrow(tbl)), function(i) {
@@ -1361,19 +1582,47 @@ test_that("a withheld row carries to the entry its own row names, in every poole
       nrow(e) == 1L && held(e)
     }, logical(1))
     data_i <- which(!blank_i_raw & held_row)
+    # A withheld Total row of a per-agent table takes the table's own entry
+    # down with it (§13.1.6: the entry counts the patients of the infections
+    # the Total row divides), so the Total row is withheld as a `whole_goes`
+    # target here and every other keyed entry must stand; a withheld node row
+    # keeps the entry (its own test above). The SSI overall row is excluded
+    # from the targets here: its mark carries to the entry whose scope it is,
+    # the fixture suppresses that row at calculation, and both its carry and
+    # its bound are the tests above. The density tables' Total rows keep the
+    # entry standing: their entry counts every patient-day contributor, while
+    # their Total row divides only what the §13.8.5 leave-out of that
+    # resistance category lets stand.
+    if (identical(slot, "ssi_rate_table")) {
+      data_i <- data_i[tbl$row_id[data_i] != "overall"]
+    }
     expect_true(length(data_i) > 0L, info = slot)
     check_target(slot, tbl, data_i[[1]])
+    if (slot %in% c("infectious_agent_detection_rate_per_agent_table",
+                    "infectious_agent_detection_rate_per_agent_ontology_table")) {
+      total_i <- intersect(which(is.na(tbl$node_id)), which(held_row))
+      expect_true(length(total_i) == 1L, info = slot)
+      check_target(slot, tbl, total_i, whole_goes = TRUE)
+    }
     token_i <- which(blank_i_raw & held_row)
+    if (slot %in% c("infectious_agent_detection_rate_per_agent_table",
+                    "infectious_agent_detection_rate_per_agent_ontology_table"))
+      token_i <- setdiff(token_i, which(is.na(tbl$node_id)))
     if (length(token_i) > 0L)
       check_target(slot, tbl, token_i[[1]])
     # A token a table's map declares must stand for a real blank row id the table
-    # holds, keyed by the token and carrying an entry (a `token_i` row); a table
-    # that declares a token but holds no such row never runs the token branch, so
-    # map and helper would agree on a substitution nothing exercises. The map's
-    # declaration is read here for its presence alone; the token's value stays the
-    # helper's, so this pins coverage without re-deriving the key from the map.
+    # holds, keyed by the token and carrying an entry; a table that declares a
+    # token but holds no such row never runs the token branch, so map and helper
+    # would agree on a substitution nothing exercises. The per-agent tables'
+    # token row is the Total, withheld as the `whole_goes` target above. The
+    # map's declaration is read here for its presence alone; the token's value
+    # stays the helper's, so this pins coverage without re-deriving the key.
+    token_rows <- which(blank_i_raw & held_row)
+    if (slot %in% c("infectious_agent_detection_rate_per_agent_table",
+                    "infectious_agent_detection_rate_per_agent_ontology_table"))
+      token_rows <- intersect(token_rows, which(is.na(tbl$node_id)))
     if (!is.null(neoipcr:::.contributors_row_of[[slot]]$na_row))
-      expect_true(length(token_i) > 0L,
+      expect_true(length(token_rows) > 0L,
                   info = paste(slot, "declares a token but holds no blank row keyed by it"))
   }
 })

@@ -3329,6 +3329,12 @@ withheld_is_withheld <- function(index, table, part = "",
   spec <- .contributors_row_of[[table]]
   if (is.null(spec))
     return(NULL)
+  # A slot written before the table carried the column naming its entries names
+  # no row, as it cannot locate one; the mark itself is refused by
+  # `.assert_withheld_cells_blank()` before that could pass unchecked.
+  needed <- c(spec$row, if (isTRUE(spec$abr)) "abr")
+  if (any(!needed %in% names(row)))
+    return(NULL)
   value <- row[[spec$row]]
   value <- if (is.na(value) && !is.null(spec$na_row)) spec$na_row else as.character(value)
   abr <- if (isTRUE(spec$abr)) row[["abr"]] else NA
@@ -3364,6 +3370,28 @@ withheld_is_withheld <- function(index, table, part = "",
     sel <- sel | (contrib$table == table &
                     .withheld_key_eq(contrib$row, key$row) &
                     .withheld_key_eq(contrib$abr, key$abr))
+    # The whole-table entry goes with a withheld row whose scope it states
+    # (§13.1.6). The SSI rate table's entry is the overall row's own scope:
+    # the table rests on that row's denominator (§13.1.4), so a withheld
+    # overall row takes the table's own entry down beside its keyed one. A
+    # depth row's mark does not: the entry states the overall row's scope,
+    # and §13.10.4 lets a depth row be withheld only while that row stands.
+    # The per-agent tables' entry counts the departments and patients of every
+    # microbiologically confirmed infection — the infections the Total row
+    # (the table's one blank `node_id`) divides — so its mark carries too.
+    # A node row's mark does not reach the entry: the node rows divide the
+    # in-tree infections only. Everywhere else the whole-table entry counts
+    # the exposed population, which says nothing about a withheld row's
+    # infections — the §13.8.5 density tables' Total rows keep the entry
+    # standing: their entry counts every patient-day contributor, while their
+    # row divides only what that category's leave-out lets stand. The
+    # resistance-rate tables of §13.8.6 print no Total row at all.
+    if ((identical(table, "ssi_rate_table") && identical(key$row, "overall")) ||
+        (table %in% c("infectious_agent_detection_rate_per_agent_table",
+                      "infectious_agent_detection_rate_per_agent_ontology_table") &&
+         identical(key$row, "Total")))
+      sel <- sel | (contrib$table == table &
+                      is.na(contrib$row) & is.na(contrib$abr))
   }
   which(sel)
 }
@@ -3484,7 +3512,26 @@ withheld_is_withheld <- function(index, table, part = "",
     # contributors entry holding a number. `withhold_cells()` blanks the row and its
     # entry together; a coordinate on a dataset whose data cell was blanked by other
     # means (an index built by hand) still has to find the entry blank, so this
-    # refuses the mark when the entry holds a number.
+    # refuses the mark when the entry holds a number. A slot that lacks the column
+    # naming its entries — a table written before it carried one — cannot name
+    # which entry the mark reaches, so it is refused here rather than passing a
+    # check that could find nothing to check.
+    spec <- .contributors_row_of[[cell$table]]
+    if (!is.null(spec) && cell$part == "" && length(cell$keys)) {
+      slot_tbl <- ds[[cell$table]]
+      if (is.data.frame(slot_tbl)) {
+        needed <- c(spec$row, if (isTRUE(spec$abr)) "abr")
+        missing <- needed[!needed %in% names(slot_tbl)]
+        if (length(missing))
+          rlang::abort(
+            c(gettextf(
+                "The withheld coordinate of %s cannot be checked against the dataset's `table_contributors` entries: the table carries no %s column to name its row.",
+                paste0("`", cell$table, "`"),
+                paste0("`", missing, "`", collapse = "`, `")),
+              "i" = gettext("Recalculate the dataset, or drop the stale coordinate from the dataset's `withheld` index.")),
+            class = "neoipcr_withheld_value", call = call)
+      }
+    }
     marked <- .contributors_rows_marked(ds, cell$table, cell$part, cell$keys)
     if (length(marked)) {
       held <- unlist(
