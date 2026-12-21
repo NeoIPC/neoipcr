@@ -23,7 +23,9 @@ section above it for the next changes.
   those with a
   secondary BSI, and the two rates. Called to pool over the dataset, it returns
   all three secondary-BSI types (NEC, pneumonia, and SSI), even one without
-  infections, whose counts and rates are then `0` and `NA`.
+  infections, whose counts and rates are then `0` and `NA`. An empty
+  `group_cols` is refused with the class `neoipcr_invalid_group_cols`; `NULL`
+  is the pooled call.
 * An unresolved validation exception record now exempts nothing. Such a
   record — one naming a patient, enrolment or event the dataset does not
   hold — resolves to `NA` keys, and those keys matched every finding whose

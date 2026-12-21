@@ -18,9 +18,15 @@ They are columns of \code{x$events}, which carries the stay's department
 (\code{enrollment_department_key}, which the table groups by) beside the recording
 unit's (\code{event_department_key}). Pass \code{enrollment_department_key} for a row
 for each type a department has; \code{NULL} pools over the dataset, one row per
-type.}
+type. An empty value (\code{character(0)}) is refused: \code{NULL} is the pooled call.}
 
-\item{use_cache}{Use the cache.}
+\item{use_cache}{Whether to read the cache the dataset carries in its
+internal \code{.cache} environment. That environment is shared by every copy of
+the dataset, and every call stores its result in it: a copy narrowed by
+hand — by subsetting, not through \code{filter_dataset()} — can read counts
+computed before the narrowing, and a call on it can leave counts narrowed
+below what a wider copy computes. \code{filter_dataset()} gives its result a
+cache of its own; \code{use_cache = FALSE} skips the read.}
 }
 \value{
 A tibble, one row for each combination of \code{group_cols} and infection

@@ -139,6 +139,65 @@ test_that("each secondary-BSI rate carries the share of the type's infections fo
   expect_identical(by_dept$rate, c(100, 0, NA_real_))
 })
 
+test_that("get_secondary_bsi_rates refuses an empty group_cols and names NULL as the pooled call", {
+  ds <- make_infection_calc_test_ds(
+    forms = tibble::tibble(event_type_key = "hap", sec_bsi = "1"),
+    findings = tibble::tibble(form = 1L, secondary_bsi = TRUE, pathogen_key = 1L))
+
+  expect_error(
+    get_secondary_bsi_rates(ds, group_cols = character(0), use_cache = FALSE),
+    "NULL", class = "neoipcr_invalid_group_cols")
+})
+
+test_that("grouped secondary-BSI counts list only the group-and-type combinations the dataset fills", {
+  # Three departments, two with pneumonias: the grouped frame holds no row for
+  # the department without an infection of the type and no row for a type the
+  # dataset holds none of; the empty combinations are padded in only pooled.
+  ds <- make_infection_calc_test_ds(
+    forms = tibble::tibble(
+      event_type_key = c("hap", "hap"),
+      department_key = c(1L, 3L),
+      sec_bsi        = c("1", "0")),
+    findings = tibble::tibble(form = 1L, secondary_bsi = TRUE, pathogen_key = 1L),
+    n_departments = 3L)
+
+  by_dept <- get_secondary_bsi_rates(
+    ds, group_cols = "enrollment_department_key", use_cache = FALSE)
+
+  expect_identical(unique(as.character(by_dept$event_type_key)), "hap")
+  expect_equal(nrow(by_dept), 2L)
+  expect_equal(as.integer(unique(by_dept$enrollment_department_key)), c(1L, 3L))
+})
+
+test_that("the secondary-BSI counts recompute on a `filter_dataset()` narrowing and on a hand-narrowed copy read without the cache", {
+  # The cache lives on the dataset's `.cache` environment, which a copy hand-
+  # narrowed by subsetting shares. `filter_dataset()` gives its result a fresh
+  # environment, and a hand-narrowed copy recomputes with `use_cache = FALSE`;
+  # both are asserted against the counts the full dataset left in the cache.
+  ds <- make_infection_calc_test_ds(
+    forms = tibble::tibble(
+      event_type_key = c("hap", "hap"),
+      department_key = c(1L, 2L),
+      sec_bsi        = c("1", "1")),
+    findings = tibble::tibble(
+      form = 1:2, secondary_bsi = TRUE, pathogen_key = c(1L, 1L)))
+  full <- get_secondary_bsi_rates(ds)
+  expect_equal(full$total_n[full$event_type_key == "hap"], 2L)
+
+  ds$patients$birth_weight <- c(1500L, 900L)
+  narrowed <- neoipcr:::filter_dataset(
+    ds, dhis2_dataset_options(birth_weight_from = 1000L))
+  from_narrowing <- get_secondary_bsi_rates(narrowed)
+  expect_equal(
+    from_narrowing$total_n[from_narrowing$event_type_key == "hap"], 1L)
+
+  hand <- ds
+  hand$events <- hand$events[
+    hand$events$enrollment_department_key == 1L, ]
+  uncached <- get_secondary_bsi_rates(hand, use_cache = FALSE)
+  expect_equal(uncached$total_n[uncached$event_type_key == "hap"], 1L)
+})
+
 test_that("get_secondary_bsi_rates is exported", {
   namespace <- readLines(system.file("NAMESPACE", package = "neoipcr"))
   expect_true("export(get_secondary_bsi_rates)" %in% namespace)

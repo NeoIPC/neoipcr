@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.0.0.9008\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-20 23:24+0100\n"
+"POT-Creation-Date: 2026-12-20 23:31+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -301,6 +301,14 @@ msgstr ""
 #: R/calc-procedure-categories.R:646
 #: R/calc-procedure-categories.R:647
 msgid "Not yet categorized"
+msgstr ""
+
+#: R/calc-rates.R:61
+msgid "`group_cols` must name one or more columns of `x$events`."
+msgstr ""
+
+#: R/calc-rates.R:62
+msgid "Pass `NULL` to pool the counts over the dataset."
 msgstr ""
 
 #: R/calc-tables.R:458

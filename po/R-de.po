@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-20 21:20+0100\n"
+"POT-Creation-Date: 2026-12-20 23:31+0100\n"
 "PO-Revision-Date: 2025-05-27 16:54+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -335,6 +335,14 @@ msgstr "Sonstige"
 #, fuzzy
 msgid "Not yet categorized"
 msgstr "Noch nicht kategorisiert"
+
+#: R/calc-rates.R:61
+msgid "`group_cols` must name one or more columns of `x$events`."
+msgstr ""
+
+#: R/calc-rates.R:62
+msgid "Pass `NULL` to pool the counts over the dataset."
+msgstr ""
 
 #: R/calc-tables.R:458 R/calc-tables.R:2174
 msgid "The calculated dataset has no table %s."

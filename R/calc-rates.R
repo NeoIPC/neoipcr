@@ -26,8 +26,14 @@
 #'  (`enrollment_department_key`, which the table groups by) beside the recording
 #'  unit's (`event_department_key`). Pass `enrollment_department_key` for a row
 #'  for each type a department has; `NULL` pools over the dataset, one row per
-#'  type.
-#' @param use_cache Use the cache.
+#'  type. An empty value (`character(0)`) is refused: `NULL` is the pooled call.
+#' @param use_cache Whether to read the cache the dataset carries in its
+#'  internal `.cache` environment. That environment is shared by every copy of
+#'  the dataset, and every call stores its result in it: a copy narrowed by
+#'  hand — by subsetting, not through `filter_dataset()` — can read counts
+#'  computed before the narrowing, and a call on it can leave counts narrowed
+#'  below what a wider copy computes. `filter_dataset()` gives its result a
+#'  cache of its own; `use_cache = FALSE` skips the read.
 #'
 #' @returns A tibble, one row for each combination of `group_cols` and infection
 #'  type (`event_type_key`) the infections fill, with `group_cols` and these
@@ -49,6 +55,12 @@ get_secondary_bsi_rates <- function(x, group_cols = NULL, use_cache = TRUE) {
     include_event      = "full"
   ), reasons = calculation_option_reasons(), fn_name = "get_secondary_bsi_rates")
   assert_hierarchy_pair(x, fn_name = "get_secondary_bsi_rates")
+  if (!is.null(group_cols) && !length(group_cols))
+    rlang::abort(
+      c(
+        gettext("`group_cols` must name one or more columns of `x$events`."),
+        "i" = gettext("Pass `NULL` to pool the counts over the dataset.")),
+      class = "neoipcr_invalid_group_cols")
 
   if(is.null(group_cols))
     cache_key <- "secondary_bsi_rates"
