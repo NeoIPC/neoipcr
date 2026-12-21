@@ -89,12 +89,15 @@
 
 # Whether `x` holds anything a copy would share with its original rather than
 # duplicate: an environment, a function (whose enclosure is one), an external
-# pointer, or a weak reference.
+# pointer, or a weak reference, whether it stands in `x` itself, in an element
+# of a list, an expression, a call, or a pairlist, or in an attribute.
 .holds_reference <- function(x) {
   if (is.environment(x) || is.function(x) ||
       typeof(x) %in% c("externalptr", "weakref"))
     return(TRUE)
-  parts <- c(if (is.list(x)) unclass(x), attributes(x))
+  elements <- if (is.list(x) || is.expression(x) || is.call(x) || is.pairlist(x))
+    as.list(unclass(x))
+  parts <- c(elements, attributes(x))
   any(vapply(parts, .holds_reference, logical(1)))
 }
 
@@ -2382,6 +2385,36 @@ make_exposure_pseudo_patient_test_ds <- function() {
 }
 
 
+# The empty form-data, findings, and notes slots every make_test_ds() starts
+# from, in its slot order. They depend on nothing a call passes, so each worker
+# builds them once and shares them, which is safe because they hold no
+# reference object, as .empty_test_slots() asserts: a test that changes its
+# copy changes no other test's, and a slot the dots pass replaces its own.
+.test_empty_slots <- new.env(parent = emptyenv())
+
+.empty_test_slots <- function() {
+  if (is.null(.test_empty_slots$slots)) {
+    slots <- list(
+      eventNotes              = make_test_event_notes(integer(0)),
+      enrollment_notes        = make_test_enrollment_notes(integer(0)),
+      admissionData           = make_test_admission_data(integer(0)),
+      surveillanceEndData     = make_test_surveillance_end_data(integer(0)),
+      sepsisData              = make_test_sepsis_data(integer(0)),
+      necData                 = make_test_nec_data(integer(0)),
+      pneumoniaData           = make_test_pneumonia_data(integer(0)),
+      surgeryData             = make_test_surgery_data(integer(0)),
+      ssiData                 = make_test_ssi_data(integer(0)),
+      substanceDays           = make_test_substance_days(integer(0)),
+      infectiousAgentFindings = make_test_iaf(integer(0)),
+      unknownPathogenNames    = make_test_unknown_pathogen_names(integer(0)))
+    if (.holds_reference(slots))
+      rlang::abort("An empty test slot holds a reference object, which tests would share.",
+                   .internal = TRUE)
+    .test_empty_slots$slots <- slots
+  }
+  .test_empty_slots$slots
+}
+
 #' Construct a minimal structurally valid neoipcr_ds object.
 #'
 #' Produces a list with the same structure and S3 classes as import_dhis2().
@@ -2449,31 +2482,21 @@ make_test_ds <- function(
 
   # Empty tibbles with correct column names so rules can select columns
   # even when no data rows exist.
-  base <- list(
-    patients                = structure(patients, class = c("neoipcr_pat", class(patients))),
-    enrollments             = structure(enrollments, class = c("neoipcr_enr", class(enrollments))),
-    events                  = structure(events, class = c("neoipcr_evt", class(events))),
-    eventNotes              = make_test_event_notes(integer(0)),
-    enrollment_notes        = make_test_enrollment_notes(integer(0)),
-    admissionData           = make_test_admission_data(integer(0)),
-    surveillanceEndData     = make_test_surveillance_end_data(integer(0)),
-    sepsisData              = make_test_sepsis_data(integer(0)),
-    necData                 = make_test_nec_data(integer(0)),
-    pneumoniaData           = make_test_pneumonia_data(integer(0)),
-    surgeryData             = make_test_surgery_data(integer(0)),
-    ssiData                 = make_test_ssi_data(integer(0)),
-    substanceDays           = make_test_substance_days(integer(0)),
-    infectiousAgentFindings = make_test_iaf(integer(0)),
-    unknownPathogenNames    = make_test_unknown_pathogen_names(integer(0)),
-    validationResults       = validation_results,
-    validationSummary       = validation_summary,
-    reconciliationSummary   = reconciliation_summary,
-    validationExempted      = validation_exempted,
-    editionClassValues      = edition_class_values,
-    reconciliationLog       = reconciliation_log,
-    metadata                = structure(metadata, class = c("neoipcr_metadata", class(metadata))),
-    .cache                  = new.env(parent = emptyenv())
-  )
+  base <- c(
+    list(
+      patients              = structure(patients, class = c("neoipcr_pat", class(patients))),
+      enrollments           = structure(enrollments, class = c("neoipcr_enr", class(enrollments))),
+      events                = structure(events, class = c("neoipcr_evt", class(events)))),
+    .empty_test_slots(),
+    list(
+      validationResults     = validation_results,
+      validationSummary     = validation_summary,
+      reconciliationSummary = reconciliation_summary,
+      validationExempted    = validation_exempted,
+      editionClassValues    = edition_class_values,
+      reconciliationLog     = reconciliation_log,
+      metadata              = structure(metadata, class = c("neoipcr_metadata", class(metadata))),
+      .cache                = new.env(parent = emptyenv())))
 
   overrides <- list(...)
   for (nm in names(overrides))

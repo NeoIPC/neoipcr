@@ -15,7 +15,11 @@ get_infectious_agent_detection_rate_per_inf_type_table(
 object. In case of a neoipcr_rep_ds it has to be a neoipcr_ref_ds if
 include_quartiles is TRUE.}
 
-\item{use_cache}{Use the cache. Ignored if x is a neoipcr_rep_ds object}
+\item{use_cache}{Whether the builder may read the figures cached on \code{x}.
+Either way it caches the figures it computes on \code{x}, unlike
+\code{\link[=calculate_department_data]{calculate_department_data()}} and \code{\link[=calculate_reference_data]{calculate_reference_data()}}, which
+under \code{FALSE} compute on a cache private to the call. Ignored if \code{x} is a
+\code{neoipcr_rep_ds} object.}
 
 \item{include_quartiles}{Include the quartile columns of both shares in the
 output. Set to FALSE for department-level reports to simplify output.}

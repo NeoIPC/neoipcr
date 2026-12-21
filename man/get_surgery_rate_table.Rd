@@ -9,7 +9,10 @@ get_surgery_rate_table(x, use_cache = TRUE)
 \arguments{
 \item{x}{A \code{neoipcr_ds} dataset.}
 
-\item{use_cache}{Use the per-dataset cache to short-circuit recomputation.}
+\item{use_cache}{Whether the builder may read the figures cached on \code{x}.
+Either way it caches the figures it computes on \code{x}, unlike
+\code{\link[=calculate_department_data]{calculate_department_data()}} and \code{\link[=calculate_reference_data]{calculate_reference_data()}}, which
+under \code{FALSE} compute on a cache private to the call.}
 }
 \value{
 A tibble with the columns \code{pro_cat}, \code{n_patients},

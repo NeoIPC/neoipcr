@@ -203,6 +203,27 @@ test_that("calculate_department_data computes correct summary counts", {
   expect_equal(result$n_patient_days$total, 47L)
 })
 
+test_that("both calculation functions under use_cache = FALSE read nothing from the dataset's cache and write nothing to it", {
+  for (calculate in list(calculate_department_data, calculate_reference_data)) {
+    # An empty cache stays empty.
+    ds <- make_calc_test_ds()
+    calculate(ds, use_cache = FALSE)
+    expect_length(ls(ds$.cache), 0L)
+
+    # A default calculation caches its figures on the dataset. A copy changed
+    # after it shares that cache, is calculated over its own rows, 25 + 26 +
+    # 26 = 77 patient days, and the cache keeps what it held.
+    ds <- make_calc_test_ds()
+    calculate(ds)
+    held <- mget(ls(ds$.cache), envir = ds$.cache)
+    expect_gt(length(held), 0L)
+    changed <- ds
+    changed$surveillanceEndData$patient_days <- c(25L, 26L, 26L)
+    expect_equal(calculate(changed, use_cache = FALSE)$n_patient_days$total, 77L)
+    expect_identical(mget(ls(ds$.cache), envir = ds$.cache), held)
+  }
+})
+
 test_that("calculate_department_data usage_density_rate_table has expected structure", {
   ds <- make_calc_test_ds()
   result <- calculate_department_data(ds, use_cache = FALSE)
