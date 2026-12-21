@@ -17,7 +17,11 @@ cancelled-stay exclusion needs once the import is set to keep incomplete
 enrolments. A classed \code{neoipcr_ref_ds} needs no tiers: it is answered from its
 stored slot.}
 
-\item{use_cache}{Use the cache. Ignored if \code{ref} is a \code{neoipcr_ref_ds} object}
+\item{use_cache}{Whether the builder may read the figures cached on \code{ref}.
+Either way it caches the figures it computes on \code{ref}, unlike
+\code{\link[=calculate_department_data]{calculate_department_data()}} and \code{\link[=calculate_reference_data]{calculate_reference_data()}}, which
+under \code{FALSE} compute on a cache private to the call. Ignored if \code{ref} is
+a \code{neoipcr_ref_ds} object.}
 }
 \value{
 A tibble with the columns of \code{\link[=get_ssi_rate_table]{get_ssi_rate_table()}} and, after them,

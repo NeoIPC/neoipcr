@@ -859,7 +859,9 @@ section above it for the next changes.
   on a cache private to the call. They still read no figure cached on the dataset before the call,
   but no longer write the figures they compute into the dataset's cache, which keeps its entries,
   and they compute each figure their tables share once rather than once for every table that reads
-  it, which roughly halves a calculation's time on a small dataset.
+  it, which cuts a calculation's time on a small dataset by a third to a half. The exported table
+  builders keep their meaning of `use_cache = FALSE`: they read no figure cached before the call,
+  but cache the figures they compute on the dataset, as their help pages now say.
 
 # neoipcr 0.0.0.9008
 

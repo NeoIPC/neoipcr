@@ -210,12 +210,13 @@ test_that("both calculation functions under use_cache = FALSE read nothing from 
     calculate(ds, use_cache = FALSE)
     expect_length(ls(ds$.cache), 0L)
 
-    # A copy changed after a cached calculation shares the dataset's cache. It
-    # is calculated over its own rows, 25 + 26 + 26 = 77 patient days, and the
-    # cache keeps what it held.
+    # A default calculation caches its figures on the dataset. A copy changed
+    # after it shares that cache, is calculated over its own rows, 25 + 26 +
+    # 26 = 77 patient days, and the cache keeps what it held.
     ds <- make_calc_test_ds()
     calculate(ds)
     held <- mget(ls(ds$.cache), envir = ds$.cache)
+    expect_gt(length(held), 0L)
     changed <- ds
     changed$surveillanceEndData$patient_days <- c(25L, 26L, 26L)
     expect_equal(calculate(changed, use_cache = FALSE)$n_patient_days$total, 77L)
