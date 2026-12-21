@@ -1,7 +1,8 @@
 # Tests for R/calc-rates.R — get_secondary_bsi_rates() and the internal rate
 # and count computers, on infection forms built by make_infection_calc_test_ds()
-# in helper-fixtures.R. The preconditions of the exported function and how its
-# refusals read are in test-types-check.R.
+# in helper-fixtures.R. The empty `group_cols` refusal is tested here; the other
+# preconditions of the exported function and how its refusals read are in
+# test-types-check.R.
 
 no_agent <- factor(NA_character_, levels = c("no", "yes", "not_tested"))
 
@@ -196,6 +197,22 @@ test_that("the secondary-BSI counts recompute on a `filter_dataset()` narrowing 
     hand$events$enrollment_department_key == 1L, ]
   uncached <- get_secondary_bsi_rates(hand, use_cache = FALSE)
   expect_equal(uncached$total_n[uncached$event_type_key == "hap"], 1L)
+})
+
+test_that("get_secondary_bsi_rates caches the counts it computes even under use_cache = FALSE", {
+  # Unlike calculate_department_data() and calculate_reference_data(), which
+  # drop to a cache private to the call under use_cache = FALSE, this rate
+  # computer stores the counts on the dataset's .cache whichever way the read
+  # went, which is what the use_cache help promises.
+  ds <- make_infection_calc_test_ds(
+    forms = tibble::tibble(event_type_key = "hap", sec_bsi = "1"),
+    findings = tibble::tibble(
+      form = 1L, secondary_bsi = TRUE, pathogen_key = 1L))
+  expect_length(ls(ds$.cache), 0L)
+
+  get_secondary_bsi_rates(ds, use_cache = FALSE)
+
+  expect_gt(length(ls(ds$.cache)), 0L)
 })
 
 test_that("get_secondary_bsi_rates is exported", {

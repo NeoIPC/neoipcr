@@ -27,13 +27,15 @@
 #'  unit's (`event_department_key`). Pass `enrollment_department_key` for a row
 #'  for each type a department has; `NULL` pools over the dataset, one row per
 #'  type. An empty value (`character(0)`) is refused: `NULL` is the pooled call.
-#' @param use_cache Whether to read the cache the dataset carries in its
-#'  internal `.cache` environment. That environment is shared by every copy of
-#'  the dataset, and every call stores its result in it: a copy narrowed by
-#'  hand — by subsetting, not through `filter_dataset()` — can read counts
+#' @param use_cache Whether to read the counts already cached on `x`. Either way
+#'  the call stores the counts it computes on `x`, in the dataset's internal
+#'  `.cache` environment — unlike [calculate_department_data()] and
+#'  [calculate_reference_data()], which under `FALSE` compute on a cache private
+#'  to the call. That `.cache` is shared by every copy of the dataset made by
+#'  assignment or subsetting, so a copy narrowed by hand can read counts
 #'  computed before the narrowing, and a call on it can leave counts narrowed
-#'  below what a wider copy computes. `filter_dataset()` gives its result a
-#'  cache of its own; `use_cache = FALSE` skips the read.
+#'  below what a wider copy computes. Pass `use_cache = FALSE` to skip the read;
+#'  the counts the call computes are still cached.
 #'
 #' @returns A tibble, one row for each combination of `group_cols` and infection
 #'  type (`event_type_key`) the infections fill, with `group_cols` and these

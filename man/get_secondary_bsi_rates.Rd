@@ -20,13 +20,15 @@ unit's (\code{event_department_key}). Pass \code{enrollment_department_key} for 
 for each type a department has; \code{NULL} pools over the dataset, one row per
 type. An empty value (\code{character(0)}) is refused: \code{NULL} is the pooled call.}
 
-\item{use_cache}{Whether to read the cache the dataset carries in its
-internal \code{.cache} environment. That environment is shared by every copy of
-the dataset, and every call stores its result in it: a copy narrowed by
-hand — by subsetting, not through \code{filter_dataset()} — can read counts
+\item{use_cache}{Whether to read the counts already cached on \code{x}. Either way
+the call stores the counts it computes on \code{x}, in the dataset's internal
+\code{.cache} environment — unlike \code{\link[=calculate_department_data]{calculate_department_data()}} and
+\code{\link[=calculate_reference_data]{calculate_reference_data()}}, which under \code{FALSE} compute on a cache private
+to the call. That \code{.cache} is shared by every copy of the dataset made by
+assignment or subsetting, so a copy narrowed by hand can read counts
 computed before the narrowing, and a call on it can leave counts narrowed
-below what a wider copy computes. \code{filter_dataset()} gives its result a
-cache of its own; \code{use_cache = FALSE} skips the read.}
+below what a wider copy computes. Pass \code{use_cache = FALSE} to skip the read;
+the counts the call computes are still cached.}
 }
 \value{
 A tibble, one row for each combination of \code{group_cols} and infection
