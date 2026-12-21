@@ -396,9 +396,10 @@ day_denominator_columns <- c("patient_days", "vs_days",
 # `get_incidence_density_rates()` joins them, while the device, support, and
 # factor days stand as they are — `get_dev_ass_incidence_density_rates()`
 # and `get_usage_density_rate_table()` keep a missing or blank day as none,
-# which prints no figure; only the exposed-patients table reads known days
-# over blanks, and it reads them from `get_patient_exposure_days()`, not
-# here.
+# which prints no figure while the device-associated counts, read apart
+# from the days, stay in the table beside the absent rate; only the
+# exposed-patients table reads known days over blanks, and it reads them
+# from `get_patient_exposure_days()`, not here.
 .denominators_by_department <- function(x) {
   pop <- get_risk_population(x, group_cols = "enrollment_department_key")
   rt <- get_risk_time(x, group_cols = "enrollment_department_key")

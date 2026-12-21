@@ -2195,11 +2195,12 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # row per (row key, patient): the
 # row's SSIs attributed to that patient and the patient's procedures in the
 # row, zero-filled where a patient holds none; `dept` the same per
-# (row key, department), read only by the reference edition; and `ref_de` the
-# reference edition's stored `design_effect` per row by key, a tibble of `key` and
-# `ref_effect`, read only by the department edition (§13.1.4 item 4): it is the
-# network effect a row falls back to, `NA` for a row the reference stores none for
-# or, with no reference at all, for every row.
+# (row key, department), read only by the reference edition; and `ref_de` what
+# `.ssi_ref_fallback()` read off the reference for the department edition
+# (§13.1.4 item 4), a tibble of `key`, `ref_effect` (the effect the reference
+# published on the row's triple), `ref_withheld` (whether its §13.10.4 control
+# withheld that row) and `donor_effect` (the effect standing in place of a
+# withheld one). With no reference the empty table, so every row reads missing.
 .ssi_rate_ci <- function(rows, clusters, dept = NULL, ref_de = NULL) {
   if (nrow(rows) == 0L)
     return(tibble::tibble(ci_lower = numeric(), ci_upper = numeric(),
@@ -2241,12 +2242,16 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       key = .data$key,
       dok = purrr::map_lgl(.data$de, ~ identical(.x$status, "ok")),
       deffect = purrr::map_dbl(.data$de, ~ .x$effect))
-  # The department edition's reference effect per row (item 4); the dataset
-  # edition and the reference edition pass no `ref_de` and join the empty table,
-  # so every `ref_effect` reads missing (NA) and the ladder below reduces to the
-  # single-dataset own-or-1 and never touches the reference edition's branch.
+  # The department edition's reference effect per row (item 4) with, beside it,
+  # what `.ssi_ref_fallback()` resolved for the rows the reference's §13.10.4
+  # control withheld; the dataset edition and the reference edition pass no
+  # `ref_de` and join the empty table, so every `ref_effect` and every
+  # `ref_withheld` reads missing, which `isTRUE()` takes for not withheld, and
+  # the ladder below reduces to the single-dataset own-or-1 and never touches
+  # the reference edition's branch.
   ref_tbl <- if (is.null(ref_de)) tibble::tibble(
-    key = character(), ref_effect = numeric())
+    key = character(), ref_effect = numeric(), ref_withheld = logical(),
+    donor_effect = numeric())
   else ref_de
   joined <- rows |>
     dplyr::select("key", "n_ssi", "n_procedures") |>
@@ -2254,10 +2259,11 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
     dplyr::left_join(dept_design, by = "key", na_matches = "na") |>
     dplyr::left_join(ref_tbl, by = "key", na_matches = "na") |>
     dplyr::select("n_ssi", "n_procedures", "ok", "effect", "dok", "deffect",
-                  "df", "ref_effect")
+                  "df", "ref_effect", "ref_withheld", "donor_effect")
   reference <- !is.null(dept)
   purrr::pmap(joined,
-    function(n_ssi, n_procedures, ok, effect, dok, deffect, df, ref_effect) {
+    function(n_ssi, n_procedures, ok, effect, dok, deffect, df, ref_effect,
+             ref_withheld, donor_effect) {
       if (is.na(n_procedures) || n_procedures == 0L || is.na(n_ssi))
         return(tibble::tibble(ci_lower = NA_real_, ci_upper = NA_real_,
                               sparse_data = TRUE, design_effect = NA_real_))
@@ -2267,15 +2273,23 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       # reference stored for the row. A 0 and a figure to which a single patient
       # contributes leave nothing to estimate an effect from, and take that reference
       # effect too — and where the reference stores none, the SSI rate, which counts
-      # procedures (item 4's "any other"), takes 1. `isTRUE(ok)` already means two or
-      # more patients with a positive denominator and an estimable effect, so the
-      # `max` lands only on estimable rows below 8 degrees of freedom, while a 0 or a
-      # single patient reaches the reference effect or 1. Without a reference
-      # `ref_effect` is NA, the fallback is 1, and .cr2_effect's floor of every effect
-      # at 1 makes max(1, own) the own effect: the ladder is then the single-dataset
-      # own-or-1. The reference edition ignores this `d` and intervals over the
-      # departments instead.
-      d <- if (is.na(ref_effect)) 1 else ref_effect
+      # procedures (item 4's "any other"), takes 1, except where the reference
+      # withheld the row's effect (§13.10.4): a withheld row takes the fallback
+      # `.ssi_ref_fallback()` resolved from the reference — the effect of the pooled
+      # row its group went into, or of its nearest standing ancestor — and 1 only
+      # where none of these stands. A row the reference could not estimate and did
+      # not withhold keeps the 1: the withholding, not a missing estimate, is what
+      # the fallback answers for. `isTRUE(ok)` already means two or more patients
+      # with a positive denominator and an estimable effect, so the `max` lands only
+      # on estimable rows below 8 degrees of freedom, while a 0 or a single patient
+      # reaches the reference effect, the fallback or 1. Without a reference
+      # `ref_effect` is NA, no row reads withheld, the fallback is 1, and
+      # .cr2_effect's floor of every effect at 1 makes max(1, own) the own effect:
+      # the ladder is then the single-dataset own-or-1. The reference edition
+      # ignores this `d` and intervals over the departments instead.
+      d <- if (is.na(ref_effect)) {
+        if (isTRUE(ref_withheld) && !is.na(donor_effect)) donor_effect else 1
+      } else ref_effect
       if (isTRUE(ok))
         d <- if (.df_below8(df)) max(d, effect) else effect
       bounds <- if (reference) {
@@ -2306,6 +2320,113 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
                      design_effect = if (isTRUE(ok)) effect else NA_real_)
     }) |>
     purrr::list_rbind()
+}
+
+# The `pooled_groups` column of a stored reference edition's rate table, all
+# `NA` where the table predates pooled rows.
+# NEOIPC-PERMANENT(dataset-format): never retire this fallback. A reference
+# dataset serialized after the ladder's stored `design_effect` but before the
+# pooled rows introduced `pooled_groups` outlives every deployment, and its
+# table holds no pool — the column missing is the column of no members.
+.ref_pooled_groups <- function(reference_table) {
+  if ("pooled_groups" %in% names(reference_table))
+    reference_table$pooled_groups
+  else
+    rep(NA_character_, nrow(reference_table))
+}
+
+# The fallback effect §13.1.4 item 4 gives a department row whose own effect the
+# reference's §13.10.4 control withheld. `rows` are the department edition's
+# rows by their public triple, `reference_table` the reference edition's
+# published rate table and `withheld` the withheld index of the reference
+# dataset. The resolver returns, per row: `ref_effect`, the effect the reference
+# published on the row's own triple; `ref_withheld`, whether the index covers
+# that triple; and, for a withheld row, `donor_effect`: where a pooled row's
+# `pooled_groups` names the row's own level or its `parent_group` — the row's
+# counts went into that pool, as a member group's did and as the rows beneath
+# one did with the group's — the effect that pooled row publishes; else the
+# first ancestor with a
+# finite published effect along the parent chain the disclosure decision itself
+# uses (a stratum or remainder row first its group, then the overall row; a
+# group or depth row the overall row; the overall row nothing), a blanked or
+# not-estimable ancestor being passed over. Only effects the reference actually
+# publishes stand behind a fallback: a withheld row's figures are blanked in the
+# published table, so no path here reaches a withheld count. A row the index
+# does not cover takes no donor — the reference not estimating an effect is
+# not a withholding, and such a row keeps the ladder's 1 — and a withheld row
+# with nothing standing resolves to no donor, the 1 remaining the ladder's last
+# resort. The index is queried on the row's `design_effect` part: the whole-row
+# marks the §13.10.4 control records answer it, and so does a part-level
+# `withhold_cells()` mark on the effect itself — a row whose effect someone
+# withheld has no published effect to take, whoever blanked it.
+.ssi_ref_fallback <- function(rows, reference_table, withheld) {
+  ref_effect <- (rows[c("row_kind", "level", "parent_group")] |>
+    dplyr::left_join(
+      reference_table[
+        c("row_kind", "level", "parent_group", "design_effect")] |>
+        dplyr::rename(ref_effect = "design_effect"),
+      by = c("row_kind", "level", "parent_group"),
+      na_matches = "na"))$ref_effect
+  ref_withheld <- vapply(seq_len(nrow(rows)), function(i) {
+    withheld_is_withheld(withheld, "ssi_rate_table", "design_effect", keys = c(
+      row_kind = rows$row_kind[[i]], level = rows$level[[i]],
+      parent_group = rows$parent_group[[i]]))
+  }, logical(1))
+  # The pooled rows' members by group level, on the effect the pooled row
+  # publishes; `pooled_groups` names the members comma-separated (§13.10.4).
+  # Coerced to character because a stored table can carry a factor column,
+  # which `strsplit()` refuses outright.
+  member_effect <- stats::setNames(numeric(), character())
+  pooled_groups <- .ref_pooled_groups(reference_table)
+  for (p in which(reference_table$row_kind == "pooled" & !is.na(pooled_groups)))
+    for (m in strsplit(as.character(pooled_groups[[p]]), ",",
+                       fixed = TRUE)[[1L]])
+      member_effect[[m]] <- reference_table$design_effect[[p]]
+  # The published effects by public triple, for the walk: the empty string
+  # marks an absent `level` or `parent_group`, which no name ever equals.
+  # Coerced to character because a stored table can carry a factor column,
+  # which `ifelse` would silently turn into its integer codes.
+  triple_of <- function(kind, level, parent) {
+    kind <- as.character(kind)
+    level <- as.character(level)
+    parent <- as.character(parent)
+    paste0(kind, "\r", ifelse(is.na(level), "", level), "\r",
+           ifelse(is.na(parent), "", parent))
+  }
+  published <- stats::setNames(
+    reference_table$design_effect,
+    triple_of(reference_table$row_kind, reference_table$level,
+              reference_table$parent_group))
+  donor_effect <- vapply(seq_len(nrow(rows)), function(i) {
+    if (!ref_withheld[[i]])
+      return(NA_real_)
+    # A member of a pool: a pooled row names the row's own level (the group
+    # row that went in) or its parent_group (a stratum or remainder whose
+    # group's counts, and with them the row's, went in).
+    member <- if (!is.na(rows$level[[i]]) &&
+                  rows$level[[i]] %in% names(member_effect))
+      rows$level[[i]]
+    else if (!is.na(rows$parent_group[[i]]) &&
+             rows$parent_group[[i]] %in% names(member_effect))
+      rows$parent_group[[i]]
+    if (!is.null(member) && is.finite(member_effect[[member]]))
+      return(member_effect[[member]])
+    chain <- switch(rows$row_kind[[i]],
+      stratum = , remainder =
+        list(c("group", rows$parent_group[[i]], NA_character_),
+             c("overall", NA_character_, NA_character_)),
+      group = , depth =
+        list(c("overall", NA_character_, NA_character_)),
+      list())
+    for (anc in chain) {
+      effect <- published[triple_of(anc[[1L]], anc[[2L]], anc[[3L]])]
+      if (is.finite(effect))
+        return(effect)
+    }
+    NA_real_
+  }, numeric(1))
+  tibble::tibble(key = rows$key, ref_effect = ref_effect,
+                 ref_withheld = ref_withheld, donor_effect = donor_effect)
 }
 
 # The three depths of §13.10.2 row 2, in the SSI form's infection-type order:
@@ -2609,7 +2730,8 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
 # stored patient-clustering effect as `design_effect` (item 4) and, after it,
 # the overall row's quartiles over the departments (§13.10.3).
 .ssi_rate_measures <- function(x, use_cache = TRUE, reference = FALSE,
-                              reference_de = NULL) {
+                              reference_de = NULL,
+                              reference_withheld = NULL) {
   # The attribution is a pure function of `x` and four uses below read it: it is
   # computed here once and passed to each. The slot-aware source returns the
   # stored slot when the dataset carries one, so both the dataset and the
@@ -2832,21 +2954,22 @@ quartile_minimum_denominator <- c(count = 5L, days = 50L)
       dplyr::mutate(n_ssi = dplyr::coalesce(.data$n_ssi, 0L))
   }
 
-  # §13.1.4 item 4's ladder needs the design effect the reference stored per
-  # row. `reference_de` carries that `design_effect` by the public triple; the
-  # internal `key` the ladder joins on is dropped from the reference's returned
-  # table, so the two are aligned here, where a row's `key` and its triple still
-  # coexist. A row whose triple the reference lacks joins `NA`, which the ladder
-  # reads as a row without a reference. Only the department edition carries a
-  # reference (`reference` false); the reference edition estimates its own effect.
+  # §13.1.4 item 4's ladder needs, per row, the design effect the reference
+  # published and — for the rows its §13.10.4 control withheld — the fallback
+  # from the reference's published table: the effect of the pooled row the row's
+  # group went into or of its nearest standing ancestor. `reference_de` is that
+  # published table and `reference_withheld` the withheld index of the reference
+  # dataset. The internal `key` the ladder joins on is dropped from the
+  # published table, so the resolver aligns the two on the public triple, where
+  # a row's `key` and its triple still coexist. A row whose triple the reference
+  # lacks reads no effect and no withholding, which the ladder takes as a row
+  # without a reference. Only the department edition carries a reference
+  # (`reference` false); the reference edition estimates its own effect.
   ref_de <- NULL
   if (!reference && !is.null(reference_de)) {
-    ref_de <- (rows[c("key", "row_kind", "level", "parent_group")] |>
-      dplyr::left_join(
-        reference_de[c("row_kind", "level", "parent_group", "design_effect")] |>
-          dplyr::rename(ref_effect = "design_effect"),
-        by = c("row_kind", "level", "parent_group"),
-        na_matches = "na"))[c("key", "ref_effect")]
+    ref_de <- .ssi_ref_fallback(
+      rows[c("key", "row_kind", "level", "parent_group")],
+      reference_de, reference_withheld)
   }
 
   # The disclosure control of §13.10.4, the reference edition alone: every

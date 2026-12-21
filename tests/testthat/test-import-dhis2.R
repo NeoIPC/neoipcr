@@ -220,8 +220,10 @@ test_that("import_dhis2 keeps an event recorded outside the imported departments
   # empty, for its unit's chain is not imported.
   fixtures <- import_drift_fixtures()
   fixtures$organisationUnits <- paste0(
-    '{"organisationUnits": [{"id": "OU_DEPT_PATIENT"},',
-    ' {"id": "OU_DEPT_ENROLLMENT"}]}')
+    '{"organisationUnits": [{"id": "OU_DEPT_PATIENT",',
+    ' "path": "/haxLFU9equr/OU_DEPT_1/OU_DEPT_PATIENT"},',
+    ' {"id": "OU_DEPT_ENROLLMENT",',
+    ' "path": "/haxLFU9equr/OU_DEPT_1/OU_DEPT_ENROLLMENT"}]}')
   m <- new_dhis2_mock(fixtures)
   httr2::local_mocked_responses(m$mock)
 
@@ -621,6 +623,63 @@ test_that("2.41+ tracker requests use orgUnitMode/orgUnits with comma-joined ids
   }
 })
 
+# The paging parameters of every tracker endpoint of a department-filtered
+# import, as one parsed query per endpoint (first recorded request of each).
+# Paging rides the shared tracker request builder, but each endpoint is read
+# off its own URL because the lines parse these parameters with different
+# classes of request object.
+tracker_paging_queries_for <- function(version) {
+  m <- new_dhis2_mock(dept_filter_fixtures(version))
+  httr2::local_mocked_responses(m$mock, env = rlang::caller_env())
+  import_dhis2(
+    test_conn(),
+    import_test_opts(department_filter = c("DEPT_01", "DEPT_02")))
+  endpoints <- c("trackedEntities", "enrollments", "events")
+  names(endpoints) <- endpoints
+  lapply(endpoints, function(endpoint) {
+    url <- Find(
+      function(u) grepl(paste0("/tracker/", endpoint), u, fixed = TRUE),
+      m$urls())
+    if (is.null(url))
+      fail(sprintf("No %s request was recorded for DHIS2 %s.", endpoint, version))
+    httr2::url_parse(url)$query
+  })
+}
+
+test_that("2.40 tracker requests skip paging with skipPaging", {
+  # NEOIPC-COMPAT(dhis2-240-paging): see `dhis2_paging_query()`; remove this
+  # test once `neoipcr_supported_versions()` lists no DHIS2 2.40 release.
+  # The 2.40 tracker endpoints parse `skipPaging` and nothing else
+  # (PagingAndSortingCriteriaAdapter at 2.40.12); `paging` means nothing to
+  # them. A 2.40 tracker request therefore carries `skipPaging=true` and no
+  # `paging`.
+  q <- tracker_paging_queries_for("2.40.12.0")
+  for (endpoint in names(q)) {
+    expect_equal(q[[endpoint]]$skipPaging, "true", info = endpoint)
+    expect_false("paging" %in% names(q[[endpoint]]), info = endpoint)
+  }
+})
+
+test_that("2.41+ tracker requests skip paging with paging=false", {
+  # From 2.42 on the tracker requests do not know `skipPaging` at all and
+  # ignore it silently (no skipPaging in any 2.42.7 or 2.43.3 tracker-export
+  # request class), while the servers now paginate by default
+  # (`paging = true` in EnrollmentRequestParams at 2.42.7): an import that
+  # keeps sending `skipPaging=true` reads the first page as the whole
+  # result. 2.41 parses both parameters and refuses them when they carry
+  # equal values (RequestParamsValidator at 2.41.11); alone, either one
+  # reads whole there, and `paging=false` is sent from 2.41 on because its
+  # classes honour `paging` too (PageRequestParams.isPaged at 2.41.11).
+  for (v in c("2.41.0", "2.41.9.0", "2.42.5.1", "2.43.0.1")) {
+    q <- without_unsupported_warning(tracker_paging_queries_for(v))
+    for (endpoint in names(q)) {
+      expect_equal(q[[endpoint]]$paging, "false", info = paste(v, endpoint))
+      expect_false("skipPaging" %in% names(q[[endpoint]]),
+                   info = paste(v, endpoint))
+    }
+  }
+})
+
 test_that("import_dhis2 warns when the DHIS2 server line is unsupported", {
   # A line above the declared range still reads (>= 2.41 dialect), but neoipcr
   # flags that it is unverified rather than failing.
@@ -693,13 +752,274 @@ attribute_fixtures <- function(version = "2.40.12.0") {
   fx$enrollments       <- read_fixture_text("tracker-enrollments-attributes.json")
   fx$events            <- read_fixture_text("tracker-events-attributes.json")
   # What the IsTestunit follow-up request returns for this org-unit fixture.
-  fx$testUnits         <- '{"organisationUnits":[{"id":"OU_DEPT_3"}]}'
+  fx$testUnits         <- paste0(
+    '{"organisationUnits":[{"id":"OU_DEPT_3",',
+    '"path":"/haxLFU9equr/OU_DEPT_1/OU_HOSP_1/OU_DEPT_3"}]}')
   fx
 }
 
 typed_value_columns <- c(
   "value_text", "value_logical", "value_integer", "value_number",
   "value_date", "value_datetime")
+
+# A mock organisationUnits answer served only to a read scoped to one
+# capture unit by a `path:like:<uid>` filter, answering it with the units
+# `by_root` lists for that uid. A request without exactly one such filter
+# — the unscoped read of DHIS2's `withinUserHierarchy` — aborts: the
+# fixture stands in for a server whose hierarchy filter misbehaves, and
+# the answer proves neoipcr asked its scoped question.
+scoped_orgunit_fixture <- function(by_root) {
+  function(req) {
+    filters <- unlist(
+      httr2::url_parse(req$url)$query[names(httr2::url_parse(req$url)$query) == "filter"])
+    scopes <- grep("^path:like:", filters, value = TRUE)
+    if (length(scopes) != 1L)
+      rlang::abort(paste0(
+        "org-unit read carries no single capture-unit scope: ", req$url))
+    root <- sub("^path:like:", "", scopes)
+    if (is.null(by_root[[root]]))
+      rlang::abort(paste0("no org-unit fixture for capture unit ", root))
+    by_root[[root]]
+  }
+}
+
+# Serve one static department answer under every capture unit the read asks,
+# each unit carrying the asked capture root as the ancestor segment of its
+# path: the fixture stands for a subtree every capture unit of the account
+# contains. The static fixture's own capture segment (its first two path
+# segments) falls away.
+rescoped_department_fixture <- function(json) {
+  function(req) {
+    parsed <- httr2::url_parse(req$url)
+    scopes <- grep("^path:like:", orgunit_request_filters(parsed), value = TRUE)
+    if (length(scopes) != 1L)
+      rlang::abort(paste0(
+        "org-unit read carries no single capture-unit scope: ", req$url))
+    root <- sub("^path:like:", "", scopes)
+    body <- jsonlite::fromJSON(json, simplifyVector = FALSE)
+    for (i in seq_along(body$organisationUnits))
+      body$organisationUnits[[i]]$path <- paste0(
+        "/haxLFU9equr/", root, "/",
+        sub("^/[^/]+/[^/]+/", "", body$organisationUnits[[i]]$path))
+    jsonlite::toJSON(body, auto_unbox = TRUE)
+  }
+}
+
+# The metadata-only shape of the same import: no fact table anchors the
+# post-filter cascade, so every department the org-unit reads answer with
+# stands in the returned metadata — what makes the fan-out visible (the
+# same setup the "yields empty" patients-off tests use).
+fanout_opts <- function(...)
+  import_test_opts(
+    include_patient             = "no",
+    include_enrollment          = "no",
+    include_event               = "no",
+    include_ineligible_patients = FALSE,
+    include_invalid_patients    = FALSE,
+    ...)
+
+orgunit_request_filters <- function(parsed)
+  unname(unlist(parsed$query[names(parsed$query) == "filter"]))
+
+# NEOIPC-COMPAT(capture_unit_scoped_orgunit_reads): pins the per-capture-unit
+# request shapes and the join the DHIS2-22383 workaround needs (see
+# `get_organisationUnit_request()`); these fall away with it.
+test_that("import_dhis2 reads the departments of every capture unit, scoping one request to each capture-unit root and joining the answers by uid", {
+  fx <- import_test_fixtures(me = "me-two-capture-units.json")
+  fx$organisationUnits <- scoped_orgunit_fixture(list(
+    OU_CAP_A = paste0(
+      '{"organisationUnits": [',
+      '{"id": "OU_DEPT_1", "path": "/haxLFU9equr/OU_CAP_A/OU_DEPT_1"}, ',
+      '{"id": "OU_DEPT_1", "path": "/haxLFU9equr/OU_CAP_A/OU_DEPT_1"}, ',
+      '{"id": "OU_DEPT_8", "path": "/haxLFU9equr/OU_CAP_A/OU_DEPT_8"}]}'),
+    OU_CAP_B = paste0(
+      '{"organisationUnits": [',
+      '{"id": "OU_DEPT_2", "path": "/haxLFU9equr/OU_CAP_B/OU_DEPT_2"}]}')))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(),
+                    fanout_opts(include_dhis2_ids = "departments"))
+
+  requests <- orgunit_requests(m$urls())
+  expect_length(requests$departments, 2L)
+  scopes <- sort(unlist(lapply(requests$departments, function(u)
+    grep("^path:like:", orgunit_request_filters(u), value = TRUE))))
+  expect_equal(scopes, c("path:like:OU_CAP_A", "path:like:OU_CAP_B"))
+  expect_setequal(
+    as.character(ds$metadata$departments$orgUnit),
+    c("OU_DEPT_1", "OU_DEPT_2", "OU_DEPT_8"))
+  # OU_CAP_A's answer repeated OU_DEPT_1, and OU_CAP_B's answer could
+  # repeat it again, and the join still gives that uid one row.
+  expect_equal(nrow(ds$metadata$departments), 3L)
+})
+
+# NEOIPC-COMPAT(capture_unit_scoped_orgunit_reads): the nested-capture-unit
+# pruning only the workaround needs (see `get_organisationUnit_request()`).
+test_that("import_dhis2 asks the outer capture unit once when one capture unit nests below another", {
+  fx <- import_test_fixtures(
+    me = "me-capture-nested.json", org_unit_attributes = TRUE)
+  # The inner capture unit gets an answer too: what the import must prove is
+  # that it never asks the inner one, and that is the request assertion below
+  # that fails, not the mock aborting.
+  fx$organisationUnits <- scoped_orgunit_fixture(list(
+    OU_CAP_OUTER = paste0(
+      '{"organisationUnits": [',
+      '{"id": "OU_DEPT_1", "path": "/haxLFU9equr/OU_CAP_OUTER/OU_DEPT_1"}]}'),
+    OU_CAP_INNER = '{"organisationUnits": []}'))
+  fx$testUnits <- scoped_orgunit_fixture(list(
+    OU_CAP_OUTER = '{"organisationUnits": []}',
+    OU_CAP_INNER = '{"organisationUnits": []}'))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(),
+                     fanout_opts(include_dhis2_ids = "departments"))
+
+  requests <- orgunit_requests(m$urls())
+  expect_length(requests$departments, 1L)
+  expect_length(requests$test_units, 1L)
+  for (u in c(requests$departments, requests$test_units))
+    expect_true(
+      "path:like:OU_CAP_OUTER" %in% orgunit_request_filters(u),
+      info = "every org-unit read asks the outer capture unit")
+  # The recorded URL percent-encodes the colons, so the decoded query of
+  # every org-unit request is what no filter may name the inner unit in.
+  expect_false(any(vapply(
+    c(requests$departments, requests$test_units),
+    \(u) "path:like:OU_CAP_INNER" %in% orgunit_request_filters(u),
+    logical(1))))
+  expect_equal(as.character(ds$metadata$departments$orgUnit), "OU_DEPT_1")
+})
+
+# NEOIPC-COMPAT(capture_unit_scoped_orgunit_reads): the per-capture-unit
+# IsTestunit fan-out (see `get_organisationUnit_request()`).
+test_that("import_dhis2 reaches the IsTestunit flag of every capture unit's subtree", {
+  fx <- attribute_fixtures()
+  fx$me <- read_fixture_text("me-two-capture-units.json")
+  # One department subtree, answered under each capture unit asked.
+  fx$organisationUnits <- rescoped_department_fixture(
+    read_fixture_text("orgunits-departments-attributes.json"))
+  fx$testUnits <- scoped_orgunit_fixture(list(
+    OU_CAP_A = paste0(
+      '{"organisationUnits": [',
+      '{"id": "OU_DEPT_3", "path": "/haxLFU9equr/OU_CAP_A/OU_DEPT_3"}]}'),
+    OU_CAP_B = paste0(
+      '{"organisationUnits": [',
+      '{"id": "OU_DEPT_2", "path": "/haxLFU9equr/OU_CAP_B/OU_DEPT_2"}]}')))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), fanout_opts(
+    include_department = "full", include_test_data = TRUE))
+
+  expect_length(orgunit_requests(m$urls())$test_units, 2L)
+  depts <- ds$metadata$departments
+  expect_setequal(
+    as.character(depts$code), c("DEPT_01", "DEPT_02", "DEPT_03"))
+  # DEPT_02 is flagged only in OU_CAP_B's answer and DEPT_03 only in
+  # OU_CAP_A's: both flags arriving shows each scoped answer was read.
+  expect_true(depts$isTest[depts$code == "DEPT_02"])
+  expect_true(depts$isTest[depts$code == "DEPT_03"])
+  expect_false(depts$isTest[depts$code == "DEPT_01"])
+})
+
+test_that("import_dhis2 refuses an answer that carries an organisation unit outside the capture unit asked", {
+  fx <- import_test_fixtures(me = "me-two-capture-units.json")
+  fx$organisationUnits <- scoped_orgunit_fixture(list(
+    OU_CAP_A = paste0(
+      '{"organisationUnits": [',
+      '{"id": "OU_DEPT_1", "path": "/haxLFU9equr/OU_CAP_A/OU_DEPT_1"}, ',
+      '{"id": "OU_EVIL", "path": "/haxLFU9equr/OU_CAP_B/OU_EVIL"}]}'),
+    OU_CAP_B = '{"organisationUnits": []}'))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  cnd <- expect_error(
+    import_dhis2(test_conn(), fanout_opts()),
+    class = "neoipcr_org_unit_outside_capture_unit")
+  msg <- conditionMessage(cnd)
+  expect_match(msg, "OU_EVIL", fixed = TRUE)
+  expect_match(msg, "Campus North", fixed = TRUE)
+})
+
+test_that("import_dhis2 refuses an answer that carries an organisation unit without the path asked for", {
+  fx <- import_test_fixtures(me = "me-two-capture-units.json")
+  fx$organisationUnits <- scoped_orgunit_fixture(list(
+    OU_CAP_A = '{"organisationUnits": [{"id": "OU_DEPT_1"}]}',
+    OU_CAP_B = '{"organisationUnits": []}'))
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  cnd <- expect_error(
+    import_dhis2(test_conn(), fanout_opts()),
+    class = "neoipcr_org_unit_without_path")
+  expect_match(conditionMessage(cnd), "OU_DEPT_1", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "OU_CAP_A (Campus North)", fixed = TRUE)
+})
+
+test_that("import_dhis2 refuses an account whose /me read carries no capture unit", {
+  me_with_units <- paste0(
+    '{ "id": "meUser0001", "username": "neoipc_user",',
+    ' "firstName": "Test", "surname": "User",',
+    ' "email": "neoipc_user@example.org",',
+    ' "created": "2023-01-15T09:30:00.000+0000",',
+    ' "organisationUnits": [],',
+    ' "dataViewOrganisationUnits": [],',
+    ' "teiSearchOrganisationUnits": [],',
+    ' "userRoles": [{ "name": "NeoIPC Data Entry", "authorities": [] }],',
+    ' "userGroups": [] }')
+  me_without_the_key <- paste0(
+    '{ "id": "meUser0001", "username": "neoipc_user",',
+    ' "firstName": "Test", "surname": "User",',
+    ' "email": "neoipc_user@example.org",',
+    ' "created": "2023-01-15T09:30:00.000+0000",',
+    ' "dataViewOrganisationUnits": [],',
+    ' "teiSearchOrganisationUnits": [],',
+    ' "userRoles": [{ "name": "NeoIPC Data Entry", "authorities": [] }],',
+    ' "userGroups": [] }')
+
+  for (me in list(me_with_units, me_without_the_key)) {
+    fx <- import_test_fixtures()
+    fx$me <- me
+    m <- new_dhis2_mock(fx)
+    httr2::local_mocked_responses(m$mock)
+
+    cnd <- expect_error(
+      import_dhis2(test_conn(), import_test_opts()),
+      class = "neoipcr_account_without_capture_unit")
+    expect_match(
+      conditionMessage(cnd),
+      "no capture unit, so the organisation-unit read has no hierarchy",
+      fixed = TRUE)
+  }
+})
+
+test_that("import_dhis2 names the request when the metadata or a scoped department read fails", {
+  # HTTP 500 on the department reads: the refusal names the endpoint, the
+  # capture unit the failed request was scoped to, and the status.
+  fx <- import_test_fixtures(me = "me-two-capture-units.json")
+  fx$organisationUnits <- scoped_orgunit_fixture(list(
+    OU_CAP_A = '{"organisationUnits": []}',
+    OU_CAP_B = '{"organisationUnits": []}'))
+  m <- new_dhis2_mock(fx, status = list(organisationUnits = 500L))
+  httr2::local_mocked_responses(m$mock)
+
+  msg <- conditionMessage(expect_error(
+    import_dhis2(test_conn(), fanout_opts()), "HTTP 500"))
+  expect_match(msg, "DHIS2 organisationUnits", fixed = TRUE)
+  expect_match(msg, "department read for capture unit OU_CAP_A (Campus North)",
+               fixed = TRUE)
+
+  # The metadata request travels in the same batch: its failure names it too.
+  fx <- import_test_fixtures()
+  m <- new_dhis2_mock(fx, status = list(metadata = 500L))
+  httr2::local_mocked_responses(m$mock)
+
+  expect_error(
+    import_dhis2(test_conn(), fanout_opts()),
+    "DHIS2 metadata \\(the metadata read\\) returned HTTP 500")
+})
 
 test_that("import_dhis2 imports typed org-unit attribute values for the opted-in entities", {
   m <- new_dhis2_mock(attribute_fixtures())
@@ -761,11 +1081,12 @@ test_that("import_dhis2 imports typed org-unit attribute values for the opted-in
   # with the uid resolved from the definitions by code.
   expect_length(requests$test_units, 1L)
   flag_query <- requests$test_units[[1]]$query
-  expect_equal(flag_query$fields, "id")
-  expect_equal(flag_query$withinUserHierarchy, "true")
+  expect_equal(flag_query$fields, "id,path")
+  expect_null(flag_query$withinUserHierarchy)
   expect_setequal(
     unlist(flag_query[names(flag_query) == "filter"]),
-    c("organisationUnitGroups.code:eq:NEO_DEPARTMENT", "ATTR_FLAG_01:eq:true"))
+    c("organisationUnitGroups.code:eq:NEO_DEPARTMENT", "ATTR_FLAG_01:eq:true",
+      "path:like:OU_DEPT_1"))
   md_url <- Find(function(u) grepl("/metadata", u, fixed = TRUE), m$urls())
   expect_equal(
     httr2::url_parse(md_url)$query[["attributes:filter"]],
@@ -826,7 +1147,7 @@ test_that("import_dhis2 excludes a department flagged IsTestunit like a TEST_UNI
   expect_equal(nrow(ds$metadata$departments), 1L)
 
   requests <- orgunit_requests(m$urls())
-  expect_equal(requests$departments[[1]]$query$fields, "id")
+  expect_equal(requests$departments[[1]]$query$fields, "id,path")
   expect_length(requests$test_units, 1L)
 })
 
@@ -1777,10 +2098,14 @@ test_that("import_dhis2 keeps the department metadata a warning context names", 
   # still pruned.
   fx <- import_test_fixtures(patient_eligibility = TRUE)
   fx$organisationUnits <- paste0(
-    '{"organisationUnits": [{"id": "OU_DEPT_1", "code": "DEPT_01"},',
-    ' {"id": "OU_DEPT_2", "code": "DEPT_02"},',
-    ' {"id": "OU_DEPT_3", "code": "DEPT_03"},',
-    ' {"id": "OU_DEPT_4", "code": "DEPT_04"}]}')
+    '{"organisationUnits": [{"id": "OU_DEPT_1", "code": "DEPT_01",',
+    ' "path": "/haxLFU9equr/OU_DEPT_1"},',
+    ' {"id": "OU_DEPT_2", "code": "DEPT_02",',
+    ' "path": "/haxLFU9equr/OU_DEPT_1/OU_DEPT_2"},',
+    ' {"id": "OU_DEPT_3", "code": "DEPT_03",',
+    ' "path": "/haxLFU9equr/OU_DEPT_1/OU_DEPT_3"},',
+    ' {"id": "OU_DEPT_4", "code": "DEPT_04",',
+    ' "path": "/haxLFU9equr/OU_DEPT_1/OU_DEPT_4"}]}')
   md <- jsonlite::fromJSON(fx$metadata, simplifyVector = FALSE)
   md$programs[[1L]]$programStages <- c(md$programs[[1L]]$programStages, list(list(
     id = "SurvEndStg1", name = "Surveillance-End", displayName = "Surveillance-End",
@@ -4495,8 +4820,11 @@ test_that("import_dhis2 neither flags nor removes a patient whose only stay is c
 # to a department of its own. The served patient's record sits at OU_DEPT_1.
 pass_fixtures_two_departments <- function(enrolments, events) {
   fx <- pass_fixtures(enrolments, events)
-  fx$organisationUnits <-
-    '{"organisationUnits": [{"id": "OU_DEPT_1"}, {"id": "OU_DEPT_2"}]}'
+  fx$organisationUnits <- paste0(
+    '{"organisationUnits": [{"id": "OU_DEPT_1",',
+    ' "path": "/haxLFU9equr/OU_DEPT_1"},',
+    ' {"id": "OU_DEPT_2",',
+    ' "path": "/haxLFU9equr/OU_DEPT_1/OU_DEPT_2"}]}')
   fx
 }
 

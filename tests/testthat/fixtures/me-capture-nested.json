@@ -1,0 +1,31 @@
+{
+  "id": "meUser0001",
+  "username": "neoipc_user",
+  "firstName": "Test",
+  "surname": "User",
+  "email": "neoipc_user@example.org",
+  "created": "2023-01-15T09:30:00.000+0000",
+  "userCredentials": {
+    "lastLogin": "2024-06-01T12:00:00.000+0000"
+  },
+  "organisationUnits": [
+    { "id": "OU_CAP_OUTER", "name": "Hospital", "path": "/haxLFU9equr/OU_CAP_OUTER" },
+    { "id": "OU_CAP_INNER", "name": "Wing", "path": "/haxLFU9equr/OU_CAP_OUTER/OU_CAP_INNER" }
+  ],
+  "dataViewOrganisationUnits": [
+    { "id": "OU_CAP_INNER" }
+  ],
+  "teiSearchOrganisationUnits": [
+    { "id": "OU_CAP_OUTER" },
+    { "id": "OU_CAP_INNER" }
+  ],
+  "userRoles": [
+    {
+      "name": "NeoIPC Data Entry",
+      "authorities": ["F_TRACKED_ENTITY_INSTANCE_SEARCH", "F_ENROLLMENT_CASCADE_DELETE"]
+    }
+  ],
+  "userGroups": [
+    { "name": "NeoIPC Users" }
+  ]
+}

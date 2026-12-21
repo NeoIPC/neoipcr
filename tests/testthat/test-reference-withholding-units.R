@@ -6,9 +6,11 @@
 # patients as the exposed-patients table reads them, over known days — and
 # the parts that print it not, the rest always among them, must meet that
 # rule together; the counts of a report carry into its exposed-patients rows
-# and seed the choice, which runs once by the unit's days. The engine answers
-# per part, the whole unit and the exposed-patients rows apart. Departments
-# 1–5 stand in 500–999 g, 6–10 in 1000–1499 g, and 11–13 in the rest.
+# and seed the choice, which runs once for the block — by the known days the
+# exposed-patients table reads of a factor and by its days otherwise. The
+# engine answers per part, the whole unit and the exposed-patients rows apart.
+# Departments 1–5 stand in 500–999 g, 6–10 in 1000–1499 g, and 11–13 in the
+# rest.
 test_that("the exposed-patients denominator counts known days over a blank, as that table reads them", {
   # Department 1's second stay leaves cvc_days blank; get_patient_exposure_days
   # adds none of that stay, so the department holds its first stay's 8 known
@@ -125,7 +127,7 @@ test_that("the choice takes the further report even where no choice completes th
   expect_equal(unname(as.logical(decisions$exposure)), c(TRUE, TRUE))
 })
 
-test_that("a withheld counts report carries into the exposed-patients rows, chosen once by the unit's days", {
+test_that("a withheld counts report carries into the exposed-patients rows, chosen once by the known days", {
   # Both parts meet the unit's own tests, so neither withholds the unit; the
   # 1000–1499 g counts stand withheld, which carries into its exposed-patients
   # rows of the unit — and there that part is the only report not printing

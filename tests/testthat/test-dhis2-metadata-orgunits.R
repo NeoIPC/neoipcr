@@ -3,12 +3,13 @@
 # offline mock in helper-dhis2-mock.R serves fixtures regardless of the
 # requested `fields`, so request-shape assertions are made directly on the
 # request builders. The hospital / department readers' three-mode shapes
-# are covered in test-dhis2-metadata.R; this file adds the attribute path.
+# are covered in test-dhis2-metadata.R; this file adds the attribute path
+# and the per-capture-unit scoping of the organisation-unit reads.
 
 ou_request_fields <- function(opts)
   httr2::url_parse(
     neoipcr:::get_organisationUnit_request(
-      httr2::request("https://dhis2.example.org/api"), NULL, opts)$url
+      httr2::request("https://dhis2.example.org/api"), "OU_CAP_1", opts)$url
   )$query$fields
 
 attribute_fragment <- "attributeValues[attribute[id],value]"
@@ -37,7 +38,7 @@ test_that("the department block requests attribute values only when departments 
       "departments" %in% opts$include_custom_attributes &&
       opts$include_department != "no"
     expect_equal(
-      startsWith(fields, paste0("id,", attribute_fragment)), dept_opted,
+      startsWith(fields, paste0("id,path,", attribute_fragment)), dept_opted,
       info = opts_label(opts))
   }
 })
@@ -67,17 +68,155 @@ test_that("the hospital block requests attribute values only when opted in and h
   }
 })
 
-test_that("get_test_unit_attribute_request asks for ids only, within the user's hierarchy, filtered by the attribute's value", {
+# NEOIPC-COMPAT(capture_unit_scoped_orgunit_reads): the two tests below pin
+# the scoped request shapes the DHIS2-22383 workaround builds (see
+# `get_organisationUnit_request()`); they fall away with it, while the
+# out-of-scope and path refusals stay as checks of their own.
+test_that("get_organisationUnit_request scopes itself to one capture unit's subtree and asks no wider", {
+  query <- httr2::url_parse(
+    neoipcr:::get_organisationUnit_request(
+      httr2::request("https://dhis2.example.org/api"), "OU_CAP_7",
+      dhis2_dataset_options())$url)$query
+  expect_equal(
+    unname(unlist(query[names(query) == "filter"])),
+    c("organisationUnitGroups.code:eq:NEO_DEPARTMENT", "path:like:OU_CAP_7"))
+  expect_null(query$withinUserHierarchy)
+  expect_true(startsWith(query$fields, "id,path"))
+})
+
+test_that("get_test_unit_attribute_request asks, for one capture unit, for ids and paths under its path, filtered by the attribute's value", {
   req <- neoipcr:::get_test_unit_attribute_request(
-    httr2::request("https://dhis2.example.org/api"), "ATTR_FLAG_01")
+    httr2::request("https://dhis2.example.org/api"), "ATTR_FLAG_01", "OU_CAP_9")
   url <- httr2::url_parse(req$url)
 
   expect_true(endsWith(url$path, "/organisationUnits"))
-  expect_equal(url$query$fields, "id")
-  expect_equal(url$query$withinUserHierarchy, "true")
+  expect_equal(url$query$fields, "id,path")
+  expect_null(url$query$withinUserHierarchy)
   expect_setequal(
     unlist(url$query[names(url$query) == "filter"]),
-    c("organisationUnitGroups.code:eq:NEO_DEPARTMENT", "ATTR_FLAG_01:eq:true"))
+    c("organisationUnitGroups.code:eq:NEO_DEPARTMENT", "ATTR_FLAG_01:eq:true",
+      "path:like:OU_CAP_9"))
+})
+
+test_that(".capture_unit_roots keeps the capture units that nest under no other capture unit", {
+  roots <- neoipcr:::.capture_unit_roots(list(
+    organisationUnits     = c("OU_CAP_A", "OU_CAP_B"),
+    organisationUnitNames = c("Campus North", "Campus South"),
+    organisationUnitPaths = c("/haxLFU9equr/OU_CAP_A",
+                              "/haxLFU9equr/OU_CAP_A/OU_CAP_B")))
+  expect_equal(unname(roots), "OU_CAP_A")
+  expect_equal(names(roots), "Campus North")
+
+  disjoint <- neoipcr:::.capture_unit_roots(list(
+    organisationUnits     = c("OU_CAP_A", "OU_CAP_B"),
+    organisationUnitPaths = c("/haxLFU9equr/OU_CAP_A", "/n4qkY7pT8mS/OU_CAP_B")))
+  expect_equal(unname(disjoint), c("OU_CAP_A", "OU_CAP_B"))
+
+  # Without paths — the `/me` read of an older fixture — nothing nests, and
+  # every capture unit stands.
+  pathless <- neoipcr:::.capture_unit_roots(list(
+    organisationUnits = c("OU_CAP_A", "OU_CAP_B")))
+  expect_equal(unname(pathless), c("OU_CAP_A", "OU_CAP_B"))
+
+  # A uid `/me` repeats stands once, rather than reading as its own
+  # ancestor and dropping the pair.
+  repeated <- neoipcr:::.capture_unit_roots(list(
+    organisationUnits     = c("OU_CAP_A", "OU_CAP_A"),
+    organisationUnitPaths = c("/haxLFU9equr/OU_CAP_A",
+                              "/haxLFU9equr/OU_CAP_A")))
+  expect_equal(unname(repeated), "OU_CAP_A")
+
+  expect_equal(neoipcr:::.capture_unit_roots(list()), character())
+})
+
+test_that(".join_org_unit_answers combines the per-capture-unit answers by uid, first copy first", {
+  joined <- neoipcr:::.join_org_unit_answers(list(
+    list(list(id = "OU_DEPT_1", displayName = "One"),
+         list(id = "OU_DEPT_8", displayName = "Eight")),
+    list(list(id = "OU_DEPT_1", displayName = "One, repeated"),
+         list(id = "OU_DEPT_2", displayName = "Two"))))
+  expect_equal(vapply(joined, \(unit) unit$id, character(1)),
+               c("OU_DEPT_1", "OU_DEPT_8", "OU_DEPT_2"))
+  expect_equal(joined[[1]]$displayName, "One")
+
+  expect_equal(neoipcr:::.join_org_unit_answers(list()), list())
+})
+
+test_that(".assert_org_units_within_capture_unit refuses the units an answer carries outside the capture unit asked", {
+  units <- list(
+    list(id = "OU_DEPT_1", path = "/haxLFU9equr/OU_CAP_A/OU_DEPT_1"),
+    list(id = "OU_EVIL",   path = "/haxLFU9equr/OU_CAP_B/OU_EVIL"))
+  cnd <- expect_error(
+    neoipcr:::.assert_org_units_within_capture_unit(units, "OU_CAP_A", "Campus North"),
+    class = "neoipcr_org_unit_outside_capture_unit")
+  msg <- conditionMessage(cnd)
+  expect_match(msg, "OU_EVIL", fixed = TRUE)
+  expect_match(msg, "OU_CAP_A", fixed = TRUE)
+  expect_match(msg, "Campus North", fixed = TRUE)
+  expect_match(
+    msg,
+    "DHIS2 returned an organisation unit outside the capture unit the read was scoped to.",
+    fixed = TRUE)
+  expect_match(
+    msg, "The import stops rather than read beyond the account's scope.",
+    fixed = TRUE)
+
+  # Units within the asked subtree pass.
+  expect_no_error(
+    neoipcr:::.assert_org_units_within_capture_unit(units[1], "OU_CAP_A", NULL))
+  expect_no_error(
+    neoipcr:::.assert_org_units_within_capture_unit(list(), "OU_CAP_A", NULL))
+
+  # Six distinct offenders name five and count the sixth: the sixth is
+  # counted, not shown.
+  many <- c(units[1], lapply(seq_len(6L), \(i) list(
+    id = paste0("OU_EVIL_", i),
+    path = paste0("/haxLFU9equr/OU_CAP_B/OU_EVIL_", i))))
+  cnd <- expect_error(
+    neoipcr:::.assert_org_units_within_capture_unit(many, "OU_CAP_A", NULL),
+    class = "neoipcr_org_unit_outside_capture_unit")
+  msg <- conditionMessage(cnd)
+  expect_match(msg, "OU_EVIL_1 outside capture unit OU_CAP_A", fixed = TRUE)
+  expect_match(msg, "OU_EVIL_5 outside capture unit OU_CAP_A", fixed = TRUE)
+  expect_false(grepl("OU_EVIL_6", msg, fixed = TRUE))
+  expect_match(msg, "1 further unit.", fixed = TRUE)
+  expect_match(
+    msg,
+    "DHIS2 returned organisation units outside the capture unit the read was scoped to.",
+    fixed = TRUE)
+})
+
+test_that(".assert_org_units_within_capture_unit refuses a unit whose answer carries no path", {
+  # No supported DHIS2 withholds a path `fields` asked for: a unit without
+  # one cannot be placed in the capture unit, and the import stops.
+  units <- list(
+    list(id = "OU_DEPT_1", path = "/haxLFU9equr/OU_CAP_A/OU_DEPT_1"),
+    list(id = "OU_NOPATH"))
+  cnd <- expect_error(
+    neoipcr:::.assert_org_units_within_capture_unit(units, "OU_CAP_A", "Campus North"),
+    class = "neoipcr_org_unit_without_path")
+  msg <- conditionMessage(cnd)
+  expect_match(msg, "OU_NOPATH", fixed = TRUE)
+  expect_match(
+    msg,
+    "DHIS2 returned an organisation unit whose answer carries no path.",
+    fixed = TRUE)
+  expect_match(
+    msg,
+    "cannot be placed within the capture unit OU_CAP_A (Campus North) the read was scoped to",
+    fixed = TRUE)
+
+  # More than one names every offender up to five and reads plural; a unit
+  # whose answer carries an empty path counts as carrying none.
+  two <- c(units, list(list(id = "OU_EMPTY", path = "")))
+  cnd <- expect_error(
+    neoipcr:::.assert_org_units_within_capture_unit(two, "OU_CAP_A", NULL),
+    class = "neoipcr_org_unit_without_path")
+  expect_match(
+    conditionMessage(cnd),
+    "DHIS2 returned organisation units whose answers carry no path.",
+    fixed = TRUE)
+  expect_match(conditionMessage(cnd), "OU_EMPTY", fixed = TRUE)
 })
 
 test_that("read_test_unit_attribute_ids yields the ids, or nothing", {

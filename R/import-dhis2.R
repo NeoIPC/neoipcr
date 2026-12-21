@@ -224,10 +224,12 @@ import_dhis2 <- function(
                    "`department_filter`")),
       class = "neoipcr_invalid_exception_list")
 
+  # Paging is disabled per DHIS2 line: 2.42+ ignores `skipPaging` and would
+  # answer with the first page alone (see `dhis2_paging_query()`).
   tracker_req <- d2req_base |>
     httr2::req_url_path_append("tracker") |>
     httr2::req_url_query(
-      skipPaging = "true",
+      !!!dhis2_paging_query(metadata$system$version),
       includeDeleted = tolower(dataset_options$include_deleted))
 
   # Push org unit filters to the API to reduce network traffic and memory use.
@@ -1148,9 +1150,12 @@ import_dhis2 <- function(
 #' because neoipcr failed on it.
 #'
 #' This range is deliberately narrower than the set of DHIS2 releases that
-#' exist. A live import against 2.42 is known to fail, and 2.43 has never been
-#' run against a live server, so both lines fall outside it and raise the
-#' warning — even though the offline tests in
+#' exist. A live import against 2.42.0 to 2.42.7.1 is known to fail for
+#' accounts whose capture units stand in separate subtrees or nest: the
+#' department read stops on the DHIS2-22383 defect there, fixed in 2.43.3
+#' but not yet in any 2.42 patch. 2.43 has never been run against a live
+#' server, so both lines fall outside the range and raise the warning —
+#' even though the offline tests in
 #' `tests/testthat/test-import-dhis2.R` deliberately drive them too, to keep the
 #' version-dependent request-shape logic covered. Those offline runs are not
 #' evidence that a real server of that version works, and the declared range
@@ -1197,8 +1202,10 @@ supported_dhis2_lines <- function()
 # Deliberately says "supported", not "tested": the offline matrix in
 # tests/testthat/test-import-dhis2.R drives unsupported lines too, so being
 # outside this set does not mean being untested — it means no live server of
-# that line has been verified. Nor does it promise the read will work: on 2.42
-# a live import is known to fail outright.
+# that line has been verified. Nor does it promise the read will work: every
+# released 2.42 tag (2.42.0 to 2.42.7.1) fails the department read of an
+# account whose capture units stand in separate subtrees or nest, on the
+# DHIS2-22383 defect fixed in 2.43.3 (see `get_organisationUnit_request()`).
 warn_if_unsupported_dhis2 <- function(version)
 {
   if(!version_line(version) %in% supported_dhis2_lines())
@@ -1245,6 +1252,48 @@ dhis2_ou_dialect <- function(version)
     multi_uid =
       if (v41) function(ids) paste0(ids, collapse = ",")
       else     function(ids) I(paste0(ids, collapse = "%3B")))
+}
+
+# Resolve the DHIS2 tracker paging request for a server version: the one
+# query parameter that makes the tracker endpoints answer unpaged.
+#
+# DHIS2 renamed this parameter and removed the old one. 2.40 parses only
+# `skipPaging` (PagingAndSortingCriteriaAdapter at 2.40.12). 2.41 parses
+# both and refuses the pair when the two values are equal
+# (RequestParamsValidator at 2.41.11); its enrolment, event and
+# tracked-entity request classes implement PageRequestParams, whose
+# isPaged() answers on `paging` before the deprecated `skipPaging`, so
+# `paging=false` already disables paging on all three endpoints. From 2.42
+# the tracker request classes know only `paging`, which defaults to true
+# (`paging = true` in EnrollmentRequestParams at 2.42.7 and 2.43.3). A
+# `skipPaging` sent to 2.42+ is ignored silently and the response holds the
+# first page only, which the import would read as the whole result. As
+# with the org-unit dialect, all releases from 2.41 onward share the
+# parameter and the branch is split only if a future version diverges
+# again.
+#
+# Unpaged is not uncapped. A response that pages nothing back still holds at
+# most the server's tracked-entity ceiling, a system setting (50,000 by
+# default) that silently limits an unpaged tracked-entity query with a SQL
+# LIMIT and raises nothing; only an over-large page size errors. It is
+# `KeyTrackedEntityInstanceMaxLimit` at 2.40.12 and `KeyTrackedEntityMaxLimit`
+# from 2.41 on, the new key already named at 2.41.0; each line's
+# tracked-entity store applies it to the unpaged query in its limit clause
+# (`getFromSubQueryLimitAndOffset` at 2.40.12 and 2.42.7,
+# `addLimitAndOffset` at 2.41.11). An import past that ceiling reads short on
+# every line, paging off or on.
+#
+# `version` is a `numeric_version`. Returns the named query parameter.
+dhis2_paging_query <- function(version)
+{
+  if (version >= "2.41")
+    list(paging = "false")
+  else
+    # NEOIPC-COMPAT(dhis2-240-paging): the 2.40 tracker endpoints parse only
+    # `skipPaging` and nothing else; remove this branch once
+    # `neoipcr_supported_versions()` lists no DHIS2 2.40 release, since every
+    # later line takes `paging`.
+    list(skipPaging = "true")
 }
 
 # Enrolment UIDs carried per event request, as repeated `enrollments`

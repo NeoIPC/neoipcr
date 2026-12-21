@@ -1,7 +1,7 @@
 {
   "organisationUnits": [
-    { "id": "OU_DEPT_PATIENT" },
-    { "id": "OU_DEPT_ENROLLMENT" },
-    { "id": "OU_DEPT_EVENT" }
+    { "id": "OU_DEPT_PATIENT", "path": "/haxLFU9equr/OU_DEPT_1/OU_DEPT_PATIENT" },
+    { "id": "OU_DEPT_ENROLLMENT", "path": "/haxLFU9equr/OU_DEPT_1/OU_DEPT_ENROLLMENT" },
+    { "id": "OU_DEPT_EVENT", "path": "/haxLFU9equr/OU_DEPT_1/OU_DEPT_EVENT" }
   ]
 }

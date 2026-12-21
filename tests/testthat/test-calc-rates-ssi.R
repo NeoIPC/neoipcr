@@ -327,7 +327,8 @@ test_that(".ssi_rate_ci widens a below-8 df row to a larger reference design eff
   ref_effect <- own$effect + 2
 
   ci <- neoipcr:::.ssi_rate_ci(
-    rows, cl, ref_de = tibble::tibble(key = "group:c", ref_effect = ref_effect))
+    rows, cl, ref_de = tibble::tibble(key = "group:c", ref_effect = ref_effect,
+                                      ref_withheld = FALSE, donor_effect = NA_real_))
 
   pin_ref <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / ref_effect,
                                       sum(cl$n_procedures) / ref_effect,
@@ -353,7 +354,8 @@ test_that(".ssi_rate_ci keeps a below-8 df row's own effect when the reference i
   ref_effect <- 1
 
   ci <- neoipcr:::.ssi_rate_ci(
-    rows, cl, ref_de = tibble::tibble(key = "group:c", ref_effect = ref_effect))
+    rows, cl, ref_de = tibble::tibble(key = "group:c", ref_effect = ref_effect,
+                                      ref_withheld = FALSE, donor_effect = NA_real_))
 
   pin_own <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / own$effect,
                                       sum(cl$n_procedures) / own$effect,
@@ -373,7 +375,8 @@ test_that(".ssi_rate_ci takes a zero-SSI row to the reference design effect when
   ref_effect <- 2.5
 
   ci <- neoipcr:::.ssi_rate_ci(
-    rows, cl, ref_de = tibble::tibble(key = "group:z", ref_effect = ref_effect))
+    rows, cl, ref_de = tibble::tibble(key = "group:z", ref_effect = ref_effect,
+                                      ref_withheld = FALSE, donor_effect = NA_real_))
 
   pin_ref <- neoipcr:::.gamma_rate_ci(0 / ref_effect, 10 / ref_effect, multiplier = 100)
   pin_one <- neoipcr:::.gamma_rate_ci(0, 10, multiplier = 100)
@@ -392,11 +395,324 @@ test_that(".ssi_rate_ci takes a zero-SSI row to 1 where the reference stores non
   rows <- tibble::tibble(key = "group:z", n_ssi = 0L, n_procedures = 10L)
 
   ci <- neoipcr:::.ssi_rate_ci(
-    rows, cl, ref_de = tibble::tibble(key = "group:z", ref_effect = NA_real_))
+    rows, cl,
+    ref_de = tibble::tibble(key = "group:z", ref_effect = NA_real_,
+                            ref_withheld = FALSE, donor_effect = NA_real_))
 
   pin_one <- neoipcr:::.gamma_rate_ci(0, 10, multiplier = 100)
   expect_equal(ci$ci_lower[[1]], pin_one$lower, tolerance = 1e-6)
   expect_equal(ci$ci_upper[[1]], pin_one$upper, tolerance = 1e-6)
+})
+
+test_that(".ssi_rate_ci takes a withheld row to the fallback effect where one stands", {
+  # The reference withheld this row's own effect (§13.10.4), so its stored
+  # design_effect is blanked and the row's ref_effect is NA — but the cause is a
+  # withholding, not a missing estimate, and the row then takes the fallback the
+  # reference resolution worked out for it: the effect of the pooled row it went
+  # into, or of its nearest standing ancestor (§13.1.4 item 4). The interval is
+  # the pair at that effect, not the plain d = 1 pair.
+  cl <- tibble::tibble(
+    key = "group:z", patient_key = as.character(1:4),
+    n_procedures = c(2L, 3L, 1L, 4L), n_ssi = c(0L, 0L, 0L, 0L))
+  rows <- tibble::tibble(key = "group:z", n_ssi = 0L, n_procedures = 10L)
+  donor_effect <- 2.5
+
+  ci <- neoipcr:::.ssi_rate_ci(
+    rows, cl,
+    ref_de = tibble::tibble(key = "group:z", ref_effect = NA_real_,
+                            ref_withheld = TRUE, donor_effect = donor_effect))
+
+  pin_donor <- neoipcr:::.gamma_rate_ci(0 / donor_effect, 10 / donor_effect,
+                                        multiplier = 100)
+  pin_one <- neoipcr:::.gamma_rate_ci(0, 10, multiplier = 100)
+  expect_equal(ci$ci_lower[[1]], pin_donor$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper[[1]], pin_donor$upper, tolerance = 1e-6)
+  expect_false(isTRUE(all.equal(ci$ci_upper[[1]], pin_one$upper)))
+})
+
+test_that(".ssi_rate_ci keeps a withheld row at 1 where no fallback stands", {
+  # Nothing stood above this row — no pooled row, no standing ancestor — so the
+  # withheld row still falls to 1, the last resort §13.1.4 item 4 keeps as the
+  # last of the chain.
+  cl <- tibble::tibble(
+    key = "group:z", patient_key = as.character(1:4),
+    n_procedures = c(2L, 3L, 1L, 4L), n_ssi = c(0L, 0L, 0L, 0L))
+  rows <- tibble::tibble(key = "group:z", n_ssi = 0L, n_procedures = 10L)
+
+  ci <- neoipcr:::.ssi_rate_ci(
+    rows, cl,
+    ref_de = tibble::tibble(key = "group:z", ref_effect = NA_real_,
+                            ref_withheld = TRUE, donor_effect = NA_real_))
+
+  pin_one <- neoipcr:::.gamma_rate_ci(0, 10, multiplier = 100)
+  expect_equal(ci$ci_lower[[1]], pin_one$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper[[1]], pin_one$upper, tolerance = 1e-6)
+})
+
+test_that(".ssi_rate_ci keeps a non-estimable row at 1 beside a standing fallback", {
+  # The distinction the §13.10.4 control makes necessary: a row the reference
+  # never estimated and did not withhold (ref_withheld false) keeps the 1
+  # fallback even where a fallback effect stands beside its row — the change is
+  # for the withheld cause alone. The state is forced here: the resolver yields
+  # no donor for a row it does not mark withheld, so this pair pins that the
+  # ladder branches on the mark and not on the donor's presence.
+  cl <- tibble::tibble(
+    key = "group:z", patient_key = as.character(1:4),
+    n_procedures = c(2L, 3L, 1L, 4L), n_ssi = c(0L, 0L, 0L, 0L))
+  rows <- tibble::tibble(key = "group:z", n_ssi = 0L, n_procedures = 10L)
+
+  ci <- neoipcr:::.ssi_rate_ci(
+    rows, cl,
+    ref_de = tibble::tibble(key = "group:z", ref_effect = NA_real_,
+                            ref_withheld = FALSE, donor_effect = 2.5))
+
+  pin_one <- neoipcr:::.gamma_rate_ci(0, 10, multiplier = 100)
+  expect_equal(ci$ci_lower[[1]], pin_one$lower, tolerance = 1e-6)
+  expect_equal(ci$ci_upper[[1]], pin_one$upper, tolerance = 1e-6)
+})
+
+test_that(".ssi_ref_fallback maps a withheld pooled member to its pooled row's effect", {
+  # The reference's own table names the pooled row's members in pooled_groups
+  # and publishes the pooled row's effect, so a member whose row the minimum
+  # cell withheld takes that effect (§13.1.4 item 4) from the table alone; the
+  # withheld index of §13.10.4 says which rows were withheld and which the
+  # reference merely could not estimate.
+  rows <- tibble::tibble(
+    key = c("overall", "group:abdominal_surgery"),
+    row_kind = c("overall", "group"),
+    level = c(NA_character_, "abdominal_surgery"),
+    parent_group = c(NA_character_, NA_character_))
+  reference_table <- tibble::tibble(
+    row_kind = c("overall", "pooled", "group"),
+    level = c(NA_character_, NA_character_, "abdominal_surgery"),
+    parent_group = c(NA_character_, NA_character_, NA_character_),
+    design_effect = c(1.08, 1.18, NA_real_),
+    pooled_groups = c(NA_character_,
+                      "abdominal_surgery,inguinal_umbilical_hernia_repair",
+                      NA_character_))
+  withheld <- neoipcr:::withheld_mark(
+    neoipcr:::withheld_index(), "ssi_rate_table",
+    keys = c(row_kind = "group", level = "abdominal_surgery",
+             parent_group = NA_character_))
+
+  fb <- neoipcr:::.ssi_ref_fallback(rows, reference_table, withheld)
+
+  expect_identical(fb$key, rows$key)
+  expect_equal(fb$ref_effect, c(1.08, NA_real_))
+  expect_identical(fb$ref_withheld, c(FALSE, TRUE))
+  expect_equal(fb$donor_effect, c(NA_real_, 1.18))
+})
+
+test_that(".ssi_ref_fallback walks a member past a pooled row whose effect does not stand", {
+  # A pool of groups whose rows hold no SSIs publishes no design effect; the
+  # member then takes the first effect that stands above it — §13.1.4 item 4's
+  # 1 applies only where none of these stand. Here the overall row's stands.
+  rows <- tibble::tibble(
+    key = "group:abdominal_surgery",
+    row_kind = "group",
+    level = "abdominal_surgery",
+    parent_group = NA_character_)
+  reference_table <- tibble::tibble(
+    row_kind = c("overall", "pooled", "group"),
+    level = c(NA_character_, NA_character_, "abdominal_surgery"),
+    parent_group = c(NA_character_, NA_character_, NA_character_),
+    design_effect = c(4, NA_real_, NA_real_),
+    pooled_groups = c(NA_character_,
+                      "abdominal_surgery,inguinal_umbilical_hernia_repair",
+                      NA_character_))
+  withheld <- neoipcr:::withheld_mark(
+    neoipcr:::withheld_index(), "ssi_rate_table",
+    keys = c(row_kind = "group", level = "abdominal_surgery",
+             parent_group = NA_character_))
+
+  fb <- neoipcr:::.ssi_ref_fallback(rows, reference_table, withheld)
+
+  expect_equal(fb$donor_effect, 4)
+})
+
+test_that(".ssi_ref_fallback walks a withheld row to the nearest ancestor whose effect stands", {
+  # Outside any pool, a withheld row takes the effect of the nearest ancestor
+  # row whose own stands, along the parent chain the disclosure control itself
+  # uses: a stratum first its group, then the overall row. A blanked or
+  # not-estimable ancestor is walked past, a standing one stops the walk, and a
+  # row the reference never estimated and did not withhold is resolved to no
+  # fallback at all.
+  rows <- tibble::tibble(
+    key = c("group:neurosurgery", "stratum:neurosurgery:clean",
+            "stratum:cardiac_great_vessel_surgery:clean",
+            "depth:deep_incisional"),
+    row_kind = c("group", "stratum", "stratum", "depth"),
+    level = c("neurosurgery", "clean", "clean", "deep_incisional"),
+    parent_group = c(NA_character_, "neurosurgery",
+                     "cardiac_great_vessel_surgery", NA_character_))
+  reference_table <- tibble::tibble(
+    row_kind = c("overall", "group", "group", "stratum", "stratum", "depth"),
+    level = c(NA_character_, "neurosurgery", "cardiac_great_vessel_surgery",
+              "clean", "clean", "deep_incisional"),
+    parent_group = c(NA_character_, NA_character_, NA_character_,
+                     "neurosurgery", "cardiac_great_vessel_surgery",
+                     NA_character_),
+    design_effect = c(4, 2, NA_real_, NA_real_, NA_real_, NA_real_),
+    pooled_groups = rep(NA_character_, 6L))
+  withheld <- neoipcr:::withheld_index()
+  for (i in c(2L, 3L)) # the two withheld strata
+    withheld <- neoipcr:::withheld_mark(
+      withheld, "ssi_rate_table",
+      keys = c(row_kind = rows$row_kind[[i]], level = rows$level[[i]],
+               parent_group = rows$parent_group[[i]]))
+
+  fb <- neoipcr:::.ssi_ref_fallback(rows, reference_table, withheld)
+
+  expect_identical(fb$key, rows$key)
+  expect_equal(fb$ref_effect, c(2, NA_real_, NA_real_, NA_real_))
+  expect_identical(fb$ref_withheld, c(FALSE, TRUE, TRUE, FALSE))
+  # The neurosurgery stratum stops at its standing group's 2; the cardiac
+  # stratum walks past its blanked group to the overall 4; the rows the
+  # reference could not estimate receive no fallback.
+  expect_equal(fb$donor_effect, c(NA_real_, 2, 4, NA_real_))
+})
+
+test_that(".ssi_ref_fallback walks a withheld depth row to the overall effect", {
+  # A withheld depth row has no group above it in the cascade: its parent is
+  # the overall row, so it takes the overall row's published effect (§13.1.4
+  # item 4). Dropping `depth` from the chain leaves this row no fallback and
+  # turns this test red.
+  rows <- tibble::tibble(
+    key = "depth:deep_incisional",
+    row_kind = "depth",
+    level = "deep_incisional",
+    parent_group = NA_character_)
+  reference_table <- tibble::tibble(
+    row_kind = c("overall", "depth"),
+    level = c(NA_character_, "deep_incisional"),
+    parent_group = c(NA_character_, NA_character_),
+    design_effect = c(4, NA_real_),
+    pooled_groups = rep(NA_character_, 2L))
+  withheld <- neoipcr:::withheld_mark(
+    neoipcr:::withheld_index(), "ssi_rate_table",
+    keys = c(row_kind = "depth", level = "deep_incisional",
+             parent_group = NA_character_))
+
+  fb <- neoipcr:::.ssi_ref_fallback(rows, reference_table, withheld)
+
+  expect_identical(fb$ref_withheld, TRUE)
+  expect_equal(fb$donor_effect, 4)
+})
+
+test_that(".ssi_ref_fallback reads a factor pooled_groups column by its labels", {
+  # A stored reference table can carry a factor where the package wrote a
+  # character column, and `strsplit()` refuses a factor outright — the member
+  # names must reach it as labels, not codes or an error.
+  rows <- tibble::tibble(
+    key = "group:abdominal_surgery",
+    row_kind = "group",
+    level = "abdominal_surgery",
+    parent_group = NA_character_)
+  reference_table <- tibble::tibble(
+    row_kind = c("overall", "pooled", "group"),
+    level = c(NA_character_, NA_character_, "abdominal_surgery"),
+    parent_group = c(NA_character_, NA_character_, NA_character_),
+    design_effect = c(1.08, 1.18, NA_real_))
+  reference_table$pooled_groups <- factor(c(
+    NA, "abdominal_surgery,inguinal_umbilical_hernia_repair", NA))
+  withheld <- neoipcr:::withheld_mark(
+    neoipcr:::withheld_index(), "ssi_rate_table",
+    keys = c(row_kind = "group", level = "abdominal_surgery",
+             parent_group = NA_character_))
+
+  fb <- neoipcr:::.ssi_ref_fallback(rows, reference_table, withheld)
+
+  expect_equal(fb$donor_effect, 1.18)
+})
+
+test_that(".ssi_ref_fallback reads a reference table without a pooled_groups column as no pool", {
+  # A reference table stored after the ladder's `design_effect` but before the
+  # pooled rows introduced `pooled_groups` has no such column and holds no
+  # pool: the resolver reads the absent column through .ref_pooled_groups() as
+  # no members and walks the withheld row to its ancestor, here the overall
+  # row's 4. The department build reads the same column at its table's cache
+  # key; test-calc-api-ssi-department.R covers its absence there.
+  rows <- tibble::tibble(
+    key = "group:abdominal_surgery",
+    row_kind = "group",
+    level = "abdominal_surgery",
+    parent_group = NA_character_)
+  reference_table <- tibble::tibble(
+    row_kind = c("overall", "group"),
+    level = c(NA_character_, "abdominal_surgery"),
+    parent_group = c(NA_character_, NA_character_),
+    design_effect = c(4, NA_real_))
+  withheld <- neoipcr:::withheld_mark(
+    neoipcr:::withheld_index(), "ssi_rate_table",
+    keys = c(row_kind = "group", level = "abdominal_surgery",
+             parent_group = NA_character_))
+
+  fb <- neoipcr:::.ssi_ref_fallback(rows, reference_table, withheld)
+
+  expect_identical(fb$ref_withheld, TRUE)
+  expect_equal(fb$donor_effect, 4)
+})
+
+test_that(".ssi_ref_fallback takes a whole-row and a design_effect mark alike as withheld", {
+  # The resolver queries the index for the row's design effect: the control's
+  # whole-row mark and a `withhold_cells()` mark on the effect answer it, a
+  # mark on another part of the row does not — its published effect stands.
+  rows <- tibble::tibble(
+    key = c("group:a", "group:b", "group:c"),
+    row_kind = rep("group", 3L),
+    level = c("a", "b", "c"),
+    parent_group = rep(NA_character_, 3L))
+  reference_table <- tibble::tibble(
+    row_kind = c("overall", "group", "group", "group"),
+    level = c(NA_character_, "a", "b", "c"),
+    parent_group = rep(NA_character_, 4L),
+    design_effect = c(4, NA_real_, NA_real_, 2),
+    pooled_groups = rep(NA_character_, 4L))
+  withheld <- neoipcr:::withheld_index()
+  withheld <- neoipcr:::withheld_mark(
+    withheld, "ssi_rate_table",
+    keys = c(row_kind = "group", level = "a", parent_group = NA_character_))
+  withheld <- neoipcr:::withheld_mark(
+    withheld, "ssi_rate_table", part = "design_effect",
+    keys = c(row_kind = "group", level = "b", parent_group = NA_character_))
+  withheld <- neoipcr:::withheld_mark(
+    withheld, "ssi_rate_table", part = "n_ssi",
+    keys = c(row_kind = "group", level = "c", parent_group = NA_character_))
+
+  fb <- neoipcr:::.ssi_ref_fallback(rows, reference_table, withheld)
+
+  # The whole-row and the design_effect marks reach the effect; the mark on
+  # another measure leaves the row's own published effect standing.
+  expect_identical(fb$ref_withheld, c(TRUE, TRUE, FALSE))
+  expect_equal(fb$donor_effect, c(4, 4, NA_real_))
+})
+
+test_that(".ssi_ref_fallback resolves nothing where no effect stands above the row", {
+  # The withheld overall row has no ancestor, and a withheld group beneath it
+  # has none that stands: both resolve to no fallback, and the 1 is the
+  # ladder's (§13.1.4 item 4), not the resolver's.
+  rows <- tibble::tibble(
+    key = c("overall", "group:abdominal_surgery"),
+    row_kind = c("overall", "group"),
+    level = c(NA_character_, "abdominal_surgery"),
+    parent_group = c(NA_character_, NA_character_))
+  reference_table <- tibble::tibble(
+    row_kind = c("overall", "group"),
+    level = c(NA_character_, "abdominal_surgery"),
+    parent_group = c(NA_character_, NA_character_),
+    design_effect = c(NA_real_, NA_real_),
+    pooled_groups = rep(NA_character_, 2L))
+  withheld <- neoipcr:::withheld_index()
+  for (i in c(1L, 2L))
+    withheld <- neoipcr:::withheld_mark(
+      withheld, "ssi_rate_table",
+      keys = c(row_kind = rows$row_kind[[i]], level = rows$level[[i]],
+               parent_group = rows$parent_group[[i]]))
+
+  fb <- neoipcr:::.ssi_ref_fallback(rows, reference_table, withheld)
+
+  expect_identical(fb$ref_withheld, c(TRUE, TRUE))
+  expect_equal(fb$donor_effect, c(NA_real_, NA_real_))
 })
 
 test_that(".ssi_rate_ci keeps a row's own effect at 8 df or more against a larger reference", {
@@ -418,7 +734,8 @@ test_that(".ssi_rate_ci keeps a row's own effect at 8 df or more against a large
   ref_effect <- own$effect + 2
 
   ci <- neoipcr:::.ssi_rate_ci(
-    rows, cl, ref_de = tibble::tibble(key = "group:a", ref_effect = ref_effect))
+    rows, cl, ref_de = tibble::tibble(key = "group:a", ref_effect = ref_effect,
+                                      ref_withheld = FALSE, donor_effect = NA_real_))
 
   pin_own <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / own$effect,
                                       sum(cl$n_procedures) / own$effect,
@@ -443,7 +760,8 @@ test_that(".ssi_rate_ci takes a row the reference lacks to the no-reference fall
 
   ci <- neoipcr:::.ssi_rate_ci(
     rows, cl,
-    ref_de = tibble::tibble(key = "group:other", ref_effect = 3.5))
+    ref_de = tibble::tibble(key = "group:other", ref_effect = 3.5,
+                            ref_withheld = FALSE, donor_effect = NA_real_))
 
   pin_one <- neoipcr:::.gamma_rate_ci(0, 10, multiplier = 100)
   expect_equal(ci$ci_upper[[1]], pin_one$upper, tolerance = 1e-6)

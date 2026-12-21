@@ -159,11 +159,13 @@ section above it for the next changes.
   new `ref` argument, a row keeps that own effect at 8 degrees of freedom or more
   and, below that, widens its interval to at least the effect the reference
   stored for the row, or takes that effect outright where its own cannot be
-  estimated, falling back to 1 where the reference stores none (§13.1.4 item 4);
-  without a `ref` it keeps each row's own effect or 1. A reference dataset whose
-  import bounds birth weight or gestational age is refused, naming the bound, as
-  §13.1.4 item 4 needs the design effect the reference stores for a row over its
-  whole range. A department dataset imported below the enrolment tier its table
+  estimated, falling back to the effect that stands in place of one the
+  reference's §13.10.4 control blanked, or to 1 where neither stands (§13.1.4
+  item 4); without a `ref` it keeps each row's own effect or 1. A reference
+  dataset whose import bounds birth weight or gestational age is refused, naming
+  the bound, as §13.1.4 item 4 needs the design effect the reference stores for a
+  row over its whole range. A department dataset imported below the enrolment
+  tier its table
   reads is refused too, naming `calculate_department_data` rather than the inner
   `get_ssi_rate_table()`: below `include_enrollment = "full"` once
   `include_incomplete` names `"enrollments"`, since only the full tier's `status`
@@ -188,6 +190,22 @@ section above it for the next changes.
    department.
    `get_ssi_rate_table()` prints what it holds: the dataset edition is
    unaffected.
+* Where the reference's §13.10.4 control blanks a row's stored effect, the
+  department rows of `calculate_department_data()` no longer fall back to 1: a
+  row whose own name, or the name of the group above it, a pooled row lists in
+  `pooled_groups` takes that pooled row's effect — its counts went into the
+  pool with the group's — and any other withheld row the effect of the nearest
+  row above it whose own stands — a stratum or remainder that of its group row,
+  failing which the overall row's — and 1 stands only where none of these does
+  (§13.1.4 item 4). Because that fallback changes what a build answers for a
+  reference that withholds a row, the department build's cache key now carries
+  the reference table's `pooled_groups` and the coordinates of its withheld
+  rows beside its published effects. The fallback answers any coverage of the
+  row's effect in the reference's withheld index — the control's whole-row
+  marks and a `withhold_cells()` mark on `design_effect` alike — and the build
+  refuses a reference whose stored index is malformed
+  (`neoipcr_malformed_withheld_index`) rather than read its rows as not
+  withheld.
 * The upper bound of a gestational-age range now filters as the day count it is,
   even for an absurd week: the completed week is multiplied by seven in double,
   whose day count never overflows to the `NA` that integer arithmetic produced
@@ -823,6 +841,32 @@ section above it for the next changes.
   The stay whose days are blank still stands in the numerators the day rates divide, so those rates
   read high for a department that mixes known and blank stays: while any stay stands blank, these
   figures are high wherever the day totals run through them.
+* `import_dhis2()` now reads the departments and their `IsTestunit` flag as one request per capture
+  unit of the account, each narrowed to that capture unit's subtree by `filter=path:like:<capture
+  unit>`, its answer checked against the capture unit asked, and the answers joined by organisation
+  unit UID; the `/me` read asks the capture units' names and paths beside their ids to tell nested
+  capture units from separate subtrees. Before, both reads used DHIS2's `withinUserHierarchy`
+  parameter, which on DHIS2 2.42.0 to 2.42.7.1 and 2.43.0 to 2.43.2.1 joins all of the account's
+  capture units into one path condition (DHIS2-22383, fixed in 2.43.3 and in no 2.42 tag yet): an
+  account whose capture units stand in separate subtrees read no departments at all, and one
+  whose capture units nest only the deepest subtree's. A DHIS2 answer that carries an organisation
+  unit outside the capture unit asked is refused with the class
+  `neoipcr_org_unit_outside_capture_unit`, naming the unit and the capture unit, since reading on
+  would carry departments beyond the account's scope; an answer that carries one without the path
+  asked for is refused with the class `neoipcr_org_unit_without_path`, and a failed read is refused
+  naming the endpoint, the capture unit and the status. An account whose `/me` read carries no
+  capture unit is refused with the class `neoipcr_account_without_capture_unit`: on 2.40 and 2.41,
+  where an empty set of capture units restricted `withinUserHierarchy` nothing, such an account
+   read every department; it is refused now, as an import without departments serves no report.
+* `import_dhis2()` now asks the tracker endpoints to page nothing back in the form each DHIS2 line
+  parses. One `skipPaging=true` on every request read whole on 2.40, where it is the only paging
+  parameter, and silently returned the first page alone on 2.42 and later, where the tracker requests
+  parse only `paging` and that defaults to true: such an import took the first 50 records for the
+  whole result. The import now sends `paging=false` from 2.41 on and keeps `skipPaging=true` on
+  2.40, which parses nothing else; 2.41 parses both parameters and refuses the pair when the two
+  values are equal, so `paging=false` goes alone. Unpaged is not uncapped: the server still limits
+  an unpaged tracked-entity query to its tracked-entity max-limit system setting (50,000 by default)
+  with a silent SQL `LIMIT` that raises nothing, so an import past that ceiling reads short.
 
 # neoipcr 0.0.0.9008
 

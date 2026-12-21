@@ -8,9 +8,9 @@
 
 # Build a synthetic JSON httr2 response.
 #
-# `url` MUST be the request URL: `read_metadata_reponse()` dispatches the
-# metadata-vs-organisationUnits response by URL-path suffix, and the
-# request-shape assertions read the URL back off the response.
+# `url` MUST be the request URL: the mock endpoints are chosen by URL-path
+# suffix, and the request-shape assertions read the URL back off the
+# response.
 mock_json_response <- function(url, body, status = 200L) {
   if (!is.character(body))
     body <- jsonlite::toJSON(body, auto_unbox = TRUE, null = "null")

@@ -1,12 +1,39 @@
-# Creates the organisationUnits query, which we use, so that we can apply the
-# withinUserHierarchy filter
-get_organisationUnit_request <- function(req_base, user_info, dataset_options)
+# Creates one organisationUnits query, scoped to one capture unit's
+# subtree by a `path:like:<uid>` filter rather than by DHIS2's
+# `withinUserHierarchy`.
+#
+# NEOIPC-COMPAT(capture_unit_scoped_orgunit_reads): DHIS2-22383 has
+# `withinUserHierarchy` join all of the account's capture units into one
+# path condition on 2.42.0 through 2.42.7.1 and 2.43.0 through 2.43.2.1:
+# `OrganisationUnitController.getAdditionalFilters()` puts the ids into a
+# single `path` token whose regex is one lookahead per id, so an account
+# whose capture units lie in separate subtrees reads no departments and
+# nested capture units only the deepest subtree; 2.43.0 to 2.43.2.1 handle
+# the token identically (`TokenUtils.createRegex()`, `.allMatch`). Remove
+# this workaround once every DHIS2 line neoipcr supports runs a patch
+# carrying the fix: 2.43.3 builds a `DescendantOfOperator` whose predicate
+# is the union of the capture units' roots (`builder.or`, commit
+# 1a38963c1b), and 2.42 carries it from the tag holding the backport
+# commit 827a78e5bf; 2.40 and 2.41 always unioned the subtrees and never
+# had the defect. What then goes is the per-capture-unit fan-out
+# `get_metadata()` does with this builder, the nested-capture-unit pruning
+# of `.capture_unit_roots()` and the uid join of
+# `.join_org_unit_answers()`; `.assert_org_units_within_capture_unit()`
+# stays as a check of its own, holding the server to the scope its answer
+# promises whatever built the request. The tests pinning the
+# per-capture-unit request shapes carry the same marker. One filter per
+# capture unit answers the same set on every supported line today, so
+# `get_metadata()` asks one request per capture-unit root and joins the
+# answers by uid.
+get_organisationUnit_request <- function(req_base, capture_unit_uid, dataset_options)
 {
   # Attribute values travel only for an opted-in entity that is present. The
   # `IsTestunit` flag does not need them: it arrives as org-unit ids from its
   # own narrowed request (see `get_test_unit_attribute_request()`).
+  # The `path` travels for `.assert_org_units_within_capture_unit()`;
+  # `get_metadata()` drops it before the read.
   attribute_fields <- ",attributeValues[attribute[id],value]"
-  fields <- "id"
+  fields <- "id,path"
   if ("departments" %in% dataset_options$include_custom_attributes &&
       dataset_options$include_department != "no")
     fields <- paste0(fields, attribute_fields)
@@ -45,25 +72,27 @@ get_organisationUnit_request <- function(req_base, user_info, dataset_options)
   req_base |>
     httr2::req_url_path_append("organisationUnits") |>
     httr2::req_url_query(
-      withinUserHierarchy = "true",
       fields = fields,
-      filter = "organisationUnitGroups.code:eq:NEO_DEPARTMENT")
+      filter = c(
+        "organisationUnitGroups.code:eq:NEO_DEPARTMENT",
+        paste0("path:like:", capture_unit_uid)),
+      .multi = "explode")
 }
 
-# The departments flagged by the `IsTestunit` custom attribute, ids only: the
-# same scope as `get_organisationUnit_request()` plus DHIS2's filter on one
-# attribute's value, `<attribute uid>:eq:true` (see
-# `get_test_unit_attribute_ids()`).
-get_test_unit_attribute_request <- function(req_base, attribute_uid)
+# The departments flagged by the `IsTestunit` custom attribute, ids and
+# paths only: the scope of `get_organisationUnit_request()` for one
+# capture unit plus DHIS2's filter on one attribute's value,
+# `<attribute uid>:eq:true` (see `get_test_unit_attribute_ids()`).
+get_test_unit_attribute_request <- function(req_base, attribute_uid, capture_unit_uid)
 {
   req_base |>
     httr2::req_url_path_append("organisationUnits") |>
     httr2::req_url_query(
-      withinUserHierarchy = "true",
-      fields = "id",
+      fields = "id,path",
       filter = c(
         "organisationUnitGroups.code:eq:NEO_DEPARTMENT",
-        paste0(attribute_uid, ":eq:true")),
+        paste0(attribute_uid, ":eq:true"),
+        paste0("path:like:", capture_unit_uid)),
       .multi = "explode")
 }
 
@@ -74,6 +103,129 @@ read_test_unit_attribute_ids <- function(body)
   if (length(units) == 0L)
     return(character())
   vapply(units, \(unit) as.character(unit$id), character(1))
+}
+
+# The capture units whose subtrees the organisation-unit reads scope to,
+# from the `/me` read, named with the names it reports for them:
+# `organisationUnits[name]`, DHIS2's stored name, not its display name.
+# A capture unit below another capture unit falls away, since the outer
+# unit's subtree covers the inner one and the join below delivers its
+# departments once.
+# A uid `/me` would repeat stands once, since every unit's path carries
+# its own uid and the pruning would otherwise read the repeat as an
+# ancestor and drop the pair.
+# Without paths nothing is known to nest, and every capture unit stands.
+.capture_unit_roots <- function(user_info) {
+  ids <- user_info$organisationUnits %||% character()
+  ids <- rlang::set_names(ids, user_info$organisationUnitNames)
+  ids <- ids[!duplicated(ids)]
+  paths <- user_info$organisationUnitPaths
+  if (length(ids) > 1L && length(paths) == length(ids) && !anyNA(paths)) {
+    ancestors <- lapply(
+      paths, \(path) strsplit(path, "/", fixed = TRUE)[[1]])
+    keep <- vapply(seq_along(ids), \(i)
+      !any(ids[-i] %in% ancestors[[i]]),
+      logical(1))
+    ids <- ids[keep]
+  }
+  ids
+}
+
+# Combines the per-capture-unit answers by uid: an id two answers list is
+# DHIS2 repeating the unit across answers, and the first copy wins, the
+# rule the hospital block follows within one answer.
+.join_org_unit_answers <- function(answers) {
+  units <- unlist(answers, recursive = FALSE)
+  if (is.null(units))
+    return(list())
+  ids <- vapply(units, \(unit) as.character(unit$id), character(1))
+  units[!duplicated(ids)]
+}
+
+# How the import names one capture unit in a refusal: its uid, with the
+# name the `/me` read carried for it when there was one.
+.capture_unit_desc <- function(capture_unit_uid, capture_unit_name = NULL) {
+  name <- capture_unit_name %||% NA_character_
+  if (!is.na(name) && nzchar(name))
+    sprintf("%s (%s)", capture_unit_uid, name)
+  else
+    capture_unit_uid
+}
+
+# Refuses an answer that cannot be placed wholly within the capture unit
+# the read was scoped to. The import compares each unit's `path` against
+# the capture unit asked, and an import that read on would carry
+# departments beyond the account's. A valid DHIS2 uid is eleven
+# alphanumerics (dhis2-core's `CodeGenerator.UID_REGEXP`), so the answer's
+# LIKE match can only have hit a whole `/`-delimited path segment; an
+# instance holding malformed ids can over-match, and such an over-matched
+# unit is refused under `neoipcr_org_unit_outside_capture_unit`, the
+# refusal naming the units and the capture unit asked. No supported DHIS2
+# omits `path` when `fields` asks for it, so a unit carrying none, or an
+# empty one, is refused too, under `neoipcr_org_unit_without_path`: without
+# a usable path it cannot be placed in the capture unit at all.
+.assert_org_units_within_capture_unit <- function(
+    units, capture_unit_uid, capture_unit_name = NULL) {
+  capture_desc <- .capture_unit_desc(capture_unit_uid, capture_unit_name)
+  no_path <- vapply(units, \(unit)
+    !(is.character(unit$path) && length(unit$path) == 1L &&
+        nzchar(unit$path)),
+    logical(1))
+  if (any(no_path)) {
+    named <- vapply(
+      units[no_path][seq_len(min(sum(no_path), 5L))],
+      \(unit) as.character(unit$id), character(1))
+    n_further <- sum(no_path) - length(named)
+    rlang::abort(c(
+      if (sum(no_path) == 1L)
+        gettext(
+          "DHIS2 returned an organisation unit whose answer carries no path.")
+      else
+        gettext(
+          "DHIS2 returned organisation units whose answers carry no path."),
+      rlang::set_names(named, rep("x", length(named))),
+      if (n_further > 0L)
+        rlang::set_names(
+          sprintf(
+            ngettext(n_further, "%d further unit.", "%d further units."),
+            n_further),
+          "x"),
+      i = gettextf(
+        "A unit without a path cannot be placed within the capture unit %s the read was scoped to; no supported DHIS2 withholds a path it was asked for.",
+        capture_desc)
+    ), class = "neoipcr_org_unit_without_path")
+  }
+
+  offenders <- vapply(units, \(unit)
+    !(capture_unit_uid %in% strsplit(unit$path, "/", fixed = TRUE)[[1]]),
+    logical(1))
+  n_offending <- sum(offenders)
+  if (n_offending == 0L)
+    return(invisible(NULL))
+
+  named <- vapply(
+    units[offenders][seq_len(min(n_offending, 5L))],
+    \(unit) as.character(unit$id), character(1))
+  n_further <- n_offending - length(named)
+  rlang::abort(c(
+    if (n_offending == 1L)
+      gettext(
+        "DHIS2 returned an organisation unit outside the capture unit the read was scoped to.")
+    else
+      gettext(
+        "DHIS2 returned organisation units outside the capture unit the read was scoped to."),
+    rlang::set_names(
+      gettextf("%s outside capture unit %s", named, capture_desc),
+      rep("x", length(named))),
+    if (n_further > 0L)
+      rlang::set_names(
+        sprintf(
+          ngettext(n_further, "%d further unit.", "%d further units."),
+          n_further),
+        "x"),
+    i = gettext(
+      "The import stops rather than read beyond the account's scope.")
+  ), class = "neoipcr_org_unit_outside_capture_unit")
 }
 
 read_organisationUnits <- function(organisationUnits, dataset_options)

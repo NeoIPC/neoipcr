@@ -31,9 +31,13 @@ columns stand in the overall row alone, \code{NA} in every other row
 (§13.10.3), and a suppressed overall row holds none of them (§13.10.4).
 \code{design_effect} is the CR2 design
 effect of the row's SSIs clustering in the network's patients — the effect a
-department's own figure takes as its fallback (§13.1.4 item 4), not the
+department's own figure takes as its fallback, not the
 department-clustered effect the row's own pooled interval rests on
-(item 2). \code{pooled_groups} names the
+(item 2). Where this table's §13.10.4 blanking reaches a row,
+\code{design_effect} stands \code{NA} with its other measures; the substitute item 4
+gives in its place — that of a pooled row naming the row's own name or the
+group above it, else of the nearest standing ancestor — the department
+edition resolves it from the standing rows of this table. \code{pooled_groups} names the
 pooled row's member groups, comma-separated in the order of §13.9.2, and is
 \code{NA} on every other row. The table carries the
 classes \code{neoipcr_tbl_ssi_ref} and \code{neoipcr_tbl_ssi}: a consumer that wants
@@ -48,7 +52,9 @@ interval where fewer than two departments contribute to the row or none can
 be estimated (§13.1.4 item 2); such a row without an interval is flagged
 (§13.1.2). It adds, after the dataset edition's columns, the CR2 design
 effect of the row's SSIs clustering in the network's patients (§13.1.4
-item 4), the effect a department's own figure takes as its fallback, and
+item 4), the effect a department's own figure takes as its fallback — a row
+the disclosure control below blanks holds none, the substitute item 4 gives
+in its place resolving in the department edition — and
 after it the overall row's quartiles of the departments' own overall rates
 (§13.10.3): the departments that reach the five-procedure minimum enter,
 the overall row shows its quartiles where at least five of them enter and
@@ -65,8 +71,9 @@ A suppressed overall row withholds every row beneath it; a pool that would
 hold every group with procedures forms no row, its members standing
 withheld. A dataset counting procedures on stays that carry no department is
 refused (\code{neoipcr_unmapped_departments}), since every cell is judged by
-department. The dataset edition prints what it holds. \code{design_effect} stores none
-wherever the patients' estimate does not stand — the row holds no
-procedures, or no effect can be estimated — and the estimated effect
-(at least 1) where it stands.
+department. The dataset edition prints what it holds. \code{design_effect} stores
+none wherever the patients' estimate does not stand — the row holds no
+procedures, or no effect can be estimated — and wherever the blanking of the
+disclosure control reaches the row, with its other measures, and the
+estimated effect (at least 1) where the estimate stands.
 }

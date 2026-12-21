@@ -38,6 +38,32 @@ test_that("get_user_info yields NA lastLogin (no crash) when /me carries none", 
   expect_equal(info$username, "neoipc_user")
 })
 
+test_that("get_user_info asks for the capture units' names and paths and keeps them off the users tibble", {
+  requested_fields <- NULL
+  httr2::local_mocked_responses(\(req) {
+    requested_fields <<- httr2::url_parse(req$url)$query$fields
+    mock_json_response(
+      "https://dhis2.example.org/api/me",
+      read_fixture_text("me-two-capture-units.json"))
+  }, env = rlang::caller_env())
+
+  info <- neoipcr:::get_user_info(me_request())
+
+  expect_match(
+    requested_fields, "organisationUnits[id,name,path]", fixed = TRUE)
+  expect_equal(unname(info$organisationUnits), c("OU_CAP_A", "OU_CAP_B"))
+  expect_equal(info$organisationUnitNames, c("Campus North", "Campus South"))
+  expect_equal(
+    info$organisationUnitPaths,
+    c("/haxLFU9equr/OU_CAP_A", "/haxLFU9equr/OU_CAP_B"))
+
+  # The scope fields stay off the public tibble.
+  table <- neoipcr:::read_user_info_table(
+    info, dhis2_dataset_options(include_user = "full"))
+  expect_false(any(c("organisationUnitNames", "organisationUnitPaths") %in%
+                     names(table$public)))
+})
+
 test_that("get_user_info passes a rejected login through as the authentication error", {
   # The outer handler wraps any other failure as a connection error of the
   # same class, quoting the original message in a bullet; the translated

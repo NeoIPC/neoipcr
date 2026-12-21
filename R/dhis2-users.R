@@ -17,7 +17,7 @@ get_user_info <- function(req)
         # as NA there (below). Requesting a field the server does not have is
         # silently omitted by the field filter, not rejected.
         httr2::req_url_query(
-          fields = "id,username,firstName,surname,email,created,userCredentials[lastLogin],organisationUnits[id],dataViewOrganisationUnits[id],teiSearchOrganisationUnits[id],userRoles[name,authorities],userGroups[name]") |>
+          fields = "id,username,firstName,surname,email,created,userCredentials[lastLogin],organisationUnits[id,name,path],dataViewOrganisationUnits[id],teiSearchOrganisationUnits[id],userRoles[name,authorities],userGroups[name]") |>
         httr2::req_perform(),
       httr2_http_401 = function(cnd) {
         rlang::abort(c(
@@ -107,6 +107,11 @@ get_user_info <- function(req)
       raw_info$userCredentials$lastLogin %||% NA_character_),
     created = readr::parse_datetime(raw_info$created),
     organisationUnits = raw_info$organisationUnits$id,
+    # Carried beside the ids for `.capture_unit_roots()`, which needs the
+    # paths to tell nested capture units from separate subtrees; dropped
+    # from the users table by `read_user_info_table()`.
+    organisationUnitNames = raw_info$organisationUnits$name,
+    organisationUnitPaths = raw_info$organisationUnits$path,
     dataViewOrganisationUnits = raw_info$dataViewOrganisationUnits$id,
     teiSearchOrganisationUnits = raw_info$teiSearchOrganisationUnits$id,
     groups = raw_info$userGroups$name |>
@@ -154,6 +159,8 @@ read_user_info_table <- function(user_info, dataset_options)
     tidyr::unnest_wider(1) |>
     dplyr::select(!c(
       "organisationUnits",
+      "organisationUnitNames",
+      "organisationUnitPaths",
       "dataViewOrganisationUnits",
       "teiSearchOrganisationUnits",
       "groups",

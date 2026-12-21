@@ -655,3 +655,46 @@ test_that("read_organisationUnits_hospitals deduplicates parent hospitals shared
 # inheritance, finalize_to_schema + assert_schema) is exercised end to end
 # by the offline import in `test-import-dhis2.R`, whose org-unit attribute
 # fixture carries a hospital parent.
+
+test_that(".abort_failed_dhis2_read reports a read without a response as not performed", {
+  # A connection failure carries no response to read a status from.
+  # httr2 1.3.0 raises one as a condition of these classes with no `$resp`
+  # field and this message shape (observed against a closed local port).
+  # Its mocked responses raise a failing mock function before
+  # `req_perform_parallel()` collects per-request errors, so no mock can
+  # drive the batch to this arm; the helper is tested on a condition built
+  # as httr2 builds one.
+  cause <- rlang::error_cnd(
+    c("httr2_failure", "httr2_error"),
+    message = paste0(
+      "Failed to perform HTTP request.\n",
+      "Caused by error:\n",
+      "! Could not connect to server: Connection refused"))
+  cnd <- expect_error(
+    neoipcr:::.abort_failed_dhis2_read(
+      cause, "organisationUnits",
+      "the department read for capture unit OU_CAP_A"),
+    class = "rlang_error")
+  expect_match(
+    conditionMessage(cnd),
+    "DHIS2 organisationUnits (the department read for capture unit OU_CAP_A) could not be performed",
+    fixed = TRUE)
+  expect_match(conditionMessage(cnd), "Could not connect to server", fixed = TRUE)
+  expect_identical(cnd$parent, cause)
+})
+
+test_that(".abort_failed_dhis2_read reports the status an HTTP error answered with", {
+  resp <- httr2::response(
+    status_code = 503L, url = "https://dhis2.example.org/api/metadata")
+  cause <- rlang::error_cnd(
+    c("httr2_http_503", "httr2_http", "httr2_error"),
+    message = "HTTP 503 Service Unavailable.", resp = resp)
+  cnd <- expect_error(
+    neoipcr:::.abort_failed_dhis2_read(cause, "metadata", "the metadata read"),
+    class = "rlang_error")
+  expect_match(
+    conditionMessage(cnd),
+    "DHIS2 metadata (the metadata read) returned HTTP 503.",
+    fixed = TRUE)
+  expect_identical(cnd$parent, cause)
+})

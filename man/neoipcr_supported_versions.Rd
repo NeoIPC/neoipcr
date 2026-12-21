@@ -28,9 +28,12 @@ passed — it is dropped because it carries a defect fixed in 2.40.4, not
 because neoipcr failed on it.
 
 This range is deliberately narrower than the set of DHIS2 releases that
-exist. A live import against 2.42 is known to fail, and 2.43 has never been
-run against a live server, so both lines fall outside it and raise the
-warning — even though the offline tests in
+exist. A live import against 2.42.0 to 2.42.7.1 is known to fail for
+accounts whose capture units stand in separate subtrees or nest: the
+department read stops on the DHIS2-22383 defect there, fixed in 2.43.3
+but not yet in any 2.42 patch. 2.43 has never been run against a live
+server, so both lines fall outside the range and raise the warning —
+even though the offline tests in
 \code{tests/testthat/test-import-dhis2.R} deliberately drive them too, to keep the
 version-dependent request-shape logic covered. Those offline runs are not
 evidence that a real server of that version works, and the declared range

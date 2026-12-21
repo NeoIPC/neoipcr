@@ -3,6 +3,7 @@
     {
       "id": "OU_DEPT_1",
       "code": "DEPT_01",
+      "path": "/haxLFU9equr/OU_DEPT_1/OU_HOSP_1/OU_DEPT_1",
       "displayName": "Department 1",
       "attributeValues": [
         { "attribute": { "id": "ATTR_DATE_01" }, "value": "2024-08-03" },
@@ -25,6 +26,7 @@
     {
       "id": "OU_DEPT_2",
       "code": "DEPT_02",
+      "path": "/haxLFU9equr/OU_DEPT_1/OU_HOSP_1/OU_DEPT_2",
       "displayName": "Department 2",
       "attributeValues": [],
       "parent": {
@@ -40,6 +42,7 @@
     {
       "id": "OU_DEPT_3",
       "code": "DEPT_03",
+      "path": "/haxLFU9equr/OU_DEPT_1/OU_HOSP_1/OU_DEPT_3",
       "displayName": "Department 3",
       "attributeValues": [
         { "attribute": { "id": "ATTR_FLAG_01" }, "value": "true" }
