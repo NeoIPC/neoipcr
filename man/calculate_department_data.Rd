@@ -9,7 +9,10 @@ calculate_department_data(x, use_cache = TRUE, ref = NULL)
 \arguments{
 \item{x}{The neoipcr_ds object containing the data}
 
-\item{use_cache}{Use the cache}
+\item{use_cache}{Whether the calculation may read the figures cached on \code{x}
+and cache its own there. Under \code{FALSE} it computes on a cache private to
+the call, so \code{x}'s cache keeps its entries, none read and none written;
+either way each figure its tables share is computed once.}
 
 \item{ref}{A whole-range \code{neoipcr_ref_ds} whose \code{ssi_rate_table} supplies the
 network design effect each row falls back to (§13.1.4 item 4). \code{NULL}, the

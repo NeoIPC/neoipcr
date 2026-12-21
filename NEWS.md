@@ -855,6 +855,11 @@ section above it for the next changes.
   values are equal, so `paging=false` goes alone. Unpaged is not uncapped: the server still limits
   an unpaged tracked-entity query to its tracked-entity max-limit system setting (50,000 by default)
   with a silent SQL `LIMIT` that raises nothing, so an import past that ceiling reads short.
+* `calculate_department_data()` and `calculate_reference_data()` under `use_cache = FALSE` compute
+  on a cache private to the call. They still read no figure cached on the dataset before the call,
+  but no longer write the figures they compute into the dataset's cache, which keeps its entries,
+  and they compute each figure their tables share once rather than once for every table that reads
+  it, which roughly halves a calculation's time on a small dataset.
 
 # neoipcr 0.0.0.9008
 

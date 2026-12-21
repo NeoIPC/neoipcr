@@ -46,7 +46,10 @@ edition names. Every run, \code{edition} or none, aborts with class
 or \code{total_gestation_days}, which the reference calculation reads for every
 dataset it builds.}
 
-\item{use_cache}{Use the cache}
+\item{use_cache}{Whether the calculation may read the figures cached on \code{x}
+and cache its own there. Under \code{FALSE} it computes on a cache private to
+the call, so \code{x}'s cache keeps its entries, none read and none written;
+either way each figure its tables share is computed once.}
 }
 \value{
 A NeoIPC reference data set
