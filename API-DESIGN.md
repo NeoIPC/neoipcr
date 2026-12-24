@@ -1520,6 +1520,9 @@ of the row's events.
   ranges it falls outside, a department's own dataset included; the birth-weight division counts these patients in its
   unpublished rest (§13.11.2), the overall report states their number, and the Validation Reports query a missing birth
   weight.
+- A stay whose completed surveillance-end form leaves a day count blank is kept, with its other counts, but the usage
+  figures of the blank count cannot count it, and the Validation Reports query each blank count (rule 74); a stated 0 is
+  a count, no blank.
 - A patient is a patient record of 1 department, so an infant whom 2 departments register counts twice in a reference
   dataset.
 

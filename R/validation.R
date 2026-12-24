@@ -362,7 +362,9 @@ validation_rules <- list(
        context = c("procedure_description", "procedure_code"),
        fun = validation_rule_72),
   list(id = 73L, level = "patient", severity = "warning", context = character(),
-       fun = validation_rule_73))
+       fun = validation_rule_73),
+  list(id = 74L, level = "enrollment", event_types = "end", severity = "warning",
+       context = "count", fun = validation_rule_74))
 
 # How long an enrolment may stay active after its enrolment date before
 # rules 43 and 44 question it. A neonatal stay past four months is
@@ -639,12 +641,14 @@ validation_rule_context_fields <- function()
 #' procedure, which leaves it out of the surgical-site-infection rate while
 #' every other count of infections keeps it (rule 72) — warnings 70 and 71
 #' report an infection an eligible procedure received and leave the rate
-#' untouched — and a patient with no recorded birth weight beside a recorded
+#' untouched — a patient with no recorded birth weight beside a recorded
 #' gestational age, which leaves that patient out of the reports of a
 #' birth-weight class while the overall and gestational-age reports keep it
-#' (rule 73). The slots of one substance adding up to more days than the
-#' form's antibiotic or patient days prove a mistake, and are an error (rules
-#' 62 and 63).
+#' (rule 73), and a surveillance-end form with a blank day count, for which the
+#' usage figures of that count cannot count the stay while the stay's other
+#' counts stand (rule 74). The slots of one substance adding up to more days
+#' than the form's antibiotic or patient days prove a mistake, and are an error
+#' (rules 62 and 63).
 #'
 #' @returns A character vector named by rule id, in the order of
 #'  [validation_rule_ids()], each element `"error"` or `"warning"`.
@@ -670,7 +674,7 @@ validation_rule_severities <- function()
 #' (`n_flagged`) and the exempted findings concern (`n_exempted`). A rule's
 #' record kind is the level the "Context fields" section of [validate()]
 #' names for it, so a rule that records several findings on one record, as
-#' rules 51 to 54 do, counts that record once. These are the counts
+#' rules 51 to 54 and 74 do, counts that record once. These are the counts
 #' [import_dhis2()] stores as `validationSummary`, which splits the flagged
 #' records by severity ([validation_rule_severities()]): those an error
 #' flagged and the pass removed (`n_removed`) — rules 19, 29, 30, 33, 34,
@@ -848,8 +852,8 @@ validation_summary <- function(findings)
 #'
 #' @returns A tibble with one row per finding — a flagged record, or one of
 #'  the several findings a rule records on one record: for rule 17 one of
-#'  the two enrolments of an overlapping pair, for rules 51 to 54, 62, and 63
-#'  one per count, slot, pair of slots, or substance: `rule_id`;
+#'  the two enrolments of an overlapping pair, for rules 51 to 54, 62, 63, and
+#'  74 one per count, slot, pair of slots, or substance: `rule_id`;
 #'  `patient_key`, `enrollment_key` and
 #'  `event_key`, each naming the record the finding refers to at that level
 #'  and `NA` where there is none (an enrolment-level rule that compared a
@@ -897,8 +901,8 @@ validation_summary <- function(findings)
 #' finding, so a document shows the finding on the form; a record for such a
 #' rule may name that form's type and date as well, or leave them empty, and
 #' is refused naming any other type (rules 3, 5, and 45–47 the admission form,
-#' 2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end form; 17, 25,
-#' 26, 43, and 48 carry no event).
+#' 2, 4, 6, 18, 21, 44, 51–54, 62, 63, and 74 the surveillance-end form; 17,
+#' 25, 26, 43, and 48 carry no event).
 #' Dates are `Date`, statuses factors, counts integers. A dataset imported
 #' without incomplete enrolments or events (`include_incomplete`) carries no
 #' `status` column for them; the rules then treat every such record as
@@ -1108,6 +1112,18 @@ validation_summary <- function(findings)
 #' `patient_columns` selects; a dataset validated without them skips the
 #' rule.
 #'
+#' Rule 74 flags each day count a completed surveillance-end form leaves
+#' blank among the eight the usage tables read, one finding per count, `count`
+#' being the count's column name (`cvc_days`, `pvc_days`, `inv_days`,
+#' `niv_days`, `ab_days`, `human_milk_days`, `probiotic_days` or
+#' `kangaroo_care_days`). The form makes all eight compulsory, so a blank
+#' reached the dataset around it: imported through the API, or from a form
+#' completed before it asked for the count. A stated 0 is no blank, and
+#' missing patient days are rule 18's, an error. The rule is a warning, whose
+#' query lets the team complete the form: the pass keeps the patient, whose
+#' other counts stand, while the usage figures of the blank count cannot count
+#' the stay.
+#'
 #' Rules 59 to 61 hold a completed infection form to the case definition the
 #' client checks when the form is completed and without which it refuses to
 #' complete it, so a form they flag reached the dataset around that check:
@@ -1233,6 +1249,7 @@ validation_summary <- function(findings)
 #' | 71 | `event_key` | `procedure_description`, `procedure_code` — one row per procedure of the most recent date holding the infection |
 #' | 72 | `event_key` | `procedure_description`, `procedure_code` — one row per procedure form whose window holds the infection |
 #' | 73 | `patient_key` | none |
+#' | 74 | `enrollment_key` | `count` — one finding per blank count |
 #'
 #' @family validation
 #' @export

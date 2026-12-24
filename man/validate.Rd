@@ -48,8 +48,8 @@ rules are selected.}
 \value{
 A tibble with one row per finding — a flagged record, or one of
 the several findings a rule records on one record: for rule 17 one of
-the two enrolments of an overlapping pair, for rules 51 to 54, 62, and 63
-one per count, slot, pair of slots, or substance: \code{rule_id};
+the two enrolments of an overlapping pair, for rules 51 to 54, 62, 63, and
+74 one per count, slot, pair of slots, or substance: \code{rule_id};
 \code{patient_key}, \code{enrollment_key} and
 \code{event_key}, each naming the record the finding refers to at that level
 and \code{NA} where there is none (an enrolment-level rule that compared a
@@ -115,8 +115,8 @@ enrolment-level rule that compares a form carries that form's event on its
 finding, so a document shows the finding on the form; a record for such a
 rule may name that form's type and date as well, or leave them empty, and
 is refused naming any other type (rules 3, 5, and 45–47 the admission form,
-2, 4, 6, 18, 21, 44, 51–54, 62, and 63 the surveillance-end form; 17, 25,
-26, 43, and 48 carry no event).
+2, 4, 6, 18, 21, 44, 51–54, 62, 63, and 74 the surveillance-end form; 17,
+25, 26, 43, and 48 carry no event).
 Dates are \code{Date}, statuses factors, counts integers. A dataset imported
 without incomplete enrolments or events (\code{include_incomplete}) carries no
 \code{status} column for them; the rules then treat every such record as
@@ -326,6 +326,18 @@ attributes rule 57 reads, which the import fetches for its pass whatever
 \code{patient_columns} selects; a dataset validated without them skips the
 rule.
 
+Rule 74 flags each day count a completed surveillance-end form leaves
+blank among the eight the usage tables read, one finding per count, \code{count}
+being the count's column name (\code{cvc_days}, \code{pvc_days}, \code{inv_days},
+\code{niv_days}, \code{ab_days}, \code{human_milk_days}, \code{probiotic_days} or
+\code{kangaroo_care_days}). The form makes all eight compulsory, so a blank
+reached the dataset around it: imported through the API, or from a form
+completed before it asked for the count. A stated 0 is no blank, and
+missing patient days are rule 18's, an error. The rule is a warning, whose
+query lets the team complete the form: the pass keeps the patient, whose
+other counts stand, while the usage figures of the blank count cannot count
+the stay.
+
 Rules 59 to 61 hold a completed infection form to the case definition the
 client checks when the form is completed and without which it refuses to
 complete it, so a form they flag reached the dataset around that check:
@@ -449,6 +461,7 @@ holds it, and only where no window does it is warning 72's case.\tabular{lll}{
    71 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure of the most recent date holding the infection \cr
    72 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure form whose window holds the infection \cr
    73 \tab \code{patient_key} \tab none \cr
+   74 \tab \code{enrollment_key} \tab \code{count} — one finding per blank count \cr
 }
 }
 

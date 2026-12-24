@@ -26,8 +26,9 @@
     items, dplyr::across(tidyselect::everything(), .as_client_flag))))
 
 # The completed events of `event_type` with the columns `items` of their
-# form, one row per event. An event without a form row, one whose only stored
-# values are infectious agents, reads every item as missing.
+# form, one row per event. An event without a form row, one that stores no
+# value or only infectious agents or antibiotic substances, which have slots of
+# their own, reads every item as missing.
 .completed_forms <- function(x, event_type, form, items)
   .with_status(x$events, .event_status_levels) |>
     dplyr::filter(.data$event_type_key == event_type &

@@ -4,6 +4,9 @@
 # dates, so a missing value is a data-quality failure and is flagged like a
 # mismatch. The `is.na()` guard is required because `NA != x` is NA, which
 # `filter()` drops — so without it a missing value would slip past validation.
+# A form that stores no value of its own has no row in `surveillanceEndData`:
+# a completed one lacks its patient days like any other, while one not yet
+# completed is still to be filled in and is no finding.
 validation_rule_18 <- function(x, exceptions)
 {
   check_neoipcr_ds(x)
@@ -13,11 +16,14 @@ validation_rule_18 <- function(x, exceptions)
   x$enrollments |>
     dplyr::select("patient_key", "enrollment_key", "enrolledAt") |>
     dplyr::inner_join(
-      x$events |>
-        dplyr::filter(.data$event_type_key == "end") |>
+      .with_status(x$events, .event_status_levels) |>
+        dplyr::filter(
+          .data$event_type_key == "end" &
+            (.data$status == "COMPLETED" |
+             .data$event_key %in% x$surveillanceEndData$event_key)) |>
         dplyr::select("enrollment_key", "event_key", "occurredAt"),
       dplyr::join_by("enrollment_key")) |>
-    dplyr::inner_join(
+    dplyr::left_join(
       x$surveillanceEndData |>
         dplyr::select("event_key", "patient_days"),
       dplyr::join_by("event_key")) |>
@@ -393,6 +399,39 @@ validation_rule_63 <- function(x, exceptions)
     tidyr::nest(context = c("substance_code", "substance", "substance_days", "patient_days")) |>
     dplyr::mutate(
       rule_id        = 63L,
+      patient_key    = .data$patient_key,
+      enrollment_key = .data$enrollment_key,
+      event_key      = .data$event_key,
+      context        = .data$context,
+      .keep = "none")
+}
+
+# Find completed surveillance-end forms that leave a day count blank which the
+# usage tables read, one finding per count, which the finding names by its
+# column. The form makes the eight counts compulsory, so a blank reached the
+# dataset around it: through the API, or from a form completed before it asked
+# for the count. A stated zero is a count, and missing patient days are rule
+# 18's. A completed form without a row in `surveillanceEndData` leaves every
+# count blank.
+validation_rule_74 <- function(x, exceptions)
+{
+  check_neoipcr_ds(x)
+  if (!all(exposure_factor_day_columns %in% names(x$surveillanceEndData)))
+    return(.rule_skipped(74L, "the surveillance-end form's day counts"))
+
+  .completed_forms(x, "end", x$surveillanceEndData, exposure_factor_day_columns) |>
+    tidyr::pivot_longer(
+      tidyselect::all_of(exposure_factor_day_columns),
+      names_to = "count", values_to = "days") |>
+    dplyr::filter(is.na(.data$days)) |>
+    dplyr::anti_join(
+      .rule_exceptions(exceptions, 74L),
+      dplyr::join_by("enrollment_key"), na_matches = "never") |>
+    # One finding per count, as in rule 51.
+    dplyr::mutate(finding = dplyr::row_number()) |>
+    tidyr::nest(context = "count") |>
+    dplyr::mutate(
+      rule_id        = 74L,
       patient_key    = .data$patient_key,
       enrollment_key = .data$enrollment_key,
       event_key      = .data$event_key,

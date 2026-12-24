@@ -14,6 +14,18 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* The new rule 74, a warning the validation pass keeps the patient for, flags each day count that a
+  completed surveillance-end form leaves blank among the eight the usage tables read: CVC, PVC, INV,
+  NIV, antibiotic, human milk, probiotic, and kangaroo care days. The form makes them compulsory, so a
+  blank stands only on a form imported through the API or completed before the form asked for the
+  count, and rule 51, which compares the counts with the patient days, passes over it. The finding
+  names the count (`count`), one finding per blank count, so that the Validation Report can ask the
+  team to complete the form. A stated 0 is a count and is not flagged.
+* Validation rule 18 now flags a completed surveillance-end form that stores no value at all, whose
+  patient days are missing like those of a form that leaves only them blank. Such a form, which only
+  an import through the API can leave, passed the rule before, so its stay stood in the dataset
+  without patient days; the validation pass now removes its patient. A form not yet completed that
+  stores no value stays no finding.
 * `import_dhis2()` validates an import at the pseudonymized enrolment and event tiers, where it
   used to refuse one (`neoipcr_validation_needs_facts`). The validation pass reads the enrolments and
   events at the full tier for its own judgment, whatever tiers are asked for, and the dataset

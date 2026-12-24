@@ -30,12 +30,14 @@ surgical site infection the attribution cannot settle on one eligible
 procedure, which leaves it out of the surgical-site-infection rate while
 every other count of infections keeps it (rule 72) — warnings 70 and 71
 report an infection an eligible procedure received and leave the rate
-untouched — and a patient with no recorded birth weight beside a recorded
+untouched — a patient with no recorded birth weight beside a recorded
 gestational age, which leaves that patient out of the reports of a
 birth-weight class while the overall and gestational-age reports keep it
-(rule 73). The slots of one substance adding up to more days than the
-form's antibiotic or patient days prove a mistake, and are an error (rules
-62 and 63).
+(rule 73), and a surveillance-end form with a blank day count, for which the
+usage figures of that count cannot count the stay while the stay's other
+counts stand (rule 74). The slots of one substance adding up to more days
+than the form's antibiotic or patient days prove a mistake, and are an error
+(rules 62 and 63).
 }
 \seealso{
 Other validation:

@@ -1,4 +1,4 @@
-# Tests for R/validation-rules-surveillance-end.R — rules 18, 21, 51–54, 62, and 63.
+# Tests for R/validation-rules-surveillance-end.R — rules 18, 21, 51–54, 62, 63, and 74.
 
 # One enrolment from 2024-01-01 with an admission event (key 1) and an end
 # event on 2024-01-11 (key 2), whose surveillance-end form takes `...`.
@@ -47,6 +47,26 @@ test_that("rule 18 detects missing (NA) patient_days", {
   expect_equal(nrow(result), 1L)
   expect_equal(result$rule_id, 18L)
   expect_true(1L %in% result$patient_key)
+})
+
+test_that("rule 18 detects a completed form that stores no value, and no other empty form", {
+  ds <- surveillance_end_ds()
+  ds$surveillanceEndData <- ds$surveillanceEndData[0, ]
+  result <- neoipcr:::validation_rule_18(ds, NULL)
+  expect_equal(nrow(result), 1L)
+  expect_declared_context(result)
+  expect_equal(result$enrollment_key, 1L)
+  expect_equal(result$event_key, 2L)
+  expect_true(is.na(result$context[[1]]$patient_days))
+  expect_equal(result$context[[1]]$patient_days_calculated, 11L)
+  ds$events$status <- factor(c("COMPLETED", "ACTIVE"), levels = neoipcr:::.event_status_levels)
+  expect_equal(nrow(neoipcr:::validation_rule_18(ds, NULL)), 0L)
+})
+
+test_that("rule 18 judges the patient days of a form not yet completed", {
+  ds <- surveillance_end_ds(patient_days = 999L)
+  ds$events$status <- factor(c("COMPLETED", "ACTIVE"), levels = neoipcr:::.event_status_levels)
+  expect_equal(nrow(neoipcr:::validation_rule_18(ds, NULL)), 1L)
 })
 
 test_that("rule 18 honours exceptions", {
@@ -766,6 +786,85 @@ test_that("rules 52 to 54, 62, and 63 skip without a warning when a slot column 
     ds <- substance_slots_ds(c("J01CA04", NA), c(3L, 2L))
     ds$metadata$antimicrobialSubstances$displayName <- NULL
     expect_no_warning(result <- rule(ds, NULL))
+    expect_null(result)
+  }
+})
+
+# --- Rule 74: a blank day count ---
+
+usage_counts <- c("cvc_days", "pvc_days", "inv_days", "niv_days", "ab_days",
+                  "human_milk_days", "probiotic_days", "kangaroo_care_days")
+
+# The counts a result's findings name.
+named_counts <- function(result)
+  vapply(result$context, \(ctx) ctx$count, character(1))
+
+test_that("rule 74 detects each blank day count of a completed form and names it", {
+  for (count in usage_counts) {
+    ds <- do.call(counts_ds, rlang::set_names(list(NA_integer_), count))
+    result <- neoipcr:::validation_rule_74(ds, NULL)
+    expect_equal(nrow(result), 1L, info = count)
+    expect_declared_context(result)
+    expect_declared_form(result, ds)
+    expect_equal(result$rule_id, 74L)
+    expect_equal(result$patient_key, 1L)
+    expect_equal(result$enrollment_key, 1L)
+    expect_equal(result$event_key, 2L)
+    expect_named(result$context[[1]], "count")
+    expect_equal(result$context[[1]]$count, count)
+  }
+})
+
+test_that("rule 74 records one finding per blank count of a form", {
+  result <- neoipcr:::validation_rule_74(
+    counts_ds(pvc_days = NA_integer_, ab_days = NA_integer_, kangaroo_care_days = NA_integer_), NULL)
+  expect_equal(nrow(result), 3L)
+  expect_equal(result$enrollment_key, rep(1L, 3L))
+  expect_true(all(vapply(result$context, nrow, integer(1)) == 1L))
+  expect_setequal(named_counts(result), c("pvc_days", "ab_days", "kangaroo_care_days"))
+})
+
+test_that("rule 74 takes a stated zero for a count", {
+  zeros <- rlang::set_names(as.list(rep(0L, length(usage_counts))), usage_counts)
+  expect_equal(nrow(neoipcr:::validation_rule_74(do.call(counts_ds, zeros), NULL)), 0L)
+})
+
+test_that("rule 74 names every count of a completed form that stores none of its values", {
+  ds <- counts_ds()
+  ds$surveillanceEndData <- ds$surveillanceEndData[0, ]
+  result <- neoipcr:::validation_rule_74(ds, NULL)
+  expect_setequal(named_counts(result), usage_counts)
+  expect_equal(unique(result$event_key), 2L)
+})
+
+test_that("rule 74 judges the counts the usage tables read, and no other value of the form", {
+  # The reader's sum of the ventilation days is blank where a part is, and
+  # missing patient days are rule 18's.
+  expect_setequal(neoipcr:::exposure_factor_day_columns, usage_counts)
+  expect_equal(nrow(neoipcr:::validation_rule_74(
+    surveillance_end_ds(patient_days = NA_integer_, vs_days = NA_integer_), NULL)), 0L)
+})
+
+test_that("rule 74 judges only completed forms", {
+  ds <- counts_ds(cvc_days = NA_integer_)
+  ds$events$status <- factor(c("COMPLETED", "ACTIVE"), levels = neoipcr:::.event_status_levels)
+  expect_equal(nrow(neoipcr:::validation_rule_74(ds, NULL)), 0L)
+  ds$events$status[2] <- "COMPLETED"
+  expect_equal(nrow(neoipcr:::validation_rule_74(ds, NULL)), 1L)
+})
+
+test_that("rule 74 honours exceptions", {
+  result <- neoipcr:::validation_rule_74(
+    counts_ds(cvc_days = NA_integer_, ab_days = NA_integer_),
+    make_test_exceptions(74L, enrollment_key = 1L))
+  expect_equal(nrow(result), 0L)
+})
+
+test_that("rule 74 skips without a warning when a count is absent", {
+  for (count in usage_counts) {
+    ds <- counts_ds()
+    ds$surveillanceEndData[[count]] <- NULL
+    expect_no_warning(result <- neoipcr:::validation_rule_74(ds, NULL))
     expect_null(result)
   }
 })

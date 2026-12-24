@@ -28,7 +28,7 @@ counting the distinct records of that kind the flagged findings concern
 (\code{n_flagged}) and the exempted findings concern (\code{n_exempted}). A rule's
 record kind is the level the "Context fields" section of \code{\link[=validate]{validate()}}
 names for it, so a rule that records several findings on one record, as
-rules 51 to 54 do, counts that record once. These are the counts
+rules 51 to 54 and 74 do, counts that record once. These are the counts
 \code{\link[=import_dhis2]{import_dhis2()}} stores as \code{validationSummary}, which splits the flagged
 records by severity (\code{\link[=validation_rule_severities]{validation_rule_severities()}}): those an error
 flagged and the pass removed (\code{n_removed}) — rules 19, 29, 30, 33, 34,

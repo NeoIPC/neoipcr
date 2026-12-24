@@ -47,7 +47,7 @@ test_that("a validated pseudonymized import gives every figure of the validated 
 
   # The pass found the defects placed for it at both tiers, those included that
   # need the slot of an infectious agent or a substance or the free-text name.
-  placed <- c(20L, 49L, 52L, 53L, 54L, 59L, 62L, 63L, 71L)
+  placed <- c(20L, 49L, 52L, 53L, 54L, 59L, 62L, 63L, 71L, 74L)
   expect_setequal(full$validationResults$rule_id, placed)
   expect_identical(pseudo$validationSummary, full$validationSummary)
   # The import repairs stored values before the pass judges them, those of the

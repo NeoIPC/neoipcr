@@ -1,6 +1,6 @@
 {
   "events": [
     { "event": "EVT_I1", "programStage": "YGowWPumDia", "enrollment": "ENR_I1", "trackedEntity": "TE_I1", "occurredAt": "2024-01-01T12:00:00.000", "followup": false, "orgUnit": "OU_DEPT_1", "dataValues": [ { "dataElement": "rvq4L9wWbwW", "value": "1" } ] },
-    { "event": "EVT_IE1", "programStage": "DDLi3OGC5Yh", "enrollment": "ENR_I1", "trackedEntity": "TE_I1", "occurredAt": "2024-01-10T12:00:00.000", "followup": false, "orgUnit": "OU_DEPT_1", "dataValues": [ { "dataElement": "Xn8q3giOGcB", "value": "10" } ] }
+    { "event": "EVT_IE1", "programStage": "DDLi3OGC5Yh", "enrollment": "ENR_I1", "trackedEntity": "TE_I1", "occurredAt": "2024-01-10T12:00:00.000", "followup": false, "orgUnit": "OU_DEPT_1", "dataValues": [ { "dataElement": "Xn8q3giOGcB", "value": "10" }, { "dataElement": "Z3GQcwMosHH", "value": "0" }, { "dataElement": "ZrBvuqbXY0I", "value": "0" }, { "dataElement": "mRAdPplmm5a", "value": "0" }, { "dataElement": "nHIk8qJetwF", "value": "0" }, { "dataElement": "huoQuMzJwgw", "value": "0" }, { "dataElement": "vlFLj6rwVgf", "value": "0" }, { "dataElement": "U4ys5n9dSRR", "value": "0" }, { "dataElement": "gCZe3wijCy4", "value": "0" } ] }
   ]
 }

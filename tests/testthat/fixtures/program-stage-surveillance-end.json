@@ -18,6 +18,94 @@
     },
     {
       "dataElement": {
+        "id": "Z3GQcwMosHH",
+        "code": "NEOIPC_SURVEILLANCE_END_CVC_DAYS",
+        "valueType": "INTEGER_ZERO_OR_POSITIVE",
+        "displayName": "NeoIPC Surveillance end CVC days",
+        "displayShortName": "NeoIPC Surv. end CVC days",
+        "displayFormName": "CVC days",
+        "displayDescription": "The cumulative number of days when a central venous catheter was in place for at least 12 hours/day."
+      }
+    },
+    {
+      "dataElement": {
+        "id": "ZrBvuqbXY0I",
+        "code": "NEOIPC_SURVEILLANCE_END_PVC_DAYS",
+        "valueType": "INTEGER_ZERO_OR_POSITIVE",
+        "displayName": "NeoIPC Surveillance end PVC days",
+        "displayShortName": "NeoIPC Surv. end PVC days",
+        "displayFormName": "PVC days",
+        "displayDescription": "The cumulative number of days when a peripheral venous catheter was in place for at least 12 hours/day."
+      }
+    },
+    {
+      "dataElement": {
+        "id": "mRAdPplmm5a",
+        "code": "NEOIPC_SURVEILLANCE_END_INV_DAYS",
+        "valueType": "INTEGER_ZERO_OR_POSITIVE",
+        "displayName": "NeoIPC Surveillance end INV days",
+        "displayShortName": "NeoIPC Surv. end INV days",
+        "displayFormName": "INV days",
+        "displayDescription": "The cumulative number of days when the infant was on invasive ventilation (intubated) for at least 12 hours/day."
+      }
+    },
+    {
+      "dataElement": {
+        "id": "nHIk8qJetwF",
+        "code": "NEOIPC_SURVEILLANCE_END_NIV_DAYS",
+        "valueType": "INTEGER_ZERO_OR_POSITIVE",
+        "displayName": "NeoIPC Surveillance end NIV days",
+        "displayShortName": "NeoIPC Surv. end NIV days",
+        "displayFormName": "NIV days",
+        "displayDescription": "The cumulative number of days when the infant was on non-invasive ventilation (not intubated; e.g. high flow nasal cannulae) for at least 12 hours/day."
+      }
+    },
+    {
+      "dataElement": {
+        "id": "huoQuMzJwgw",
+        "code": "NEOIPC_SURVEILLANCE_END_AB_DAYS",
+        "valueType": "INTEGER_ZERO_OR_POSITIVE",
+        "displayName": "NeoIPC Surveillance end AB days",
+        "displayShortName": "NeoIPC Surveillance end AB days",
+        "displayFormName": "Antibiotic days",
+        "displayDescription": "The cumulative number of days when the infant received (any) systemic antibiotics."
+      }
+    },
+    {
+      "dataElement": {
+        "id": "vlFLj6rwVgf",
+        "code": "NEOIPC_SURVEILLANCE_END_HUMAN_MILK_DAYS",
+        "valueType": "INTEGER_ZERO_OR_POSITIVE",
+        "displayName": "NeoIPC Surveillance end Human milk days",
+        "displayShortName": "NeoIPC Surv. end HM days",
+        "displayFormName": "Human milk days",
+        "displayDescription": "The cumulative number of days the patient’s enteral feeding exclusively consists of (own mother’s or donor) breast milk. Fortified breast milk is considered as breast milk."
+      }
+    },
+    {
+      "dataElement": {
+        "id": "U4ys5n9dSRR",
+        "code": "NEOIPC_SURVEILLANCE_END_PROBIOTIC_DAYS",
+        "valueType": "INTEGER_ZERO_OR_POSITIVE",
+        "displayName": "NeoIPC Surveillance end Probiotic days",
+        "displayShortName": "NeoIPC Surv. end PB days",
+        "displayFormName": "Probiotic days",
+        "displayDescription": "The cumulative number of days the patient receives an oral probiotic containing at least one of Lactobacillus spp. or Bifidobacterium spp., regardless of the amount."
+      }
+    },
+    {
+      "dataElement": {
+        "id": "gCZe3wijCy4",
+        "code": "NEOIPC_SURVEILLANCE_END_KANGAROO_CARE_DAYS",
+        "valueType": "INTEGER_ZERO_OR_POSITIVE",
+        "displayName": "NeoIPC Surveillance end Kangaroo care days",
+        "displayShortName": "NeoIPC Surveillance end KC days",
+        "displayFormName": "Kangaroo care days",
+        "displayDescription": "The cumulative number of days the patient received kangaroo care (intensive skin-to-skin-contact) for at least 2 hours."
+      }
+    },
+    {
+      "dataElement": {
         "id": "qVSSgJGFF4D",
         "code": "NEOIPC_SURVEILLANCE_END_AB_SUBST_01",
         "valueType": "TEXT",
