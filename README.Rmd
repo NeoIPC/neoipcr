@@ -113,7 +113,7 @@ data is never fetched, rather than fetched and then dropped.
 
 ## Supported Versions
 
-neoipcr supports the DHIS2 **2.40** and **2.41** lines. Call
+neoipcr supports the DHIS2 lines **2.40** to **2.43**. Call
 `neoipcr_supported_versions()` for the exact releases — those both verified against a
 live server and still current targets. Treat that function as the source of truth rather
 than any version list quoted elsewhere, including here:
@@ -124,10 +124,9 @@ neoipcr_supported_versions()
 
 Two limits on that are worth knowing before you rely on it:
 
-- **2.42 and later are not supported.** A live import against 2.42 is known to
-  fail, and 2.43 has never been run against a real server. Reading such a server
-  is not blocked, but it raises a warning and the result should be treated as
-  unverified.
+- **Lines after 2.43 are not supported,** since no import has been run against a
+  real server of one. Reading such a server is not blocked, but it raises a
+  warning and the result should be treated as unverified.
 - **The warning is raised per line, not per release,** so a patch release of a
   supported line does not raise it even when that exact release is known to be
   broken. `2.40.3.2` is one such release: it is deliberately excluded from what

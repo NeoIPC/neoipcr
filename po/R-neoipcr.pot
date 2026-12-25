@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.0.0.9008\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-25 00:52+0100\n"
+"POT-Creation-Date: 2026-12-25 10:57+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -795,66 +795,66 @@ msgstr ""
 msgid "DHIS2 %s returned HTTP %s.\nResponse body:\n%s"
 msgstr ""
 
-#: R/import-dhis2.R:1425
+#: R/import-dhis2.R:1417
 msgid "DHIS2 version %s is outside neoipcr's supported range."
 msgstr ""
 
-#: R/import-dhis2.R:1427
+#: R/import-dhis2.R:1419
 msgid "Supported DHIS2 lines: %s."
 msgstr ""
 
-#: R/import-dhis2.R:1430
+#: R/import-dhis2.R:1422
 msgid "Reading an unsupported server is unverified: it may fail outright, or return incomplete data without reporting an error."
 msgstr ""
 
-#: R/import-dhis2.R:1622
-#: R/import-dhis2.R:1642
+#: R/import-dhis2.R:1614
+#: R/import-dhis2.R:1634
 msgid "The import could not read the DHIS2 tracked-entity read limit."
 msgstr ""
 
-#: R/import-dhis2.R:1623
+#: R/import-dhis2.R:1615
 msgid "The read of the %s setting met HTTP 403, which DHIS2 itself does not answer for this setting; a proxy in front of it or a future build might answer it."
 msgstr ""
 
-#: R/import-dhis2.R:1625
+#: R/import-dhis2.R:1617
 msgid "An unpaged tracked-entity read cut off at the server's limit would go unnoticed."
 msgstr ""
 
-#: R/import-dhis2.R:1644
+#: R/import-dhis2.R:1636
 msgid "The read of the %s setting met %s."
 msgstr ""
 
-#: R/import-dhis2.R:1647
+#: R/import-dhis2.R:1639
 msgid "The answer to the %s setting held no whole number."
 msgstr ""
 
-#: R/import-dhis2.R:1649
-#: R/import-dhis2.R:1680
-#: R/import-dhis2.R:1689
+#: R/import-dhis2.R:1641
+#: R/import-dhis2.R:1672
+#: R/import-dhis2.R:1681
 msgid "The import cannot tell whether its tracked-entity read was cut off at the server's limit, and never imports one that may be truncated. Retry the import."
 msgstr ""
 
-#: R/import-dhis2.R:1677
+#: R/import-dhis2.R:1669
 msgid "The tracked-entity read returned exactly the server's limit of %s rows, and the verification read met %s."
 msgstr ""
 
-#: R/import-dhis2.R:1687
+#: R/import-dhis2.R:1679
 msgid "The tracked-entity read returned exactly the server's limit of %s rows, and the verification read answered with a body the check could not read."
 msgstr ""
 
-#: R/import-dhis2.R:1705
+#: R/import-dhis2.R:1697
 msgid "The DHIS2 answer to the tracked-entity limit probe carried no usable total."
 msgstr ""
 
-#: R/import-dhis2.R:1706
+#: R/import-dhis2.R:1698
 msgid "The check whether an unpaged tracked-entity read was cut off at the server's limit is skipped."
 msgstr ""
 
-#: R/import-dhis2.R:1712
+#: R/import-dhis2.R:1704
 msgid "The tracked-entity read returned exactly the server's limit of %s rows, but the server counts %s in the import's scope: the read is truncated."
 msgstr ""
 
-#: R/import-dhis2.R:1715
+#: R/import-dhis2.R:1707
 msgid "Raise the server's %s setting, or narrow the import, for instance with %s, and import again."
 msgstr ""
 
