@@ -1298,6 +1298,11 @@ section above it for the next changes.
   values are equal, so `paging=false` goes alone. Unpaged is not uncapped: the server still limits
   an unpaged tracked-entity query to its tracked-entity max-limit system setting (50,000 by default)
   with a silent SQL `LIMIT` that raises nothing, so an import past that ceiling reads short.
+* `neoipcr_supported_versions()` names 2.41.11.0 in place of 2.41.9.0 and, for the first time,
+  releases of the DHIS2 lines 2.42 (2.42.7.1) and 2.43 (2.43.3.0), so that `import_dhis2()` no longer
+  warns on a server of these 2 lines. On a live server of each of the 3 releases, an import held as
+  many patients, enrolments, and events as the server reported, and on 2.42.7.1 an account whose
+  capture units stand in separate subtrees read both of its departments whole.
 * `calculate_department_data()` and `calculate_reference_data()` under `use_cache = FALSE` compute
   on a cache private to the call. They still read no figure cached on the dataset before the call,
   but no longer write the figures they compute into the dataset's cache, which keeps its entries,

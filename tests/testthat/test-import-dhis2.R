@@ -453,9 +453,9 @@ test_that("import_dhis2 keeps an enrolment without an admission form only when i
 # Compatibility matrix — every DHIS2 version the offline read path is driven
 # against. This set is deliberately WIDER than neoipcr_supported_versions():
 # the declared range follows live verification, while these fixture runs keep
-# the version-dependent request-shape and /me-shape logic covered on lines that
-# are NOT supported. A green run here is not evidence that a real server of that
-# version works, which is precisely why the two lists are kept separate.
+# the version-dependent request-shape and /me-shape logic covered on releases
+# that are NOT declared. A green run here is not evidence that a real server of
+# that version works, which is precisely why the two lists are kept separate.
 # The read path must produce an identical dataset across every version; the
 # tracker request shape must follow the version's org-unit dialect.
 # ---------------------------------------------------------------------------
@@ -464,12 +464,12 @@ test_that("import_dhis2 keeps an enrolment without an admission form only when i
 # 2.40.3.2 is deliberately absent — it is a known-broken patch release. Because
 # the runtime gate compares major.minor lines, excluding it here does not make a
 # 2.40.3.2 server warn; it keeps the declaration and this matrix honest.
-matrix_supported_versions <- c("2.40.12.0", "2.41.9.0")
+matrix_supported_versions <- c("2.40.12.0", "2.41.11.0", "2.42.7.1", "2.43.3.0")
 
-# Not live-verified, and driven here for request-shape coverage only: a live
-# import against 2.42 is known to fail, and 2.43 has never been run against a
-# real server. Both must therefore raise the unsupported-version warning.
-matrix_unsupported_versions <- c("2.42.5.1", "2.43.0.1")
+# Not live-verified, and driven here for request-shape coverage only: a line
+# after the last declared one, which must therefore raise the
+# unsupported-version warning.
+matrix_unsupported_versions <- "2.44.0.0"
 
 # The declared range is a claim about live verification, so pin it here: a
 # silent widening (adding a line nobody has run a real server on) goes red.

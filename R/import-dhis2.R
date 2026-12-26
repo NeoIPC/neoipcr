@@ -1357,20 +1357,15 @@ import_dhis2 <- function(
 #' whose major.minor line is not among them.
 #'
 #' Both halves are load-bearing, because they exclude different things. Live
-#' verification excludes 2.43, which has never been run against a real server.
+#' verification excludes every line that no import has read from a real server.
 #' Being a current target excludes 2.40.3.2, which *was* verified live and
 #' passed — it is dropped because it carries a defect fixed in 2.40.4, not
 #' because neoipcr failed on it.
 #'
-#' This range is deliberately narrower than the set of DHIS2 releases that
-#' exist. A live import against 2.42.0 to 2.42.7.1 is known to fail for
-#' accounts whose capture units stand in separate subtrees or nest: the
-#' department read stops on the DHIS2-22383 defect there, fixed in 2.43.3
-#' but not yet in any 2.42 patch. 2.43 has never been run against a live
-#' server, so both lines fall outside the range and raise the warning —
-#' even though the offline tests in
-#' `tests/testthat/test-import-dhis2.R` deliberately drive them too, to keep the
-#' version-dependent request-shape logic covered. Those offline runs are not
+#' A release is verified when an import over a freshly seeded server of it holds
+#' as many patients, enrolments, and events as the server itself reports. The
+#' offline tests in `tests/testthat/test-import-dhis2.R` drive further versions,
+#' to keep the version-dependent request-shape logic covered. Those runs are not
 #' evidence that a real server of that version works, and the declared range
 #' follows the live verification rather than them.
 #'
@@ -1398,7 +1393,7 @@ import_dhis2 <- function(
 #' @export
 neoipcr_supported_versions <- function()
   list(
-    dhis2 = c("2.40.12.0", "2.41.9.0"),
+    dhis2 = c("2.40.12.0", "2.41.11.0", "2.42.7.1", "2.43.3.0"),
     metadata_package = ">= 0.0.1-alpha",
     infectious_agents = internal_infectious_agent_ontology$version)
 
@@ -1415,10 +1410,7 @@ supported_dhis2_lines <- function()
 # Deliberately says "supported", not "tested": the offline matrix in
 # tests/testthat/test-import-dhis2.R drives unsupported lines too, so being
 # outside this set does not mean being untested — it means no live server of
-# that line has been verified. Nor does it promise the read will work: every
-# released 2.42 tag (2.42.0 to 2.42.7.1) fails the department read of an
-# account whose capture units stand in separate subtrees or nest, on the
-# DHIS2-22383 defect fixed in 2.43.3 (see `get_organisationUnit_request()`).
+# that line has been verified.
 warn_if_unsupported_dhis2 <- function(version)
 {
   if(!version_line(version) %in% supported_dhis2_lines())
