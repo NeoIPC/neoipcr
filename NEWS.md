@@ -14,6 +14,19 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* `dhis2_dataset_options()` now refuses a surveillance-end bound that is
+  neither a date holding a whole day, a string written as YYYY-MM-DD, nor
+  `NULL`: a missing bound filtered every enrolment out and a longer one
+  recycled the comparison, both without an error, `as.Date()` reads several
+  other written forms into wrong dates just as quietly, and a `Date` holding
+  a part of a day prints one date but is compared as another, so that
+  `surveillance_end_from` loses the day it names. Such bounds are now refused
+  where they are read, by an error naming the argument with class
+  `neoipcr_invalid_surveillance_end_options`, and so are the forms that were
+  read rightly, a date-time or `2026/01/01` among them; dates holding a whole
+  day, YYYY-MM-DD strings, and `NULL` behave as they did. A
+  `surveillance_end_from` after its `surveillance_end_to`, which gave an empty
+  dataset without a word, is refused with the same class.
 * A malformed `table_contributors` slot is now refused on read, as a malformed
   withheld index already is. The reporting-dataset check and the write-time
   backstop reach a withheld mark's contributors entry through the slot's `table`

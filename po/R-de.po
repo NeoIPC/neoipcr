@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-26 01:05+0100\n"
+"POT-Creation-Date: 2026-12-26 01:07+0100\n"
 "PO-Revision-Date: 2025-05-27 16:54+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -760,48 +760,56 @@ msgstr ""
 msgid "Invalid DHIS2 metadata. The %s tracked-entity type is missing."
 msgstr ""
 
-#: R/dhis2-options.R:452
+#: R/dhis2-options.R:460
 msgid "`%s` must be a whole number or `NULL`, not a character `NA`."
 msgstr ""
 
-#: R/dhis2-options.R:460
+#: R/dhis2-options.R:468
 msgid "`%s` must be a whole number or `NULL`, not the string \"%s\"."
 msgstr ""
 
-#: R/dhis2-options.R:489
+#: R/dhis2-options.R:497
 msgid "`birth_weight_from` must not be above `birth_weight_to`."
 msgstr ""
 
-#: R/dhis2-options.R:493
+#: R/dhis2-options.R:501
 msgid "`gestational_age_from` must not be above `gestational_age_to`."
 msgstr ""
 
-#: R/dhis2-options.R:525
+#: R/dhis2-options.R:533
 msgid ""
 "`patient_columns` cannot select \"id\" at the pseudonymized patient tier."
 msgstr ""
 
-#: R/dhis2-options.R:526
+#: R/dhis2-options.R:534
 msgid ""
 "`include_patient` is \"pseudo\"; \"id\" names the patient's DHIS2 id, which "
 "only the \"full\" tier carries."
 msgstr ""
 
-#: R/dhis2-options.R:527
+#: R/dhis2-options.R:535
 msgid "Set %s, or drop \"id\" from %s."
 msgstr ""
 
-#: R/dhis2-options.R:545 R/dhis2-options.R:549 R/dhis2-options.R:553
+#: R/dhis2-options.R:572
+msgid "`%s` must be a date, a string written as YYYY-MM-DD, or `NULL`."
+msgstr ""
+
+#: R/dhis2-options.R:584
+msgid "`surveillance_end_from` must not be after `surveillance_end_to`."
+msgstr ""
+
+#: R/dhis2-options.R:595 R/dhis2-options.R:599 R/dhis2-options.R:603
 msgid ""
 "`%s` is \"pseudo\"; only the full tier carries its `deleted` flag, so a "
 "deleted record would stand as a live one."
 msgstr ""
 
-#: R/dhis2-options.R:557
+#: R/dhis2-options.R:607
 msgid "`include_deleted` is not available below the full tier."
 msgstr ""
 
-#: R/dhis2-options.R:560
+#: R/dhis2-options.R:610
 msgid "Set %s, or import every entity you keep at %s."
 msgstr ""
 
