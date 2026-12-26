@@ -1326,9 +1326,10 @@ by the pooled rate, so that a row whose pooled rate is 0 shows none. A row that 
 its interval only. The quartiles are those of the departments' observed rates, chance included: the fewer events a
 department can expect, the further its rate can lie from its underlying rate, so that in rows of rare events Q₁ is
 often 0 and the quartiles spread wider than the departments' underlying rates, and a rate above Q₃ or below Q₁ is a
-reason to look closer, not by itself evidence of an excess or a deficit. The Partner
-Report's interpretation texts call a department's rate above Q₃ (below Q₁) only where its 95% interval lies wholly above
-(below) the pooled rate, and say of the others that chance can explain the difference.
+reason to look closer, not by itself evidence of an excess or a deficit. The Partner Report's comparison texts, which
+print only in a report built with them, name a department's rate above Q₃ or below Q₁ by its value alone. Where the
+reference gives no quartiles, they name a rate only where it is more than 10 times the pooled rate, or less than a tenth
+of it, and the 2 intervals do not overlap.
 
 The minimum of 15 departments protects them, since each quartile is 1 department's rate or lies between 2, and the rows
 of a table tell more together than each alone. For a reader who is one of the departments, a search was made in invented

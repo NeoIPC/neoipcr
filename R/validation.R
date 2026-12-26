@@ -471,13 +471,13 @@ validation_rules <- list(
   .with_status(x$events, .event_status_levels) |>
     dplyr::filter(is.na(.data$status) | .data$status == "COMPLETED")
 
-# The enrolments that are not cancelled. A cancelled stay bases and judges
-# nothing and covers no infection as a window; the keys the rules exclude
-# them by, the snapshot of stay departments that the department rule 65
-# reads, and, where that snapshot is absent, the dataset's own enrolments
-# the same rule compares, all run through this filter. A dataset that
-# carries no status column was fetched for completed records only, so
-# `.with_status()` reads every enrolment completed.
+# The enrolments that are not cancelled. The rules that read a patient's
+# records across stays take them alone (19, 49, 65, and 70 to 72): for these
+# rules, a cancelled stay is neither judged nor a base, opens no window, and
+# stands for no department. Every other rule judges the stays of the dataset
+# it is given, a cancelled one included where the caller asked for it. A
+# dataset that carries no status column was fetched for completed records
+# only, so `.with_status()` reads every enrolment completed.
 .non_cancelled_enrolments <- function(enrollments)
   .with_status(enrollments, .enrollment_status_levels) |>
     dplyr::filter(is.na(.data$status) | .data$status != "CANCELLED")
