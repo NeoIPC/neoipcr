@@ -1956,8 +1956,10 @@ class or a gestational-age range, neither gives it, for 2 reasons:
    give back the number of records in the withheld figure.
 
 In a dataset over the whole range, the count adds nothing to what the dataset tells: its figure of birth weights, which
-no rule withholds there, stores the same number, `n_unrecorded`, beside its records, `n`. For a dataset without the
-count, one stored before the count existed included, `get_benchmark_data()` gives none, never a 0.
+no rule withholds there, stores the same number, `n_unrecorded`, beside its records, `n`. Whoever withholds that figure
+with `withhold_cells()`, whole or its `location_parameters`, withholds the count with it, which would otherwise give the
+figure's records back. For a dataset without the count, one stored before the count existed included,
+`get_benchmark_data()` gives none, never a 0.
 
 A reference stores no quartiles and no mean of any of these counts
 over the departments, nor of the infections (`n_infections`) or the surgical counts (§13.9.4), since they would tell

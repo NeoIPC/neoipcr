@@ -2263,7 +2263,10 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
 #' coordinate (empty `part`) blanks the named row's every measure; a part
 #' coordinate blanks the one measure it names. A figure's density and frequency
 #' lose their rows, whose x values and number would tell between which values the
-#' records lie. A mark blanks exactly the
+#' records lie. A mark of the birth-weight figure, whole or of its
+#' `location_parameters`, withholds `n_patients_without_birth_weight` too, which
+#' beside `n_patients` would give the number of records in the figure back.
+#' Otherwise, a mark blanks exactly the
 #' coordinate it is given and widens nothing to the wider row that would hide it,
 #' except that a whole-row or whole-table mark of a pooled table reaches that
 #' table's contributors entries in `table_contributors` too (§13.1.6): its
@@ -2274,7 +2277,7 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
 #' follows the marks on its own rows, not the `Total` or overall mark above them
 #' (a shared entry such as the exposed-patients table's, which two rows name, is
 #' blanked by either). A
-#' part coordinate widens nothing at all — it names one figure, which
+#' part coordinate of a table widens nothing at all — it names one figure, which
 #' is no withheld row, so it carries no contributors mark and leaves the figure
 #' recoverable from the row's other columns wherever those carry it: a part mark on
 #' a count hides nothing on its own, and the caller marks the whole row when a
@@ -2368,7 +2371,8 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
 #'   all blanked; the full set narrows it to one row. A key's value may be `NA`,
 #'   which names the row whose key is unrecorded. A factor is taken by its label.
 #' @returns `ds` with the coordinate recorded in `ds$withheld` and the cell's
-#'   figures blanked, together with the coordinates and figures a mark of the
+#'   figures blanked, together with the count a mark of the birth-weight figure
+#'   takes along, and with the coordinates and figures a mark of the
 #'   SSI rate table's overall row, or of the whole table, carries with it
 #'   (§13.10.4) — the rows such a mark takes whole removed from their tables
 #'   and the resistance and completeness tables removed whole on every such
@@ -4715,13 +4719,28 @@ withheld_is_withheld <- function(index, table, part = "",
 # figures blanked and, where the coordinate matches an overall row of the SSI
 # rate table — by its full key, by any key that selects the overall row, or by
 # the empty key of the whole table —,
-# the figures the minimum cell carries with it: the
+# the figures the minimum cell carries with it, and, with the birth-weight
+# figure, the count that gives its records back: the
 # operation behind `withhold_cells()`, usable on a dataset-like list in the
 # tests without the checks.
 .withheld_blank_mark <- function(ds, table, part = "", keys = character()) {
   ds$withheld <- withheld_mark(ds$withheld, table, part = part, keys = keys)
   ds <- .withheld_blank_cell(ds, table, part, keys)
+  ds <- .withheld_carry_birth_weight_count(ds, table, part)
   .withheld_ssi_cascade(ds, table, part, keys)
+}
+
+# `ds`, with `n_patients_without_birth_weight` withheld where the mark at `table`
+# and `part` covers the number of records in the birth-weight figure, which
+# `n_patients` less this count gives back (§13.2).
+.withheld_carry_birth_weight_count <- function(ds, table, part) {
+  count <- "n_patients_without_birth_weight"
+  if (table != "birth_weight_figure" ||
+      !part %in% c("", "location_parameters") || is.null(ds[[count]]) ||
+      withheld_is_withheld(ds$withheld, count))
+    return(ds)
+  ds$withheld <- withheld_mark(ds$withheld, count)
+  .withheld_blank_cell(ds, count, part = "", keys = character())
 }
 
 # `ds` with the rows taken out of `table` recorded withheld as removed. The

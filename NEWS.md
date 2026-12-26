@@ -19,7 +19,7 @@ section above it for the next changes.
   like the other counts, and gives none for a dataset stored without it. A dataset over a birth-weight
   class or gestational-age range has no such slot: a class holds no such record by its bounds, and beside
   a range's number of patient records the count would give away the size of a birth-weight figure that the
-  range withholds.
+  range withholds. For the same reason, `withhold_cells()` withholds the count with that figure.
 * `dhis2_dataset_options()` now refuses a surveillance-end bound that is
   neither a date holding a whole day, a string written as YYYY-MM-DD, nor
   `NULL`: a missing bound filtered every enrolment out and a longer one
