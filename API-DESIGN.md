@@ -1328,8 +1328,8 @@ department can expect, the further its rate can lie from its underlying rate, so
 often 0 and the quartiles spread wider than the departments' underlying rates, and a rate above Q₃ or below Q₁ is a
 reason to look closer, not by itself evidence of an excess or a deficit. The Partner Report's comparison texts, which
 print only in a report built with them, name a department's rate above Q₃ or below Q₁ by its value alone. Where the
-reference gives no quartiles, they name a rate only where it is more than 10 times the pooled rate, or less than a tenth
-of it, and the 2 intervals do not overlap.
+reference gives no quartiles, they name a rate as high where it lies above the upper limit of the pooled rate's interval,
+and as low only where it is less than a tenth of the pooled rate and its interval lies wholly below the pooled rate's.
 
 The minimum of 15 departments protects them, since each quartile is 1 department's rate or lies between 2, and the rows
 of a table tell more together than each alone. For a reader who is one of the departments, a search was made in invented
@@ -1396,8 +1396,8 @@ Where a department has a row's denominator but none of its events, its rate is 0
 interval, with the upper limit of the row's own 95% interval (§13.1.4), Clopper-Pearson's for a share and the gamma
 interval for a rate over days or a ratio, on the counts divided by the design effect that §13.1.4 gives it (item 4), so
 that every value of a row comes from a single method; a pooled 0 has no interval (§13.1.4, item 2). Where the
-department lacks the denominator, the row has no rate, and the Partner Report prints "No data." The reports'
-interpretation texts keep their note that a 0 may mean incomplete data capture.
+department lacks the denominator, the row has no rate, and the Partner Report prints "No data." That report's
+interpretation texts on a 0 say that its meaning depends on how completely the events or days were recorded.
 
 #### §13.1.4. Intervals
 
