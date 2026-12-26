@@ -89,7 +89,10 @@ of its tables' rate definitions as \code{\link[=calculate_reference_data]{calcul
 them.
 
 The result carries \code{ssi_rate_table}: the department's own surgical site
-infection rate of API design §13.10.
+infection rate of API design §13.10. It carries
+\code{n_patients_without_birth_weight}, the number of its patient records without
+a recorded birth weight, unless its import bounds birth weight or
+gestational age, as in \code{\link[=calculate_reference_data]{calculate_reference_data()}}.
 }
 \section{The design effects of a reference}{
 

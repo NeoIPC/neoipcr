@@ -23,7 +23,8 @@ which names the row whose key is unrecorded. A factor is taken by its label.}
 }
 \value{
 \code{ds} with the coordinate recorded in \code{ds$withheld} and the cell's
-figures blanked, together with the coordinates and figures a mark of the
+figures blanked, together with the count a mark of the birth-weight figure
+takes along, and with the coordinates and figures a mark of the
 SSI rate table's overall row, or of the whole table, carries with it
 (§13.10.4) — the rows such a mark takes whole removed from their tables
 and the resistance and completeness tables removed whole on every such
@@ -39,7 +40,12 @@ through a stored or serialized dataset. A whole-table coordinate (empty
 coordinate (empty \code{part}) blanks the named row's every measure; a part
 coordinate blanks the one measure it names. A figure's density and frequency
 lose their rows, whose x values and number would tell between which values the
-records lie. A mark blanks exactly the
+records lie. A mark of the birth-weight figure, whole or of its
+\code{location_parameters}, withholds \code{n_patients_without_birth_weight} too, which
+beside \code{n_patients} would give the number of records in the figure back. In a
+department's dataset, the bars of the figure's \code{frequency} add up to the same
+number, so only a mark of the whole figure hides it there; a reference stores
+no bars. Otherwise, a mark blanks exactly the
 coordinate it is given and widens nothing to the wider row that would hide it,
 except that a whole-row or whole-table mark of a pooled table reaches that
 table's contributors entries in \code{table_contributors} too (§13.1.6): its
@@ -50,7 +56,7 @@ overall row marks the rows beneath it too; a withheld row's contributors entry
 follows the marks on its own rows, not the \code{Total} or overall mark above them
 (a shared entry such as the exposed-patients table's, which two rows name, is
 blanked by either). A
-part coordinate widens nothing at all — it names one figure, which
+part coordinate of a table widens nothing at all — it names one figure, which
 is no withheld row, so it carries no contributors mark and leaves the figure
 recoverable from the row's other columns wherever those carry it: a part mark on
 a count hides nothing on its own, and the caller marks the whole row when a

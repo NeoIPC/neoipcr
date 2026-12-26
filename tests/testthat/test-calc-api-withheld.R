@@ -353,6 +353,106 @@ test_that("withholding a whole figure leaves no value of any piece", {
   expect_error(neoipcr:::check_neoipcr_rep_ds(own), NA)
 })
 
+test_that("a mark of the birth-weight figure takes the count of the records without a birth weight along", {
+  # `n_patients` less this count is the number of records in the figure, so the
+  # count leaves with the figure and with the part that states the number.
+  slot <- "n_patients_without_birth_weight"
+  ds <- make_calc_test_ds()
+  ds$patients$birth_weight[1] <- NA_integer_
+  datasets <- list(own = calculate_department_data(ds, use_cache = FALSE),
+                   ref = calculate_reference_data(ds, use_cache = FALSE))
+  marked_count <- function(index) sum(index$table == slot)
+  for (name in names(datasets)) {
+    whole <- datasets[[name]]
+    expect_identical(whole[[slot]], 1L, label = name)
+    for (part in c("", "location_parameters")) {
+      what <- paste(name, part)
+      marked <- withhold_cells(whole, "birth_weight_figure", part = part)
+      expect_identical(marked[[slot]], NA_integer_, label = what)
+      expect_true(neoipcr:::withheld_is_withheld(marked$withheld, slot),
+                  label = what)
+      expect_identical(marked$n_patients, whole$n_patients, label = what)
+      expect_null(jsonlite::fromJSON(as.character(write_json(marked)),
+                                     simplifyVector = FALSE)[[slot]][[1L]],
+                  label = what)
+      again <- withhold_cells(marked, "birth_weight_figure")
+      expect_identical(marked_count(again$withheld), 1L, label = what)
+    }
+    # A mark of another part blanks what it names and no more, and the other
+    # figure says nothing of these records.
+    for (part in setdiff(names(whole$birth_weight_figure), "location_parameters"))
+      expect_identical(
+        withhold_cells(whole, "birth_weight_figure", part = part)[[slot]], 1L,
+        label = paste(name, part))
+    expect_identical(withhold_cells(whole, "gestational_age_figure")[[slot]], 1L,
+                     label = name)
+    # Marked before the figure, the count keeps its one coordinate.
+    before <- withhold_cells(withhold_cells(whole, slot), "birth_weight_figure")
+    expect_identical(marked_count(before$withheld), 1L, label = name)
+    # A dataset without the count gains no coordinate of it.
+    without <- whole
+    without[[slot]] <- NULL
+    without <- withhold_cells(without, "birth_weight_figure")
+    expect_identical(marked_count(without$withheld), 0L, label = name)
+    expect_false(slot %in% names(without), label = name)
+  }
+  benchmark <- get_benchmark_data(
+    own = datasets$own,
+    ref = withhold_cells(datasets$ref, "birth_weight_figure"))
+  expect_identical(benchmark[[slot]], tibble::tibble(n_own = 1L, n_ref = NA_integer_))
+})
+
+test_that("the birth-weight figure's mark covers the count of the records without a birth weight by itself", {
+  # An index edited by hand can lose the count's own coordinate. The figure's
+  # mark must then refuse the count and blank it, and the refusal must send its
+  # reader to the figure, not to the index.
+  slot <- "n_patients_without_birth_weight"
+  ds <- make_calc_test_ds()
+  ds$patients$birth_weight[1] <- NA_integer_
+  for (whole in list(calculate_department_data(ds, use_cache = FALSE),
+                     calculate_reference_data(ds, use_cache = FALSE))) {
+    for (part in c("", "location_parameters")) {
+      put_back <- withhold_cells(whole, "birth_weight_figure", part = part)
+      put_back[[slot]] <- whole[[slot]]
+      for (index in list(
+        put_back$withheld,
+        put_back$withheld[put_back$withheld$table != slot, ])) {
+        put_back$withheld <- index
+        for (refuse in list(neoipcr:::check_neoipcr_rep_ds, write_json)) {
+          refusal <- tryCatch({
+            refuse(put_back)
+            "accepted"
+          }, neoipcr_withheld_value = conditionMessage)
+          expect_match(refusal, slot, fixed = TRUE)
+          expect_no_match(refusal, "stale", fixed = TRUE)
+        }
+        expect_identical(get_benchmark_data(x = put_back)[[slot]]$n_x,
+                         NA_integer_)
+      }
+    }
+    # A mark of another part says nothing of the count.
+    scale <- withhold_cells(whole, "birth_weight_figure", part = "scale")
+    expect_no_error(neoipcr:::check_neoipcr_rep_ds(scale))
+    expect_identical(get_benchmark_data(x = scale)[[slot]]$n_x, 1L)
+  }
+})
+
+test_that("a department's bars tell the number of records beside withheld parameters", {
+  # A part's mark blanks that part, so hiding the number of records in a
+  # department's own figure takes a mark of the whole figure. A reference stores
+  # no bars.
+  ds <- make_calc_test_ds()
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  n <- own$birth_weight_figure$location_parameters$n
+  parameters <- withhold_cells(own, "birth_weight_figure",
+                               part = "location_parameters")
+  expect_identical(parameters$birth_weight_figure$location_parameters$n, NA_integer_)
+  expect_identical(sum(parameters$birth_weight_figure$frequency$n), n)
+  expect_identical(
+    nrow(withhold_cells(own, "birth_weight_figure")$birth_weight_figure$frequency), 0L)
+  expect_null(calculate_reference_data(ds, use_cache = FALSE)$birth_weight_figure$frequency)
+})
+
 test_that("the benchmark holds no x value of a withheld figure", {
   ds <- make_calc_test_ds()
   benchmark <- get_benchmark_data(

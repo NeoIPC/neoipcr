@@ -106,6 +106,11 @@ density tables of §13.8.5, the resistance-rate tables of §13.8.6, and the
 completeness table of §13.8.7 carries \code{abr} too, the resistance category,
 the completeness table's \code{row} holding the test condition; the measures are
 \code{n_departments} and \code{n_patients}, and no entry names a department.
+\code{n_patients_without_birth_weight} is the number of the patient records
+without a recorded birth weight, which no birth-weight class holds. A dataset
+over a class or range has no such slot, since beside its number of patient
+records it could give away the size of a withheld birth-weight figure (API
+design §13.2).
 }
 \details{
 The dataset must have been imported with \code{include_department},

@@ -33,6 +33,11 @@
 #' completeness table of §13.8.7 carries `abr` too, the resistance category,
 #' the completeness table's `row` holding the test condition; the measures are
 #' `n_departments` and `n_patients`, and no entry names a department.
+#' `n_patients_without_birth_weight` is the number of the patient records
+#' without a recorded birth weight, which no birth-weight class holds. A dataset
+#' over a class or range has no such slot, since beside its number of patient
+#' records it could give away the size of a withheld birth-weight figure (API
+#' design §13.2).
 #'
 #' The dataset must have been imported with `include_department`,
 #' `include_patient`, `include_enrollment`, and `include_event` each not
@@ -354,6 +359,7 @@ calculate_unwithheld_reference_data <- function(x, edition = NULL,
       n_departments = x$enrollments$department_key[
         !is.na(x$enrollments$department_key)] |> unique() |> length(),
       n_patients = tibble::tibble(total = rp$n_patients),
+      !!!.patients_without_birth_weight_slot(x),
       n_enrollments = tibble::tibble(total = rp$n_enrollments),
       n_patient_days = tibble::tibble(
         total = pd,
@@ -531,7 +537,10 @@ calculate_unwithheld_reference_data <- function(x, edition = NULL,
 #' them.
 #'
 #' The result carries `ssi_rate_table`: the department's own surgical site
-#' infection rate of API design §13.10.
+#' infection rate of API design §13.10. It carries
+#' `n_patients_without_birth_weight`, the number of its patient records without
+#' a recorded birth weight, unless its import bounds birth weight or
+#' gestational age, as in [calculate_reference_data()].
 #'
 #' @section The design effects of a reference:
 #' A figure's interval divides its counts by a design effect, which corrects for
@@ -664,7 +673,7 @@ calculate_department_data <- function(x, use_cache = TRUE, ref = NULL,
 
   assert_serializable_dataset_options(ds_opts, allow_department_filter = TRUE)
 
-  tables <- list(
+  tables <- rlang::list2(
       birth_weight_figure = get_birthweight_figure_data(x),
       gestational_age_figure = get_gestational_age_figure_data(x),
       n_departments = if (!is.null(x$enrollments$department_key)) {
@@ -673,6 +682,7 @@ calculate_department_data <- function(x, use_cache = TRUE, ref = NULL,
         1L
       },
       n_patients = list(total = rp$n_patients),
+      !!!.patients_without_birth_weight_slot(x),
       n_enrollments = list(total = rp$n_enrollments),
       n_patient_days = list(total = rt$patient_days),
       n_infections = .infection_totals(x, use_cache),
@@ -1105,7 +1115,8 @@ get_benchmark_data <- function(...) {
 
     # The counts: one row, a column per count and dataset.
     for (slot in c("n_departments", "n_surgical_departments", "n_patients",
-                   "n_enrollments", "n_patient_days", "n_surgical_patients",
+                   "n_patients_without_birth_weight", "n_enrollments",
+                   "n_patient_days", "n_surgical_patients",
                    "n_surgical_procedures",
                    "n_patients_with_severe_infection")) {
       if (is.na(joins[[slot]]))
@@ -2252,7 +2263,12 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
 #' coordinate (empty `part`) blanks the named row's every measure; a part
 #' coordinate blanks the one measure it names. A figure's density and frequency
 #' lose their rows, whose x values and number would tell between which values the
-#' records lie. A mark blanks exactly the
+#' records lie. A mark of the birth-weight figure, whole or of its
+#' `location_parameters`, withholds `n_patients_without_birth_weight` too, which
+#' beside `n_patients` would give the number of records in the figure back. In a
+#' department's dataset, the bars of the figure's `frequency` add up to the same
+#' number, so only a mark of the whole figure hides it there; a reference stores
+#' no bars. Otherwise, a mark blanks exactly the
 #' coordinate it is given and widens nothing to the wider row that would hide it,
 #' except that a whole-row or whole-table mark of a pooled table reaches that
 #' table's contributors entries in `table_contributors` too (§13.1.6): its
@@ -2263,7 +2279,7 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
 #' follows the marks on its own rows, not the `Total` or overall mark above them
 #' (a shared entry such as the exposed-patients table's, which two rows name, is
 #' blanked by either). A
-#' part coordinate widens nothing at all — it names one figure, which
+#' part coordinate of a table widens nothing at all — it names one figure, which
 #' is no withheld row, so it carries no contributors mark and leaves the figure
 #' recoverable from the row's other columns wherever those carry it: a part mark on
 #' a count hides nothing on its own, and the caller marks the whole row when a
@@ -2357,7 +2373,8 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
 #'   all blanked; the full set narrows it to one row. A key's value may be `NA`,
 #'   which names the row whose key is unrecorded. A factor is taken by its label.
 #' @returns `ds` with the coordinate recorded in `ds$withheld` and the cell's
-#'   figures blanked, together with the coordinates and figures a mark of the
+#'   figures blanked, together with the count a mark of the birth-weight figure
+#'   takes along, and with the coordinates and figures a mark of the
 #'   SSI rate table's overall row, or of the whole table, carries with it
 #'   (§13.10.4) — the rows such a mark takes whole removed from their tables
 #'   and the resistance and completeness tables removed whole on every such
@@ -2880,6 +2897,7 @@ rate_definition_versions <- c(
   n_departments = 1L,
   n_surgical_departments = 1L,
   n_patients = 1L,
+  n_patients_without_birth_weight = 1L,
   n_enrollments = 1L,
   n_patient_days = 1L,
   n_surgical_patients = 1L,
@@ -4296,6 +4314,9 @@ withheld_is_withheld <- function(index, table, part = "",
 # figure's then blanks the covered `table_contributors` entries through
 # `.withheld_carry_contributors_marks()`.
 .withheld_blank_cell <- function(ds, table, part, keys) {
+  if (.withheld_covers_birth_weight_count(table, part) &&
+      !is.null(ds[[.birth_weight_count_slot]]))
+    ds[[.birth_weight_count_slot]] <- NA_integer_
   slot <- ds[[table]]
   if (.withheld_is_figure_slot(slot)) {
     pieces <- if (part == "") names(slot) else intersect(part, names(slot))
@@ -4703,13 +4724,37 @@ withheld_is_withheld <- function(index, table, part = "",
 # figures blanked and, where the coordinate matches an overall row of the SSI
 # rate table — by its full key, by any key that selects the overall row, or by
 # the empty key of the whole table —,
-# the figures the minimum cell carries with it: the
+# the figures the minimum cell carries with it, and, with the birth-weight
+# figure, the count that gives its records back: the
 # operation behind `withhold_cells()`, usable on a dataset-like list in the
 # tests without the checks.
 .withheld_blank_mark <- function(ds, table, part = "", keys = character()) {
   ds$withheld <- withheld_mark(ds$withheld, table, part = part, keys = keys)
   ds <- .withheld_blank_cell(ds, table, part, keys)
+  ds <- .withheld_carry_birth_weight_count(ds, table, part)
   .withheld_ssi_cascade(ds, table, part, keys)
+}
+
+# Whether a mark at `table` and `part` covers the number of records in the
+# birth-weight figure. `n_patients` less the count of the records without a
+# birth weight, the slot `.birth_weight_count_slot`, gives that number back, so
+# such a mark covers the count as well, whether or not the index holds a
+# coordinate of the count's own (§13.2).
+.birth_weight_count_slot <- "n_patients_without_birth_weight"
+.withheld_covers_birth_weight_count <- function(table, part) {
+  identical(table, "birth_weight_figure") &&
+    part %in% c("", "location_parameters")
+}
+
+# `ds`, with a coordinate of the count of the records without a birth weight
+# recorded beside a mark that covers it, so that the index names every slot that
+# stands withheld; `.withheld_blank_cell()` blanks the count.
+.withheld_carry_birth_weight_count <- function(ds, table, part) {
+  if (.withheld_covers_birth_weight_count(table, part) &&
+      !is.null(ds[[.birth_weight_count_slot]]) &&
+      !withheld_is_withheld(ds$withheld, .birth_weight_count_slot))
+    ds$withheld <- withheld_mark(ds$withheld, .birth_weight_count_slot)
+  ds
 }
 
 # `ds` with the rows taken out of `table` recorded withheld as removed. The
@@ -5014,6 +5059,18 @@ withheld_is_withheld <- function(index, table, part = "",
             "The calculated dataset still holds a value under the withheld coordinate %s.",
             paste0("`", cell$table, "`")),
           "i" = gettext("Drop the stale coordinate from the dataset's `withheld` index, or recalculate the dataset and blank the cell with `withhold_cells()`.")),
+        class = "neoipcr_withheld_value", call = call)
+    # The count that the birth-weight figure's mark covers is checked from that
+    # mark, not from the count's own coordinate: an index that lost the latter
+    # would let the count pass beside the withheld figure.
+    if (.withheld_covers_birth_weight_count(cell$table, cell$part) &&
+        any(!is.na(ds[[.birth_weight_count_slot]])))
+      rlang::abort(
+        c(gettextf(
+            "The withheld coordinate of %s leaves %s holding a number.",
+            paste0("`", cell$table, "`"),
+            paste0("`", .birth_weight_count_slot, "`")),
+          "i" = gettext("The number of patients less this count is the number of records in the withheld figure. Recalculate the dataset and blank the figure with `withhold_cells()`, which blanks the count too.")),
         class = "neoipcr_withheld_value", call = call)
     # The carried check: a whole-row or whole-table mark must not leave the matched
     # contributors entry holding a number. `withhold_cells()` blanks the row and its
