@@ -33,6 +33,11 @@
 #' completeness table of §13.8.7 carries `abr` too, the resistance category,
 #' the completeness table's `row` holding the test condition; the measures are
 #' `n_departments` and `n_patients`, and no entry names a department.
+#' `n_patients_without_birth_weight` is the number of the patient records
+#' without a recorded birth weight, which no birth-weight class holds. A dataset
+#' over a class or range has no such slot, since beside its number of patient
+#' records it could give away the size of a withheld birth-weight figure (API
+#' design §13.2).
 #'
 #' The dataset must have been imported with `include_department`,
 #' `include_patient`, `include_enrollment`, and `include_event` each not
@@ -354,6 +359,7 @@ calculate_unwithheld_reference_data <- function(x, edition = NULL,
       n_departments = x$enrollments$department_key[
         !is.na(x$enrollments$department_key)] |> unique() |> length(),
       n_patients = tibble::tibble(total = rp$n_patients),
+      !!!.patients_without_birth_weight_slot(x),
       n_enrollments = tibble::tibble(total = rp$n_enrollments),
       n_patient_days = tibble::tibble(
         total = pd,
@@ -531,7 +537,10 @@ calculate_unwithheld_reference_data <- function(x, edition = NULL,
 #' them.
 #'
 #' The result carries `ssi_rate_table`: the department's own surgical site
-#' infection rate of API design §13.10.
+#' infection rate of API design §13.10. It carries
+#' `n_patients_without_birth_weight`, the number of its patient records without
+#' a recorded birth weight, unless its import bounds birth weight or
+#' gestational age, as in [calculate_reference_data()].
 #'
 #' @section The design effects of a reference:
 #' A figure's interval divides its counts by a design effect, which corrects for
@@ -664,7 +673,7 @@ calculate_department_data <- function(x, use_cache = TRUE, ref = NULL,
 
   assert_serializable_dataset_options(ds_opts, allow_department_filter = TRUE)
 
-  tables <- list(
+  tables <- rlang::list2(
       birth_weight_figure = get_birthweight_figure_data(x),
       gestational_age_figure = get_gestational_age_figure_data(x),
       n_departments = if (!is.null(x$enrollments$department_key)) {
@@ -673,6 +682,7 @@ calculate_department_data <- function(x, use_cache = TRUE, ref = NULL,
         1L
       },
       n_patients = list(total = rp$n_patients),
+      !!!.patients_without_birth_weight_slot(x),
       n_enrollments = list(total = rp$n_enrollments),
       n_patient_days = list(total = rt$patient_days),
       n_infections = .infection_totals(x, use_cache),
@@ -1105,7 +1115,8 @@ get_benchmark_data <- function(...) {
 
     # The counts: one row, a column per count and dataset.
     for (slot in c("n_departments", "n_surgical_departments", "n_patients",
-                   "n_enrollments", "n_patient_days", "n_surgical_patients",
+                   "n_patients_without_birth_weight", "n_enrollments",
+                   "n_patient_days", "n_surgical_patients",
                    "n_surgical_procedures",
                    "n_patients_with_severe_infection")) {
       if (is.na(joins[[slot]]))
@@ -2880,6 +2891,7 @@ rate_definition_versions <- c(
   n_departments = 1L,
   n_surgical_departments = 1L,
   n_patients = 1L,
+  n_patients_without_birth_weight = 1L,
   n_enrollments = 1L,
   n_patient_days = 1L,
   n_surgical_patients = 1L,

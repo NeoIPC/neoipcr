@@ -10,7 +10,8 @@ test_that("calculate_department_data produces neoipcr_rep_ds", {
   # All expected slots present
   expected_slots <- c(
     "metadata", "birth_weight_figure", "gestational_age_figure",
-    "n_departments", "n_patients", "n_enrollments", "n_patient_days",
+    "n_departments", "n_patients", "n_patients_without_birth_weight",
+    "n_enrollments", "n_patient_days",
     "n_infections", "n_patients_with_severe_infection",
     "n_surgical_departments",
     "n_surgical_procedures", "n_surgical_patients",
@@ -65,6 +66,123 @@ test_that("both calculation functions carry the count of patients with a severe 
   expect_s3_class(joined, "tbl_df")
   expect_equal(joined$n_own, 2L)
   expect_equal(joined$n_ref, 2L)
+})
+
+# Thirteen departments of one patient record each: five of 24 to 27 weeks, of
+# whose records only two have a birth weight, five of 28 to 31 weeks, and three
+# from 32 weeks on.
+make_unrecorded_weights_ds <- function() {
+  ds <- make_row_test_ds(
+    1:13,
+    birth_weights = c(700L, 700L, rep(NA_integer_, 3L), rep(1200L, 5L),
+                      rep(1300L, 3L)),
+    gest_texts = rep(c("25+0", "30+0", "33+0"), c(5L, 5L, 3L)))
+  ds$patients$total_gestation_days <- rep(c(175L, 210L, 231L), c(5L, 5L, 3L))
+  ds
+}
+
+test_that("both calculation functions count the patient records without a recorded birth weight", {
+  # The second stay of a record without a birth weight counts it no second
+  # time.
+  ds <- make_unrecorded_weights_ds()
+  ds$enrollments <- dplyr::bind_rows(
+    ds$enrollments,
+    dplyr::mutate(ds$enrollments[3L, ], enrollment_key = 14L))
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  expect_identical(own$n_patients_without_birth_weight, 3L)
+  expect_identical(ref$n_patients_without_birth_weight, 3L)
+  expect_identical(ref$n_patients$total, 13L)
+  expect_identical(ref$n_enrollments$total, 14L)
+
+  # The count is a slot like the other counts: stamped, a plain number in the
+  # file, and joined in one row with a column per dataset.
+  for (dataset in list(own, ref)) {
+    expect_true("n_patients_without_birth_weight" %in%
+                  dataset$metadata$rate_definitions$table)
+    expect_identical(
+      jsonlite::fromJSON(as.character(write_json(dataset)))[[
+        "n_patients_without_birth_weight"]], 3L)
+  }
+  expect_identical(
+    get_benchmark_data(own = own, ref = ref)$n_patients_without_birth_weight,
+    tibble::tibble(n_own = 3L, n_ref = 3L))
+})
+
+test_that("the patient records with and without a birth weight add up to all of them", {
+  ds <- make_unrecorded_weights_ds()
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  marks <- ref$birth_weight_figure$location_parameters
+  expect_identical(ref$n_patients_without_birth_weight, marks$n_unrecorded)
+  expect_identical(ref$n_patients_without_birth_weight + marks$n,
+                   ref$n_patients$total)
+
+  ds$patients$birth_weight <- 1200L
+  expect_identical(
+    calculate_reference_data(
+      ds, use_cache = FALSE)$n_patients_without_birth_weight, 0L)
+})
+
+test_that("a dataset over a class or range has no count of the records without a birth weight", {
+  # In a birth-weight class the count would be 0 by construction. In the report
+  # over 24 to 27 weeks, which prints its 5 patient records and withholds its
+  # figure of birth weights for having 2 departments, it would give the number
+  # of the records in this figure.
+  slot <- "n_patients_without_birth_weight"
+  ds <- make_unrecorded_weights_ds()
+  options <- ds$metadata$dataset_options
+  options$gestational_age_from <- 24L
+  options$gestational_age_to <- 27L
+  bound <- neoipcr:::filter_dataset(ds, options)
+  bound$metadata$dataset_options <- options
+  ranged <- list(
+    range = calculate_reference_data(ds, edition = "24–27 weeks",
+                                     use_cache = FALSE),
+    class = calculate_reference_data(ds, edition = "1000–1499 g",
+                                     use_cache = FALSE),
+    department = calculate_department_data(bound, use_cache = FALSE))
+  for (run in names(ranged)) {
+    expect_false(slot %in% names(ranged[[run]]), label = run)
+    expect_false(slot %in% ranged[[run]]$metadata$rate_definitions$table,
+                 label = run)
+  }
+  benchmark <- get_benchmark_data(own = ranged$department, ref = ranged$range)
+  expect_null(benchmark[[slot]])
+
+  # The withheld figure takes both of its numbers along.
+  range <- ranged$range
+  expect_identical(range$n_patients$total, 5L)
+  marks <- list(
+    stored = range$birth_weight_figure$location_parameters,
+    written = jsonlite::fromJSON(as.character(
+      write_json(range)))$birth_weight_figure$location_parameters,
+    joined = dplyr::filter(benchmark$birth_weight_figure$location_parameters,
+                           .data$dataset == "ref"))
+  for (place in names(marks))
+    for (number in c("n", "n_unrecorded"))
+      expect_identical(as.integer(marks[[place]][[number]]), NA_integer_,
+                       label = paste(place, number))
+})
+
+test_that("a dataset stored without the count of the records without a birth weight joins none", {
+  # NEOIPC-PERMANENT(dataset-format): a dataset stored before the count existed
+  # says nothing of these records, which is no 0.
+  slot <- "n_patients_without_birth_weight"
+  ds <- make_unrecorded_weights_ds()
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  before <- function(dataset) {
+    dataset[[slot]] <- NULL
+    dataset$metadata$rate_definitions <- dplyr::filter(
+      dataset$metadata$rate_definitions, .data$table != slot)
+    dataset
+  }
+  expect_no_warning(older_ref <- get_benchmark_data(own = own, ref = before(ref)))
+  expect_identical(older_ref[[slot]], tibble::tibble(n_own = 3L))
+  expect_no_warning(older_own <- get_benchmark_data(own = before(own), ref = ref))
+  expect_identical(older_own[[slot]], tibble::tibble(n_ref = 3L))
+  expect_identical(nrow(older_ref$not_comparable), 0L)
+  expect_null(get_benchmark_data(own = before(own), ref = before(ref))[[slot]])
 })
 
 test_that("the unknown-code warning reads a code the stored attribution carries", {
@@ -1467,5 +1585,6 @@ test_that("the unwithheld route still runs on a range-bound import", {
   expect_identical(twin$metadata$edition_withholding, "unwithheld")
   expect_true(is.data.frame(twin$usage_density_rate_table))
   expect_null(twin$ssi_rate_table)
+  expect_false("n_patients_without_birth_weight" %in% names(twin))
 })
 

@@ -1646,6 +1646,19 @@ get_resistance_test_counts <- function(
     cache(x, cache_key)
 }
 
+# The slot `n_patients_without_birth_weight` of a calculated dataset, in a list
+# to splice: how many of the records that `n_patients` counts have no recorded
+# birth weight (§13.2). A dataset over a birth-weight class or gestational-age
+# range has no such slot: a class holds no such record by its bounds, so that a
+# 0 would say nothing, and beside a range's `n_patients` the count would give
+# the number of records in a figure of birth weights that the range withholds
+# (§13.11.2).
+.patients_without_birth_weight_slot <- function(x) {
+  if (.import_has_range_bound(x))
+    return(list())
+  list(n_patients_without_birth_weight = sum(is.na(x$patients$birth_weight)))
+}
+
 # The secondary-BSI item of the NEC, pneumonia, and SSI forms by event
 # (`event_key`, `sec_bsi`), as the stored option code: "1" Yes, "0" No, "-1"
 # No follow-up. Where the dataset stores the SSI attribution, the carried

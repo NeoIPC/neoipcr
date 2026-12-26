@@ -14,6 +14,12 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* Both calculated datasets now carry `n_patients_without_birth_weight`, the number of patient records
+  without a recorded birth weight, which fall in no birth-weight class; `get_benchmark_data()` joins it
+  like the other counts, and gives none for a dataset stored without it. A dataset over a birth-weight
+  class or gestational-age range has no such slot: a class holds no such record by its bounds, and beside
+  a range's number of patient records the count would give away the size of a birth-weight figure that the
+  range withholds.
 * `dhis2_dataset_options()` now refuses a surveillance-end bound that is
   neither a date holding a whole day, a string written as YYYY-MM-DD, nor
   `NULL`: a missing bound filtered every enrolment out and a longer one
