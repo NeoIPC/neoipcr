@@ -23,11 +23,13 @@ test_that("every per-event-type tibble is 0x0 under include_event = 'no'", {
   }
 })
 
-test_that("pseudo events child inherits links/hierarchy from events and materializes isTest", {
-  # events carries enrollment_key / patient_key and the hierarchy
-  # keys under "pseudo", so a per-event-type child inherits them (absent
-  # directly) exactly as it does under "full". It still materializes
-  # isTest, which events carries only under "full".
+test_that("pseudo events child inherits links/hierarchy/isTest from events (all absent direct)", {
+  # events carries enrollment_key / patient_key and the hierarchy keys
+  # under "pseudo", so a per-event-type child inherits them (absent
+  # directly) exactly as it does under "full". It inherits isTest the
+  # same way: events carries it under "pseudo" once include_test_data is
+  # set, so the child reaches the marker through its parent rather than
+  # materializing it.
   opts <- dhis2_dataset_options(
     include_event = "pseudo",
     include_enrollment       = "full",
@@ -42,7 +44,7 @@ test_that("pseudo events child inherits links/hierarchy from events and material
   expect_false("enrollment_key" %in% names(schema))
   expect_false("patient_key"    %in% names(schema))
   expect_false(any(neoipcr:::.hierarchy_leg_names() %in% names(schema)))
-  expect_true("isTest" %in% names(schema))
+  expect_false("isTest" %in% names(schema))
 })
 
 test_that("full events keeps per-event-type lean (hierarchy / links reached via events)", {
@@ -70,6 +72,25 @@ test_that("full events keeps per-event-type lean (hierarchy / links reached via 
     # event_key always present
     expect_true("event_key" %in% names(schema), info = type)
   }
+})
+
+test_that("pseudo events child rows reach the parent's isTest through event_key", {
+  # Under "pseudo" + include_test_data the parent events table carries
+  # isTest and the per-event-type child does not, so a consumer reads the
+  # marker by joining the child's event_key onto events. Pin the shapes that
+  # make the join carry the marker: the parent holds the marker and the key,
+  # the child holds the key and no competing copy.
+  opts <- dhis2_dataset_options(
+    include_event      = "pseudo",
+    include_enrollment = "full",
+    include_patient    = "full",
+    include_test_data  = TRUE)
+  events_schema <- neoipcr:::compile_schema(neoipcr:::events_cols, opts)
+  child_schema <- neoipcr:::compile_schema(neoipcr:::admissionData_cols, opts)
+  expect_true("isTest"    %in% names(events_schema))
+  expect_true("event_key" %in% names(events_schema))
+  expect_true("event_key" %in% names(child_schema))
+  expect_false("isTest"   %in% names(child_schema))
 })
 
 # ---- Per-type payload coverage -------------------------------------------
@@ -270,7 +291,7 @@ test_that("findings_cols / substanceDays_cols / unknownPathogenNames_cols are 0x
   }
 })
 
-test_that("findings_cols pseudo-mode keeps PK + event_key + the infectious agent + secondary-BSI + isTest", {
+test_that("findings_cols pseudo-mode keeps PK + event_key + the infectious agent + secondary-BSI", {
   opts <- dhis2_dataset_options(
     include_event      = "pseudo",
     include_enrollment = "full",
@@ -288,12 +309,12 @@ test_that("findings_cols pseudo-mode keeps PK + event_key + the infectious agent
   expect_true("secondary_bsi"     %in% names(schema))
   for (marker in c("3gcr", "car", "cor", "mrsa", "vre"))
     expect_true(marker %in% names(schema), info = marker)
-  # The link and hierarchy keys are inherited from events, which now
-  # carries them under "pseudo"; isTest is materialized (events has it
-  # only under "full").
+  # The link and hierarchy keys and isTest are inherited from events,
+  # which carries them all under "pseudo"; the child reaches isTest
+  # through its parent, so it is absent directly.
   expect_false("enrollment_key"   %in% names(schema))
   expect_false("patient_key"      %in% names(schema))
-  expect_true("isTest"            %in% names(schema))
+  expect_false("isTest"           %in% names(schema))
   # The rest of the payload needs "full".
   for (col in c("index", "source", "multiple")) {
     expect_false(col %in% names(schema), info = col)

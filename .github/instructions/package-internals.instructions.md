@@ -74,6 +74,8 @@ Because test units have **no country, no hospital, and no World Bank income clas
 
 A department counts as a test unit when it is a member of the `TEST_UNITS` organisation-unit group **or** carries the `IsTestunit` custom attribute (`TRUE_ONLY`) itself. The flagged departments are fetched on every import, whatever `include_custom_attributes` says, through a narrowed follow-up request that returns ids and paths scoped to the account's capture units (see Organisation-Unit Attributes below). A test flag on an ancestor — a hospital's group membership or attribute — is not consulted.
 
+The marker `isTest` of a patient, an enrolment, or an event asks for the record's own unit: `TRUE` for one of these departments and for any other member of the group `TEST_UNITS`, `FALSE` for every other unit, and never `NA`.
+
 ---
 
 ## Organisation-Unit Attributes

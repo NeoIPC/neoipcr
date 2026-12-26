@@ -370,10 +370,10 @@ test_that("inheritance: country_key / world_bank_class_key follow the same rule"
 
 # ---- isTest ----------------------------------------------------------------
 
-test_that("patients_cols: isTest gated on include_test_data (full mode only)", {
-  # Present only under include_patient = "full" + include_test_data = TRUE,
-  # populated by the reader from the departments fat-lookup — same pattern
-  # as enrollments/events.
+test_that("patients_cols: isTest gated on include_test_data at every tier", {
+  # Present under include_test_data = TRUE on any tier that keeps the entity,
+  # as on the enrolments and the events. A unit's test status names no
+  # patient, so it is not withheld from the pseudonymized tier.
   opts_on <- dhis2_dataset_options(
     include_patient   = "full",
     include_test_data = TRUE)
@@ -386,11 +386,11 @@ test_that("patients_cols: isTest gated on include_test_data (full mode only)", {
   expect_false("isTest" %in% names(
     neoipcr:::compile_schema(neoipcr:::patients_cols, opts_off)))
 
-  # Pseudo mode stays strictly patient_key even with test data on.
+  # The pseudonymized tier carries the marker too, once it is opted into.
   opts_pseudo <- dhis2_dataset_options(
     include_patient   = "pseudo",
     include_test_data = TRUE)
-  expect_false("isTest" %in% names(
+  expect_true("isTest" %in% names(
     neoipcr:::compile_schema(neoipcr:::patients_cols, opts_pseudo)))
 })
 

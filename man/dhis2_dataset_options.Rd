@@ -57,11 +57,19 @@ between a stay in the period and one that ended outside it (rule 17) is
 not visible to the pass either. The bounds select by the enrolments'
 link to their events, so an import without it — \code{include_enrollment} or
 \code{include_event} at \code{"no"} — leaves them without effect and the dataset as
-it is.}
+it is. A bound is a date
+holding a whole day, a string written as YYYY-MM-DD, or \code{NULL};
+everything else is refused with
+an error of class \code{neoipcr_invalid_surveillance_end_options} naming the
+argument, since a missing or longer bound lets the enrolment filter keep
+no row or recycle its comparison, and \code{as.Date()} reads other written
+forms into wrong dates without an error. A \code{surveillance_end_from} after
+its \code{surveillance_end_to} is refused with the same class.}
 
 \item{surveillance_end_to}{The latest surveillance-end date of the
 enrolments to include: an enrolment is included when its surveillance-end
-form is dated on or before it.}
+form is dated on or before it. The same rule for the bound, and the same
+refusal, apply as for \code{surveillance_end_from}.}
 
 \item{birth_weight_from}{The lowest birth weight (in grams) of patient
 records to include into the dataset. A bound is a whole number within R's
@@ -201,9 +209,7 @@ output protects those through the minimum-cell and withholding rules.
 What the tier withholds falls table by table:
 \enumerate{
 \item the events table drops the DHIS2 event id, the user and timestamp
-fields, \code{followup}, \code{deleted}, and \code{isTest}, which stands on the tables
-of the event's forms, findings, substance days, and notes instead where
-\code{include_test_data} opts in;
+fields, \code{followup}, and \code{deleted};
 \item \code{infectiousAgentFindings} drops an infectious agent's slot (\code{index}),
 its \code{source}, and \code{multiple}, and \code{unknownPathogenNames} the free-text
 name;
@@ -252,7 +258,18 @@ this option and never appears in the values tables.}
 \item{include_timestamps}{Include the createdAt and modifiedAt timestamps
 into the dataset.}
 
-\item{include_test_data}{Include data from test departments into the dataset.}
+\item{include_test_data}{Include data from test departments into the dataset.
+When \code{TRUE}, the test-unit records stay in, and each kept table of
+\code{patients}, \code{enrollments}, and \code{events} carries the \code{isTest} marker -- an
+\code{isTest} column naming each record's test-unit status, at every tier the
+entity is kept, the pseudonymized one included -- so the caller can tell
+the test-unit records apart and drop them. The marker rests on the test
+units themselves: membership in the \code{TEST_UNITS} org-unit group of the
+whole instance, or the \code{IsTestunit} attribute of a department within the
+capture units of the DHIS2 account. The marker answers a record's own
+unit, and a unit in neither source reads \code{FALSE}: also a department that
+the attribute alone flags outside those capture units, which a record read
+through the account's wider search scope can name.}
 
 \item{include_ineligible_patients}{Include data from patients that don't meet
 the NeoIPC core case eligibility criteria into the dataset. The validation

@@ -10,7 +10,7 @@ add_class <- function(x, class_name) {
 # cached value, or its shape, has changed: raise this with every such change,
 # to a table or to a count a table is built from, so that no value of an
 # earlier build answers.
-.cache_layout <- 1L
+.cache_layout <- 2L
 
 # A cached figure answers to the sparse-data threshold its rows flagged
 # against (§13.1.2), and the cache rides on the dataset across calculations:
@@ -20,7 +20,14 @@ add_class <- function(x, class_name) {
 # threshold and flags at the default, as `.dataset_threshold()` reads it; its
 # builders' entries stay under a key without one, which a thresholded
 # calculation neither reads nor writes.
+#
+# A table answers to the network's effects its rows took or estimated as well
+# (`metadata$network`, `R/network-effect.R`), which the counts it is built from
+# do not depend on: the key of a table alone names them.
 .cache_key <- function(container, key) {
+  network <- container$metadata$network$id
+  if (!is.null(network) && grepl("_table\\b", key, perl = TRUE))
+    key <- paste0(key, ".n", network)
   key <- paste0(key, ".l", .cache_layout)
   threshold <- container$metadata$sparse_threshold
   if (is.null(threshold)) return(key)

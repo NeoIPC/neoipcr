@@ -272,9 +272,9 @@ test_that("the reconciliation log names only records the returned dataset holds"
 })
 
 test_that("a validated pseudonymized import marks the records of a test unit as the full one does", {
-  # Below the full tier the enrolments and events carry no `isTest`, so the
-  # tables beneath them do. The pass reads two of these at the full tier, where
-  # they carry none, and the import has to give them theirs back. One of the
+  # The enrolments and events carry `isTest` at every tier; the tables beneath
+  # them reach the marker through their parent and carry no copy of it. The
+  # parent's marker is that of the unit that recorded the row. One of the
   # five departments is a test unit here.
   fixtures <- tier_fixtures(.tier_defective_stays())
   metadata <- jsonlite::fromJSON(fixtures$metadata, simplifyVector = FALSE)
@@ -289,14 +289,36 @@ test_that("a validated pseudonymized import marks the records of a test unit as 
 
   of_events <- c("sepsisData", "surveillanceEndData", "infectiousAgentFindings",
                  "substanceDays", "eventNotes")
+  # No child table carries its own marker at either tier; it reaches it through
+  # its parent.
   for (slot in c(of_events, "enrollment_notes")) {
-    parent <- if (slot %in% of_events) "events" else "enrollments"
-    key <- if (slot %in% of_events) "event_key" else "enrollment_key"
     expect_false("isTest" %in% names(full[[slot]]), label = slot)
-    expect_false("isTest" %in% names(pseudo[[parent]]), label = parent)
-    expected <- full[[parent]]$isTest[match(pseudo[[slot]][[key]], full[[parent]][[key]])]
-    expect_setequal(expected, c(TRUE, FALSE))
-    expect_identical(pseudo[[slot]]$isTest, expected, label = slot)
+    expect_false("isTest" %in% names(pseudo[[slot]]), label = slot)
+  }
+  # Each parent's marker is that of the unit that recorded the row, read over
+  # the recording unit's department key -- not merely a parent set that happens
+  # to hold both kinds, which a row reaching the wrong marker would also pass.
+  recording_unit_marker <- function(ds, table, rec_key) {
+    dept <- ds$metadata$departments
+    expect_true("isTest" %in% names(dept), label = table)
+    dept$isTest[match(ds[[table]][[rec_key]], dept$department_key)]
+  }
+  expect_identical(recording_unit_marker(full, "events", "event_department_key"),
+                   full$events$isTest, label = "full events")
+  expect_identical(recording_unit_marker(full, "enrollments", "department_key"),
+                   full$enrollments$isTest, label = "full enrollments")
+  expect_identical(recording_unit_marker(pseudo, "events", "event_department_key"),
+                   pseudo$events$isTest, label = "pseudo events")
+  expect_identical(recording_unit_marker(pseudo, "enrollments", "department_key"),
+                   pseudo$enrollments$isTest, label = "pseudo enrollments")
+  # The full tier's markers hold both kinds, and the pseudonymized tier's are
+  # identical to the full tier's row for row.
+  expect_setequal(full$events$isTest, c(TRUE, FALSE))
+  expect_setequal(full$enrollments$isTest, c(TRUE, FALSE))
+  for (parent in c("events", "enrollments")) {
+    key <- if (parent == "events") "event_key" else "enrollment_key"
+    expected <- full[[parent]]$isTest[match(pseudo[[parent]][[key]], full[[parent]][[key]])]
+    expect_identical(pseudo[[parent]]$isTest, expected, label = parent)
   }
 })
 
@@ -460,9 +482,9 @@ test_that("the columns to withhold follow the enrolment and the event tier, each
   withheld <- function(enrollment, event)
     neoipcr:::.withheld_tier_columns(everything_opts(enrollment, event))
   of_enrollments <- paste0("enrollments$", c(
-    "enrollment", "followUp", "occurredAt", "createdAt", "storedBy", "isTest"))
+    "enrollment", "followUp", "occurredAt", "createdAt", "storedBy"))
   of_events <- c(paste0("events$", c(
-    "event", "followup", "scheduledAt", "createdAt", "storedBy", "isTest")),
+    "event", "followup", "scheduledAt", "createdAt", "storedBy")),
     "infectiousAgentFindings$index", "substanceDays$index",
     "unknownPathogenNames$name")
   expect_identical(withheld("full", "full"), character())
@@ -472,6 +494,10 @@ test_that("the columns to withhold follow the enrolment and the event tier, each
   expect_false(any(of_enrollments %in% withheld("full", "pseudo")))
   # The date of an event stays at every tier.
   expect_false("events$occurredAt" %in% withheld("pseudo", "pseudo"))
+  # The test-unit marker stays on the enrolments and the events at every tier,
+  # wherever `include_test_data` opts in.
+  expect_false("enrollments$isTest" %in% withheld("pseudo", "pseudo"))
+  expect_false("events$isTest" %in% withheld("pseudo", "pseudo"))
 })
 
 test_that("an import returns the enrolments and events at the tier asked for, each on its own", {

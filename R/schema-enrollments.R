@@ -10,8 +10,9 @@ NULL
 #              `patient_key` (the link to patients), `enrolledAt` (the
 #              admission date), the four organisation-unit keys
 #              (`department_key`, `hospital_key`, `country_key`,
-#              `world_bank_class_key`), and `status` where incomplete or
-#              cancelled enrolments are imported.
+#              `world_bank_class_key`), `status` where incomplete or
+#              cancelled enrolments are imported, and `isTest` where
+#              `include_test_data` is set.
 #   "full"   — `enrollment_key`, `enrollment` (id-opt-in via
 #              `"enrollments" %in% include_dhis2_ids`), `patient_key`
 #              (link FK to patients, gated on `include_patient`),
@@ -41,9 +42,10 @@ NULL
 # Each non-PK atom predicate carries `include_enrollment`. The columns
 # the pseudonymized calculation tier reads — `patient_key`, `enrolledAt`,
 # `status`, and all four organisation-unit keys — gate on
-# `include_enrollment != "no"` so they survive "pseudo"; DHIS2 ids,
-# `followUp`, user fields, timestamps, `deleted`, and `isTest` keep
-# `== "full"` and stay out. The entity gate closes "no" mode.
+# `include_enrollment != "no"` so they survive "pseudo"; `isTest` gates
+# on `include_test_data` alone and rides every tier that keeps the
+# entity; DHIS2 ids, `followUp`, user fields, timestamps, and `deleted`
+# keep `== "full"` and stay out. The entity gate closes "no" mode.
 
 # Direct-materialization helper for enrollment hierarchy keys.
 #
@@ -197,13 +199,13 @@ enrollments_cols <- with_entity_gate(
                              "include_world_bank_class",
                              admit_pseudo = TRUE),
 
-    # `isTest` — populated by the legacy reader from the departments
-    # lookup when `include_test_data = TRUE`. Direct materialization
-    # on the same fat-lookup rationale.
+    # `isTest` marks a record of a test unit under
+    # `include_test_data = TRUE`. The reader answers it from the record's
+    # own unit and the ids of the test units, so it is never missing. It
+    # rides every tier: a unit's test status names no patient.
     schema_col(
       "isTest", logical(),
-      include_when = \(opts) opts$include_enrollment == "full" &&
-                             isTRUE(opts$include_test_data)
+      include_when = \(opts) isTRUE(opts$include_test_data)
     )
   ),
   gate = \(opts) opts$include_enrollment != "no"

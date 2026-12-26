@@ -28,8 +28,8 @@ correct for the clustering within them, with the departments' quartiles;
 FALSE builds a department's own, whose figures correct for the clustering
 within its patients, without quartiles, which is what a department-level
 report asks for. A \code{neoipcr_rep_ds} answers with the table it stores,
-whichever it is: FALSE only leaves the quartile columns out of a reference's
-table, whose figures stay pooled over the departments.}
+whichever it is: FALSE only leaves the quartile and design-effect columns out
+of a reference's table, whose figures stay pooled over the departments.}
 
 \item{rows}{The rows of the table: \code{"groups"}, the default, over the
 reporting groups, or \code{"ontology"}, over the full ontology. A calculated
@@ -157,6 +157,19 @@ The quartiles and their limits stand at 1 decimal, the limits rounded
 outwards. They are shown where at least 15 departments enter and their
 median denominator exceeds the one in which the pooled figure gives 1
 event, and are \code{NA} otherwise; \code{quartile_departments} is given either way.
+\item In a table of a whole-range reference dataset with its quartiles alone,
+\code{design_effect}, how strongly the row's events or days cluster within
+patients over the whole reference, at 1 decimal, rounded up, which
+\code{\link[=calculate_department_data]{calculate_department_data()}} gives a small department's figure (API design
+§13.1.4, item 4). It is \code{NA} where the row has fewer than 12 events or these
+lie in fewer than 5 departments, or, for a share, where the units without
+an event do, a patient with stays in several departments counting for none;
+where 1 department has more than half of these, unless the dataset tells in
+another way that they lie in at least 5; where the denominator is below 16
+infections, detections, or patients operated on or, over days, 16 patients;
+and where it cannot be estimated. A share that counts each patient once and
+the mean days per exposed patient have none, and neither has a table built
+from a \code{neoipcr_ds}.
 }
 
 A figure named by a prefix or a suffix, as \code{tested_pooled} or \code{pooled_share}

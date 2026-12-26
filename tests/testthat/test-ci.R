@@ -925,6 +925,13 @@ test_that(".department_design_effect keeps its own when the degrees of freedom c
     own = own, network = 25, has_reference = TRUE)
   expect_equal(got$effect, 7.5)
   expect_equal(got$source, "own")
+  # Exactly 8 degrees of freedom are enough: 9 patients of equal denominators
+  # give them, a hair off in binary fractions.
+  for (df in c(8, 8 - 1e-9))
+    expect_equal(neoipcr:::.department_design_effect(
+      own = list(effect = 7.5, df = df), network = 25)$source, "own")
+  expect_equal(neoipcr:::.department_design_effect(
+    own = list(effect = 7.5, df = 7.99), network = 25)$source, "network")
   # With a reference or without, 8 or more degrees of freedom keep their own.
   got_no_ref <- neoipcr:::.department_design_effect(
     own = own, network = NULL, has_reference = FALSE, counts_days = TRUE,

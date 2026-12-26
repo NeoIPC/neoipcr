@@ -25,16 +25,17 @@ test_that("enrollments_cols: 'pseudo' mode carries the key plus what the calcula
     include_world_bank_class = "full")
   schema <- neoipcr:::compile_schema(neoipcr:::enrollments_cols, opts)
   # With incomplete enrolments imported, "pseudo" carries the key, the
-  # patient link, the admission date, the status, and the four
-  # organisation-unit keys — and nothing that identifies a stay.
+  # patient link, the admission date, the status, the four
+  # organisation-unit keys, and `isTest` (a unit's test status names no
+  # patient) — and nothing that identifies a stay.
   expect_identical(
     names(schema),
     c("enrollment_key", "patient_key", "enrolledAt", "status",
       "department_key", "hospital_key", "country_key",
-      "world_bank_class_key"))
+      "world_bank_class_key", "isTest"))
   for (id in c("enrollment", "followUp", "createdBy", "updatedBy",
                "completedBy", "storedBy", "occurredAt", "createdAt",
-               "updatedAt", "completedAt", "deleted", "isTest"))
+               "updatedAt", "completedAt", "deleted"))
     expect_false(id %in% names(schema))
 })
 
@@ -177,7 +178,7 @@ test_that("direct materialization: hierarchy absent when its own option is 'no'"
   expect_false("hospital_key" %in% names(schema))
 })
 
-test_that("isTest on enrollments gated on include_test_data", {
+test_that("isTest on enrollments gated on include_test_data at every tier", {
   opts_on <- dhis2_dataset_options(
     include_enrollment = "full",
     include_patient    = "full",
@@ -191,6 +192,15 @@ test_that("isTest on enrollments gated on include_test_data", {
     include_test_data  = FALSE)
   expect_false("isTest" %in% names(
     neoipcr:::compile_schema(neoipcr:::enrollments_cols, opts_off)))
+
+  # The pseudonymized tier carries the marker too, once it is opted
+  # into: a unit's test status names no patient.
+  opts_pseudo <- dhis2_dataset_options(
+    include_enrollment = "pseudo",
+    include_patient    = "pseudo",
+    include_test_data  = TRUE)
+  expect_true("isTest" %in% names(
+    neoipcr:::compile_schema(neoipcr:::enrollments_cols, opts_pseudo)))
 })
 
 # ---- Fixture round-trip ---------------------------------------------------

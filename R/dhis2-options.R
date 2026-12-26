@@ -35,10 +35,18 @@
 #'  not visible to the pass either. The bounds select by the enrolments'
 #'  link to their events, so an import without it — `include_enrollment` or
 #'  `include_event` at `"no"` — leaves them without effect and the dataset as
-#'  it is.
+#'  it is. A bound is a date
+#'  holding a whole day, a string written as YYYY-MM-DD, or `NULL`;
+#'  everything else is refused with
+#'  an error of class `neoipcr_invalid_surveillance_end_options` naming the
+#'  argument, since a missing or longer bound lets the enrolment filter keep
+#'  no row or recycle its comparison, and `as.Date()` reads other written
+#'  forms into wrong dates without an error. A `surveillance_end_from` after
+#'  its `surveillance_end_to` is refused with the same class.
 #' @param surveillance_end_to The latest surveillance-end date of the
 #'  enrolments to include: an enrolment is included when its surveillance-end
-#'  form is dated on or before it.
+#'  form is dated on or before it. The same rule for the bound, and the same
+#'  refusal, apply as for `surveillance_end_from`.
 #' @param birth_weight_from The lowest birth weight (in grams) of patient
 #'  records to include into the dataset. A bound is a whole number within R's
 #'  integer range and zero or above; a negative one is refused, and so is a
@@ -160,9 +168,7 @@
 #'  output protects those through the minimum-cell and withholding rules.
 #'  What the tier withholds falls table by table:
 #'  1. the events table drops the DHIS2 event id, the user and timestamp
-#'     fields, `followup`, `deleted`, and `isTest`, which stands on the tables
-#'     of the event's forms, findings, substance days, and notes instead where
-#'     `include_test_data` opts in;
+#'     fields, `followup`, and `deleted`;
 #'  2. `infectiousAgentFindings` drops an infectious agent's slot (`index`),
 #'     its `source`, and `multiple`, and `unknownPathogenNames` the free-text
 #'     name;
@@ -244,6 +250,17 @@
 #'  [filter_for_calculation()] drops them to make the dataset fit for the
 #'  calculations.
 #' @param include_test_data Include data from test departments into the dataset.
+#'  When `TRUE`, the test-unit records stay in, and each kept table of
+#'  `patients`, `enrollments`, and `events` carries the `isTest` marker -- an
+#'  `isTest` column naming each record's test-unit status, at every tier the
+#'  entity is kept, the pseudonymized one included -- so the caller can tell
+#'  the test-unit records apart and drop them. The marker rests on the test
+#'  units themselves: membership in the `TEST_UNITS` org-unit group of the
+#'  whole instance, or the `IsTestunit` attribute of a department within the
+#'  capture units of the DHIS2 account. The marker answers a record's own
+#'  unit, and a unit in neither source reads `FALSE`: also a department that
+#'  the attribute alone flags outside those capture units, which a record read
+#'  through the account's wider search scope can name.
 #' @param include_invalid_patients Include data from patient records that
 #'  could have validation errors: `FALSE` (the default) makes the validation
 #'  pass remove each patient an error flags a record of — an error of rules
@@ -519,11 +536,53 @@ dhis2_dataset_options <- function(
                    "`include_patient = \"full\"`", "`patient_columns`")),
       class = "neoipcr_patient_id_needs_full_tier")
 
-  if(!is.null(surveillance_end_from))
-    surveillance_end_from <- as.Date(surveillance_end_from)
-
-  if(!is.null(surveillance_end_to))
-    surveillance_end_to <- as.Date(surveillance_end_to)
+  # One rule for both bounds: a bound is a `Date`, a string written as
+  # YYYY-MM-DD, or `NULL`. Everything else is refused here, where the bound
+  # is read: a missing or non-scalar bound reaches the enrolment filter,
+  # which guards only `is.null` — a missing one makes every comparison
+  # missing and keeps no row, a longer one recycles the comparison row by
+  # row — and the wrong event set arrives without an error. Several forms
+  # `as.Date()` reads wrongly without stopping fall to the same refusal:
+  # "2026-01-01xyz" to 2026-01-01, "26-01-01" to the year 26, "01/02/2026"
+  # to the year 1, and a plain number to days since 1970-01-01. The string
+  # is therefore matched against the written form before any conversion,
+  # and converted with the explicit `format` after it: without one,
+  # `as.Date("2026-02-30")` stops in R's own words instead of falling to
+  # this refusal as an impossible day. A `Date` must further hold a whole
+  # day: `seq()` over a range with `length.out`, adding a fraction of a
+  # day, and `as.Date()` on a non-integer number of days each build a
+  # `Date` that prints a date but holds a part of one, and the comparisons
+  # then read the bound differently from what it prints.
+  date_bound <- function(value, name, call = rlang::caller_env()) {
+    if (is.null(value))
+      return(NULL)
+    if (inherits(value, "Date") && length(value) == 1L && is.finite(value) &&
+        unclass(value) %% 1 == 0)
+      return(value)
+    # The class of a string, as `I()` gives it one, decides nothing here, while
+    # `as.Date()` would dispatch on it.
+    if (is.character(value) && length(value) == 1L &&
+        grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", value)) {
+      converted <- as.Date(unclass(value), format = "%Y-%m-%d")
+      if (!is.na(converted))
+        return(converted)
+    }
+    rlang::abort(
+      gettextf(
+        "`%s` must be a date, a string written as YYYY-MM-DD, or `NULL`.",
+        name),
+      class = "neoipcr_invalid_surveillance_end_options",
+      call = call)
+  }
+  surveillance_end_from <- date_bound(surveillance_end_from, "surveillance_end_from")
+  surveillance_end_to <- date_bound(surveillance_end_to, "surveillance_end_to")
+  # Like an inverted range of birth weights, a period that ends before it
+  # begins selects no enrolment yet reads like a real one.
+  if (!is.null(surveillance_end_from) && !is.null(surveillance_end_to) &&
+      surveillance_end_from > surveillance_end_to)
+    rlang::abort(
+      gettext("`surveillance_end_from` must not be after `surveillance_end_to`."),
+      class = "neoipcr_invalid_surveillance_end_options")
 
   # `include_deleted` asks the import for deleted records, whose `deleted` flag
   # the schema materializes only at the full tier. An entity kept below that

@@ -283,8 +283,9 @@ assemble_metadata <- function(metadata, user_info, dataset_options)
   assert_schema(metadata$users, users_cols, dataset_options)
 
   # Test-unit detection draws on two sources, both reduced to org-unit ids by
-  # `get_metadata()`: membership in the TEST_UNITS org-unit group and the
-  # department's own `IsTestunit` attribute value.
+  # `get_metadata()`: membership in the TEST_UNITS org-unit group of the whole
+  # instance and the `IsTestunit` attribute value of the departments within the
+  # account's capture units.
   if(dataset_options$include_test_data)
     metadata$departments <- metadata$departments |>
       dplyr::mutate(isTest = .data$orgUnit %in% metadata$testUnitIds)
@@ -530,6 +531,10 @@ assemble_metadata <- function(metadata, user_info, dataset_options)
     metadata$departmentAttributeValues, departmentAttributeValues_cols,
     dataset_options)
 
+  # The test-unit ids answer `isTest` for every record's own unit, whatever
+  # that unit is in the department hierarchy, so the readers take the marker
+  # from them until the import strips this member with the other internals.
+  metadata$.test_unit_ids <- metadata$testUnitIds
   metadata$testUnitIds <- NULL
 
   metadata
@@ -587,8 +592,7 @@ read_metadata <- function(metadata, dataset_options)
   antimicrobialSubstances <- read_metadata_AntimicrobialSubstances(metadata)
   awareCategories <- read_metadata_AWaReCategories(metadata)
   atc5Categories <- read_metadata_atc5Categories(metadata)
-  testUnitIds <- read_metadata_test_unit_ids(
-    metadata, dataset_options$include_test_data)
+  testUnitIds <- read_metadata_test_unit_ids(metadata)
 
   # `read_metadata_users()` now returns `list(public, internal_map)`.
   # Under `include_user = "no"` or when the response lacks a `users`

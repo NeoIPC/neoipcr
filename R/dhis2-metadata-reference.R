@@ -286,19 +286,15 @@ read_metadata_atc5Categories <- function(metadata)
     displayName = ordered(
       .data$displayName, levels = unique(.data$displayName)))
 
-read_metadata_test_unit_ids <- function(metadata, include_test_data)
+# The ids of the units in the org-unit group TEST_UNITS, none where the instance
+# lacks the group or the group has no member.
+read_metadata_test_unit_ids <- function(metadata)
 {
-  organisationUnitGroups <- read_metadata_organisationUnitGroups(
-    metadata, "TEST_UNITS")
-
-  if(rlang::is_null(organisationUnitGroups) || nrow(organisationUnitGroups) < 1)
-    return(NULL)
-
-  organisationUnitGroups |>
-    dplyr::select("organisationUnits") |>
-    tidyr::unnest_longer(1) |>
-    tidyr::unnest_wider(1) |>
-    dplyr::pull("id")
+  groups <- purrr::keep(
+    metadata[["organisationUnitGroups"]] %||% list(),
+    \(group) identical(group[["code"]], "TEST_UNITS"))
+  units <- purrr::list_c(purrr::map(groups, "organisationUnits"))
+  vapply(units %||% list(), \(unit) as.character(unit[["id"]]), character(1))
 }
 
 # Read the NeoIPC trials: the organisation unit groups of the group set

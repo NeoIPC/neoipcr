@@ -57,6 +57,102 @@ test_that("include_custom_attributes rejects an entity it does not know", {
   expect_error(dhis2_dataset_options(include_custom_attributes = "users"))
 })
 
+test_that("dhis2_dataset_options() accepts a date, a YYYY-MM-DD string, and NULL as surveillance-end bounds", {
+  dates <- dhis2_dataset_options(
+    surveillance_end_from = as.Date("2026-01-01"),
+    surveillance_end_to = as.Date("2026-06-30"))
+  expect_identical(dates$surveillance_end_from, as.Date("2026-01-01"))
+  expect_identical(dates$surveillance_end_to, as.Date("2026-06-30"))
+  strings <- dhis2_dataset_options(
+    surveillance_end_from = "2026-01-01",
+    surveillance_end_to = "2026-06-30")
+  expect_identical(strings$surveillance_end_from, as.Date("2026-01-01"))
+  expect_identical(strings$surveillance_end_to, as.Date("2026-06-30"))
+  leap <- dhis2_dataset_options(surveillance_end_to = "2024-02-29")
+  expect_identical(leap$surveillance_end_to, as.Date("2024-02-29"))
+  expect_null(leap$surveillance_end_from)
+  today <- Sys.Date()
+  from_today <- dhis2_dataset_options(surveillance_end_from = today)
+  expect_identical(from_today$surveillance_end_from, today)
+  defaults <- dhis2_dataset_options(
+    surveillance_end_from = NULL,
+    surveillance_end_to = NULL)
+  expect_null(defaults$surveillance_end_from)
+  expect_null(defaults$surveillance_end_to)
+  # The class of a string decides nothing: `as.Date()` would stop at the first
+  # and hand the second back as text that prints and compares as no date.
+  for (classed in list(I("2026-01-01"),
+                       structure("2026-01-01", class = "Date")))
+    expect_identical(
+      dhis2_dataset_options(
+        surveillance_end_from = classed)$surveillance_end_from,
+      as.Date("2026-01-01"))
+})
+
+test_that("dhis2_dataset_options() refuses a surveillance-end period that ends before it begins", {
+  expect_error(
+    dhis2_dataset_options(surveillance_end_from = "2026-06-30",
+                          surveillance_end_to = "2026-06-29"),
+    "surveillance_end_from.*must not be after.*surveillance_end_to",
+    class = "neoipcr_invalid_surveillance_end_options")
+  one_day <- dhis2_dataset_options(surveillance_end_from = "2026-06-30",
+                                   surveillance_end_to = "2026-06-30")
+  expect_identical(one_day$surveillance_end_from, one_day$surveillance_end_to)
+})
+
+test_that("dhis2_dataset_options() refuses a bound that is no date, no YYYY-MM-DD string, and not NULL", {
+  # One rule for both bounds: a bound is a date holding a whole day, a
+  # string written as YYYY-MM-DD, or NULL. The rest reaches this refusal
+  # naming the argument, because the enrolment filter guards only `is.null`:
+  # a missing bound makes every comparison against it missing and keeps no
+  # row, a longer one recycles the comparison row by row, and `as.Date()`
+  # reads several of the forms below into a wrong date without any error at
+  # all. The message beside the class names the accepted forms.
+  bounds <- list(
+    missing_logical = NA,
+    missing_string = NA_character_,
+    missing_number = NA_real_,
+    missing_date = as.Date(NA),
+    infinite_date = structure(Inf, class = "Date"),
+    part_of_a_day = seq(as.Date("2024-01-01"), as.Date("2026-10-31"),
+                        length.out = 4)[2],
+    not_a_number = NaN,
+    empty_string = "",
+    trailing_garbage = "2026-01-01xyz",
+    trailing_newline = "2026-01-01\n",
+    two_digit_year = "26-01-01",
+    slashes_between = "01/02/2026",
+    not_a_date = "abc",
+    month_out_of_range = "2026-13-45",
+    day_out_of_range = "2026-02-30",
+    day_in_a_non_leap_year = "2026-02-29",
+    slashes_instead_of_hyphens = "2026/01/01",
+    leading_space = " 2026-01-01",
+    unpadded = "2026-1-1",
+    plain_number = 2026,
+    date_time = as.POSIXct("2026-01-01 12:00:00", tz = "UTC"),
+    factor = factor("2026-01-01"),
+    list = list("2026-01-01"),
+    empty_vector = character(0),
+    two_strings = c("2026-01-01", "2026-02-01"),
+    no_date = as.Date(character(0)),
+    two_dates = as.Date(c("2026-01-01", "2026-02-01")),
+    impossible_day_classed_as_a_date =
+      structure("2026-13-45", class = "Date"))
+  for (kind in names(bounds)) {
+    expect_error(
+      dhis2_dataset_options(surveillance_end_from = bounds[[kind]]),
+      "surveillance_end_from.*YYYY-MM-DD",
+      class = "neoipcr_invalid_surveillance_end_options",
+      info = kind)
+    expect_error(
+      dhis2_dataset_options(surveillance_end_to = bounds[[kind]]),
+      "surveillance_end_to.*YYYY-MM-DD",
+      class = "neoipcr_invalid_surveillance_end_options",
+      info = kind)
+  }
+})
+
 test_that("a range option refuses a negative bound and refuses an inverted pair", {
   # The ranges narrow the cohort by a lower and an upper bound; a negative gram
   # or week names nothing, and a `from` above its `to` would select no patient

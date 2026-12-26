@@ -2198,6 +2198,92 @@ make_ssi_cascade_ssi_agent_calc_ds <- function() {
   make_infection_calc_test_ds(forms, findings, patient_days = c(100L, 120L))
 }
 
+# The SSI-only cascade fixture with the second SSI grown by
+# Klebsiella pneumoniae (390) instead of Staphylococcus epidermidis (810):
+# 390 is detected in the HAP forms as in the SSI-only variant, so it stands
+# beside its HAP count, while 810 is detected nowhere at all — its row never
+# stands in this edition. The take of §13.10.4 therefore removes one infectious
+# agent fewer than the SSI-only variant's: the Staphylococcus epidermidis row
+# this edition never had, and beside it the same Staphylococcus aureus row with
+# its clade above. The infections and their counts per type are the SSI-only
+# variant's; only the second SSI's agent moves.
+make_ssi_cascade_ssi_agent_alt_calc_ds <- function() {
+  forms <- tibble::tibble(
+    event_type_key = c("bsi", "bsi", "bsi", "bsi", "nec", "nec",
+                       "hap", "hap", "ssi", "ssi"),
+    department_key = c(1L, 2L, 1L, 2L, 1L, 2L, 1L, 2L, 1L, 2L),
+    sec_bsi = c(NA, NA, NA, NA, "0", "0", "1", "1", "0", "0"),
+    microbiological_test_result = c(NA, NA, NA, NA, NA, NA, "1", "1", NA, NA),
+    infection_type = c(rep(NA, 8), "1", "2"),
+    organisms_superf = c(rep(NA, 8), "1", "-1"),
+    organisms_deep = c(rep(NA, 8), "-1", "1"),
+    organisms_organ = NA_character_,
+    no_pos_culture = c(FALSE, FALSE, FALSE, FALSE, NA, NA, NA, NA, FALSE, FALSE))
+  findings <- tibble::tibble(
+    form = 1:10,
+    pathogen_key = c(1807L, 1807L, 1807L, 1807L, 2345L, 1865L,
+                     390L, 390L, 934L, 390L),
+    `3gcr` = c("yes", "no", "no", "yes", "not_tested", NA,
+               "no", "yes", "yes", "no"),
+    mrsa = c(NA, NA, NA, NA, NA, NA, NA, NA, "yes", NA))
+  make_infection_calc_test_ds(forms, findings, patient_days = c(100L, 120L))
+}
+
+# The SSI cascade fixture with both SSIs grown by an infectious agent the other
+# infections grew as well: the two SSI forms carry 390, the HAP agent, so no
+# infectious agent of this edition stands on SSI detections alone and the take
+# of §13.10.4 removes no row. The staphylococci are detected nowhere, so no
+# row of theirs ever stands. The mrsa answers move off the SSIs: their result
+# would grow a category row beside the surviving 390 the SSI-only variant's
+# take carries away with the row it hides. The eight other forms and their
+# resistance answers are the SSI-only variant's.
+make_ssi_cascade_shared_agent_calc_ds <- function() {
+  forms <- tibble::tibble(
+    event_type_key = c("bsi", "bsi", "bsi", "bsi", "nec", "nec",
+                       "hap", "hap", "ssi", "ssi"),
+    department_key = c(1L, 2L, 1L, 2L, 1L, 2L, 1L, 2L, 1L, 2L),
+    sec_bsi = c(NA, NA, NA, NA, "0", "0", "1", "1", "0", "0"),
+    microbiological_test_result = c(NA, NA, NA, NA, NA, NA, "1", "1", NA, NA),
+    infection_type = c(rep(NA, 8), "1", "2"),
+    organisms_superf = c(rep(NA, 8), "1", "-1"),
+    organisms_deep = c(rep(NA, 8), "-1", "1"),
+    organisms_organ = NA_character_,
+    no_pos_culture = c(FALSE, FALSE, FALSE, FALSE, NA, NA, NA, NA, FALSE, FALSE))
+  findings <- tibble::tibble(
+    form = 1:10,
+    pathogen_key = c(1807L, 1807L, 1807L, 1807L, 2345L, 1865L,
+                     390L, 390L, 390L, 390L),
+    `3gcr` = c("yes", "no", "no", "yes", "not_tested", NA,
+               "no", "yes", "yes", "no"),
+    mrsa = rep(NA_character_, 10))
+  make_infection_calc_test_ds(forms, findings, patient_days = c(100L, 120L))
+}
+
+# The SSI cascade fixture without any SSI: the eight non-SSI forms of the
+# SSI-only variant alone, so the edition prints no SSI detections at all. The
+# withheld overall cell of its SSI rate table starts the cascade of §13.10.4
+# the same way; the take finds no row, since nothing grew in an SSI.
+make_ssi_cascade_no_ssi_calc_ds <- function() {
+  forms <- tibble::tibble(
+    event_type_key = c("bsi", "bsi", "bsi", "bsi", "nec", "nec",
+                       "hap", "hap"),
+    department_key = c(1L, 2L, 1L, 2L, 1L, 2L, 1L, 2L),
+    sec_bsi = c(NA, NA, NA, NA, "0", "0", "1", "1"),
+    microbiological_test_result = c(NA, NA, NA, NA, NA, NA, "1", "1"),
+    infection_type = rep(NA_character_, 8),
+    organisms_superf = rep(NA_character_, 8),
+    organisms_deep = rep(NA_character_, 8),
+    organisms_organ = NA_character_,
+    no_pos_culture = c(FALSE, FALSE, FALSE, FALSE, NA, NA, NA, NA))
+  findings <- tibble::tibble(
+    form = 1:8,
+    pathogen_key = c(1807L, 1807L, 1807L, 1807L, 2345L, 1865L,
+                     390L, 390L),
+    `3gcr` = c("yes", "no", "no", "yes", "not_tested", NA, "no", "yes"),
+    mrsa = rep(NA_character_, 8))
+  make_infection_calc_test_ds(forms, findings, patient_days = c(100L, 120L))
+}
+
 # The SSI cascade fixture with the mrsa detections standing on SSI detections
 # alone while no infectious agent is SSI-only: 934 carries its mrsa result on
 # both SSIs, one sepsis carries 934 mrsa-negative, and the other three sepsis
@@ -3582,6 +3668,111 @@ make_clustered_calc_test_ds <- function(stays, forms = NULL, findings = NULL,
     infectiousAgentFindings = iaf)
 }
 
+# Units of 6 patients whose infections fall unequally on them, one unit per
+# element of `department`, which gives its department. Sepses: 4, 2, 1, 1, 1,
+# and 1 patient by patient, of which 3, 1, 0, 1, 1, and 1 name an infectious
+# agent, all Staphylococcus aureus but the last, an Escherichia coli; the MRSA
+# results are 2 resistant of 3, 1 of 1, 0 of 1, and none for the fifth. Three NEC
+# followed up for a secondary BSI in the first patient, one in the second, two
+# in the third, with 2, 0, and 1 found. Amoxicillin (Access) on 20, 6, 4, 0, 2,
+# and 1 days, sparfloxacin (Watch) on 10, 0, 4, 3, 0, and 1. In the units
+# `tripled`, the first patient has each of its infections 3 times. `birth_weight`
+# gives the birth weight of each unit's patients.
+make_unequal_patients_ds <- function(department = 1L, tripled = integer(),
+                                     birth_weight = 2000L) {
+  units <- seq_along(department)
+  birth_weight <- rep_len(birth_weight, length(department))
+  stays <- tibble::tibble(
+    patient_days = c(100L, 60L, 40L, 30L, 20L, 10L),
+    cvc_days = c(50L, 30L, 20L, 15L, 10L, 5L),
+    ab_days = c(20L, 6L, 4L, 3L, 2L, 1L))
+  forms <- tibble::tribble(
+    ~stay, ~event_type_key, ~dev_ass, ~no_pos_culture, ~sec_bsi, ~agent, ~mrsa,
+    1L, "bsi", "1", FALSE, NA,   934L,  "yes",
+    1L, "bsi", "1", FALSE, NA,   934L,  "yes",
+    1L, "bsi", "1", FALSE, NA,   934L,  "no",
+    1L, "bsi", "0", TRUE,  NA,   NA,    NA,
+    2L, "bsi", "1", FALSE, NA,   934L,  "yes",
+    2L, "bsi", "0", TRUE,  NA,   NA,    NA,
+    3L, "bsi", "0", TRUE,  NA,   NA,    NA,
+    4L, "bsi", "0", FALSE, NA,   934L,  "no",
+    5L, "bsi", "0", FALSE, NA,   934L,  NA,
+    6L, "bsi", "0", FALSE, NA,   1807L, NA,
+    1L, "nec", NA,  NA,    "1",  1807L, NA,
+    1L, "nec", NA,  NA,    "1",  1807L, NA,
+    1L, "nec", NA,  NA,    "0",  NA,    NA,
+    2L, "nec", NA,  NA,    "0",  NA,    NA,
+    3L, "nec", NA,  NA,    "1",  1807L, NA,
+    3L, "nec", NA,  NA,    "0",  NA,    NA)
+  of_unit <- function(frame, unit)
+    dplyr::mutate(frame, stay = .data$stay + (unit - 1L) * 6L)
+  forms <- purrr::map(units, \(unit) of_unit(
+    if (unit %in% tripled)
+      forms[c(rep(which(forms$stay == 1L), 3L), which(forms$stay != 1L)), ]
+    else forms, unit)) |>
+    purrr::list_rbind()
+  substances <- purrr::map(units, \(unit) of_unit(tibble::tibble(
+    stay = rep(1:6, 2L),
+    substance_code = rep(c("J01CA04", "J01MA09"), each = 6L),
+    days = c(20L, 6L, 4L, 0L, 2L, 1L, 10L, 0L, 4L, 3L, 0L, 1L)), unit)) |>
+    purrr::list_rbind()
+  ds <- make_clustered_calc_test_ds(
+    dplyr::mutate(
+      stays[rep(1:6, length(units)), ],
+      patient_key = dplyr::row_number(),
+      department_key = rep(as.integer(department), each = 6L)),
+    forms = forms[c("stay", "event_type_key", "dev_ass", "no_pos_culture",
+                    "sec_bsi")],
+    findings = forms |>
+      dplyr::mutate(form = dplyr::row_number()) |>
+      dplyr::filter(!is.na(.data$agent)) |>
+      dplyr::mutate(form = .data$form, pathogen_key = .data$agent,
+                    secondary_bsi = .data$event_type_key == "nec",
+                    mrsa = .data$mrsa, .keep = "none"),
+    substances = substances)
+  ds$patients$birth_weight <- rep(as.integer(birth_weight), each = 6L)[
+    ds$patients$patient_key]
+  ds
+}
+
+# The same units for the tables of operated patients: 3, 1, 1, 2, 1, and 1
+# surgical procedures patient by patient, all abdominal, and 2 SSIs of the first
+# and 1 of the fourth. In the units `tripled`, the first patient has 9 procedures
+# and 6 SSIs.
+make_unequal_operations_ds <- function(department = 1L, tripled = integer(),
+                                       birth_weight = 2000L) {
+  units <- seq_along(department)
+  n <- 6L * length(units)
+  department <- rep(as.integer(department), each = 6L)
+  times <- rep(ifelse(units %in% tripled, 3L, 1L), each = 6L)
+  times[seq_len(n) %% 6L != 1L] <- 1L
+  procedures <- rep(seq_len(n), rep(c(3L, 1L, 1L, 2L, 1L, 1L),
+                                    length(units)) * times)
+  ssi <- rep(seq_len(n), rep(c(2L, 0L, 0L, 1L, 0L, 0L), length(units)) * times)
+  patients <- c(procedures, ssi)
+  n_procedures <- length(procedures)
+  ds <- make_test_ds(
+    patients = make_test_patients(n, department_key = department),
+    enrollments = make_test_enrollments(n, department_key = department),
+    events = make_test_events(
+      n = length(patients), enrollment_keys = patients,
+      patient_keys = patients,
+      event_type_keys = rep(c("pro", "ssi"), c(n_procedures, length(ssi))),
+      occurredAt = as.Date("2024-01-01") + c(
+        sequence(rle(procedures)$lengths), rep(12L, length(ssi))),
+      enrollment_department_key = department[patients]),
+    surgeryData = make_test_surgery_data(
+      seq_len(n_procedures),
+      main_procedure_code = rep("PAK.FC.AA", n_procedures)),
+    ssiData = make_test_ssi_data(
+      n_procedures + seq_along(ssi),
+      infection_type = attrib_ssi_type(rep("1", length(ssi))),
+      infection_present = rep(FALSE, length(ssi))))
+  ds$patients$birth_weight <- rep(
+    rep_len(as.integer(birth_weight), length(units)), each = 6L)
+  ds
+}
+
 # Golden scenario of the interval wiring: five departments, nineteen patients,
 # twenty stays, 1490 patient-days. Department 1: four patients of 100, 120,
 # 80 and 100 days, each with 10 central venous catheter days and 20 antibiotic
@@ -4156,12 +4347,12 @@ make_ssi_min_ds <- function(code, department, ssi_cases = integer()) {
 }
 
 # The two tables on operations, on `n_dep` departments of 8 patients: 6 of them
-# with a procedure of the abdominal group each, one of these with an SSI.
+# with a procedure of the abdominal group each, one of these with three SSIs.
 make_reference_surgery_ds <- function(n_dep) {
   ds <- make_ssi_min_ds(
     code = rep("PAK.FC.AA", 8L * n_dep),
     department = rep(seq_len(n_dep), each = 8L),
-    ssi_cases = 8L * seq_len(n_dep))
+    ssi_cases = rep(8L * seq_len(n_dep), each = 3L))
   not_operated <- ds$events$event_key[ds$events$event_type_key == "pro" &
                                         ds$events$patient_key %% 8L %in% 1:2]
   ds$surgeryData <- ds$surgeryData[

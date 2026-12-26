@@ -1,18 +1,18 @@
 # The department edition of the surgical site infection rate table: a
 # department dataset carries its own `ssi_rate_table`, and when it is given
-# the whole-range reference the row's design effect follows §13.1.4 item 4's
-# ladder — a row keeps its own effect where it rests on 8 or more degrees of
-# freedom, and below that widens its interval to at least the network effect the
-# reference stored for the row, or takes that effect outright where its own
-# cannot be estimated (as for a row a single patient stands behind), falling back
-# to 1 where the reference stores none — or, where the reference withheld the
-# row's own effect (§13.10.4), to the effect of the pooled row it went into or
+# the whole-range reference the row's design effect follows §13.1.4 item 4 — a row
+# keeps its own effect where it rests on 8 or more degrees of
+# freedom, and below that or where its own cannot be estimated (as for a row a
+# single patient stands behind) takes the network effect the reference stored for
+# the row in its place, or what it takes without one where the reference stores
+# none — or, where the reference withheld the
+# row's own effect (§13.10.4), the effect of the pooled row it went into or
 # of its nearest standing ancestor. Without a reference
 # the table keeps its own effect or 1, exactly as the single-dataset edition.
-# These tests pin the carriage, the ladder's effect on the department's own
+# These tests pin the carriage, the network effect on the department's own
 # interval, the refusals the reference argument owes, and that the cache key
-# carries the reference's identity. The ladder's arithmetic is pinned at the
-# engine in test-calc-rates-ssi.R.
+# carries the reference's identity. The choice between the effects is pinned at
+# the engine in test-calc-rates-ssi.R.
 
 test_that("the department result carries its own surgical site infection rate table", {
   own <- calculate_department_data(make_ssi_department_ds(), use_cache = FALSE)
@@ -206,10 +206,10 @@ test_that("the department edition checks the import before it reads the referenc
 })
 
 test_that("a reference whose import bounds a birth-weight range is refused, naming it", {
-  # The §13.1.4 item 4 ladder reads the network design effect the reference
+  # §13.1.4 item 4 reads the network design effect the reference
   # stores for a row over its whole range. A reference imported over one
-  # birth-weight class stores that class's effect, not the whole-range one, so
-  # the ladder would widen a department's row to the wrong figure silently. The
+  # birth-weight class stores none, so a department's row would silently take
+  # what it takes without a reference. The
   # fixture's reference is whole-range, so only the bound triggers the refusal.
   ref <- calculate_reference_data(make_ssi_network_ds(), use_cache = FALSE)
   ref$metadata$dataset_options$birth_weight_from <- 1500L

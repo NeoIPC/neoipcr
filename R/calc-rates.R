@@ -2078,10 +2078,13 @@ infectious_agent_residual_suffix <- "~n.o.s."
 # quartiles and its pooled figures alike, so that both describe one
 # population. `basis` is the quantity the row's sparse flag tests, its effective count or
 # its effective denominator (§13.1.2), passed to [.wired_rate_figure()].
+# `network` gives a department's row what [.table_network()] does, called with
+# the row's key and the suffix of its figure's columns.
 .infectious_agent_rate_columns <- function(
     counts, keys, by, scale, interval = c("wilson", "poisson"),
     denominator = c("count", "days"), include_quartiles = FALSE,
-    types = NULL, outside = NULL, basis, threshold = 16) {
+    types = NULL, outside = NULL, basis, threshold = 16,
+    network = \(key, suffix = "") NULL) {
   interval <- rlang::arg_match(interval)
   denominator <- rlang::arg_match(denominator)
   check_number_decimal(threshold, min = .Machine$double.eps)
@@ -2091,7 +2094,7 @@ infectious_agent_residual_suffix <- "~n.o.s."
     counts <- dplyr::anti_join(counts, outside,
                                by = c(by, "department_key"))
 
-  measures <- function(d) {
+  measures <- function(d, suffix = "") {
     # A block whose keys are empty: no group to visit, but the caller needs
     # the columns to bind, so the measures come back as no rows of them.
     if (nrow(keys) == 0L)
@@ -2099,6 +2102,8 @@ infectious_agent_residual_suffix <- "~n.o.s."
         keys,
         tibble::tibble(n = integer(0), total = integer(0)),
         .wired_rate_figure(0, 0, multiplier = scale, role = role,
+                           cluster = 0L,
+                           network = network(list(), suffix = suffix),
                            family = family, basis = basis,
                            threshold = threshold)[0, ]))
     per_cluster <- d |>
@@ -2147,6 +2152,8 @@ infectious_agent_residual_suffix <- "~n.o.s."
           .wired_rate_figure(
             as.numeric(rows$n), as.numeric(rows$total),
             multiplier = scale, role = role, cluster = rows$department_key,
+            network = network(key, suffix = suffix),
+            over_days = denominator == "days",
             family = family, basis = basis, threshold = threshold))
       }) |>
       dplyr::bind_rows() |>
@@ -2176,7 +2183,8 @@ infectious_agent_residual_suffix <- "~n.o.s."
   for (type in types)
     r <- dplyr::bind_cols(
       r,
-      measures(counts[counts$event_type_key %in% type, ]) |>
+      measures(counts[counts$event_type_key %in% type, ],
+               suffix = paste0("_", type)) |>
         dplyr::select(!tidyselect::all_of(by)) |>
         dplyr::rename_with(\(name) paste0(name, "_", type)))
   r
@@ -2288,9 +2296,11 @@ quartile_minimum_departments <- 15L
 # than 5 contributing departments, over a pooled 0, or on a degenerate estimate
 # (item 2). Beside the figure it returns `design_effect`, the
 # patient-clustering estimate as [.stored_design_effect()] stores it, `NA`
-# where there is none or fewer than 5 departments have an SSI of the row: the
-# fallback a department's own figure takes (item 4), not the effect the
-# reference's own interval rests on. The flag tests the
+# where there is none or the row's SSIs are too few or lie in too few
+# departments ([.effect_has_events()]): the network's
+# effect that a department's own figure takes (item 4), not the effect the
+# reference's own interval rests on; with it the 2 columns by which
+# [.settle_network_effects()] decides whether it stays. The flag tests the
 # effective count of the SSIs (the measure §13.10.3: not the procedures),
 # divided by the design effect the row's own interval rests on — so a
 # reference row §13.1.4 item 2 leaves without an interval is flagged
@@ -2325,12 +2335,14 @@ quartile_minimum_departments <- 15L
     return(purrr::map(seq_len(nrow(rows)), function(i) {
       departments <- of_key(dept, i)
       own <- patient_effect(of_key(clusters, i))
-      # The stored fallback of item 4 is the patients' estimate or none: a
+      # The network's effect of item 4 is the patients' estimate or none: a
       # stored 1 would tell a department that the network estimated no
       # clustering, which is not what a row without an estimate says. A row
-      # whose SSIs come from few departments stores none either.
+      # whose SSIs are few or lie in few departments has none either, and
+      # whether the reference stores one whose SSIs lie mostly in 1 department
+      # is decided over the whole dataset (.settle_network_effects()).
       stored <- identical(own$status, "ok") &&
-        .effect_may_stand(departments$n_ssi)
+        .effect_has_events(departments$n_ssi)
       .wired_rate_figure(
         departments$n_ssi, departments$n_procedures,
         totals = c(rows$n_ssi[[i]], rows$n_procedures[[i]]),
@@ -2338,7 +2350,10 @@ quartile_minimum_departments <- 15L
         basis = "count", threshold = threshold) |>
         dplyr::mutate(
           design_effect = if (stored) .stored_design_effect(own$effect)
-                          else NA_real_)
+                          else NA_real_,
+          design_effect_uneven =
+            if (stored) .effect_is_uneven(departments$n_ssi) else NA,
+          design_effect_rest_uneven = if (stored) FALSE else NA)
     }) |>
       purrr::list_rbind() |>
       dplyr::select(!"pooled"))
@@ -2351,26 +2366,21 @@ quartile_minimum_departments <- 15L
                                threshold = threshold))
     patients <- of_key(clusters, i)
     own <- patient_effect(patients)
-    # §13.1.4 item 4's ladder. A row whose own patient-clustering effect is
-    # estimable keeps it: at 8 or more degrees of freedom outright, and below 8
-    # as the larger of it and the network effect the reference stored for the
-    # row. A 0 and a figure to which a single patient contributes leave nothing
-    # to estimate an effect from, and take that reference effect too. Where the
-    # reference stores none for the row, the row takes 1, as any row that
-    # counts no days does, except where the reference holds the effect back,
-    # by its §13.10.4 control or because the row or its SSIs come from few
-    # departments: then it takes what `.ssi_ref_fallback()` resolved in its place, and 1 only where
-    # nothing stands there either.
-    d <- 1
+    # The network's effect for the row (§13.1.4 item 4): the reference's own,
+    # or, where the reference holds it back, by its §13.10.4 control or for the
+    # row's few departments, what `.ssi_ref_fallback()` resolved in its place.
+    network <- NA_real_
     if (!is.null(ref_de)) {
       ref <- ref_de[match(rows$key[[i]], ref_de$key), ]
-      if (!is.na(ref$ref_effect))
-        d <- ref$ref_effect
-      else if (isTRUE(ref$ref_withheld) && !is.na(ref$donor_effect))
-        d <- ref$donor_effect
+      network <- if (is.na(ref$ref_effect) && isTRUE(ref$ref_withheld))
+        ref$donor_effect
+      else
+        ref$ref_effect
     }
-    if (identical(own$status, "ok"))
-      d <- if (.df_below8(own$df)) max(d, own$effect) else own$effect
+    d <- .department_design_effect(
+      own = if (identical(own$status, "ok"))
+        list(effect = own$effect, df = own$df),
+      network = network, n_patients = nrow(patients))$effect
     ci <- .gamma_rate_ci(n_ssi / d, n_procedures / d, multiplier = 100)
     .wired_figure_row(
       "own", pooled = n_ssi / n_procedures * 100, lower = ci$lower,
@@ -2384,7 +2394,7 @@ quartile_minimum_departments <- 15L
 # The `pooled_groups` column of a stored reference edition's rate table, all
 # `NA` where the table predates pooled rows.
 # NEOIPC-PERMANENT(dataset-format): never retire this fallback. A reference
-# dataset serialized after the ladder's stored `design_effect` but before the
+# dataset serialized after the stored `design_effect` but before the
 # pooled rows introduced `pooled_groups` outlives every deployment, and its
 # table holds no pool — the column missing is the column of no members.
 .ref_pooled_groups <- function(reference_table) {
@@ -2420,8 +2430,9 @@ quartile_minimum_departments <- 15L
 
 # Whether the reference SSI rate table holds back each row's effect for the
 # row's departments (§13.1.4 item 4): because few contribute to it, or because
-# its SSIs come from few, which a row with SSIs and no effect shows. A row of 0
-# SSIs has nothing to estimate an effect from and holds none back.
+# its SSIs are few, lie in few, or lie mostly in 1, which a row with SSIs and no
+# effect shows. A row of 0 SSIs has nothing to estimate an effect from and holds
+# none back.
 .ref_effect_held_back <- function(reference_table) {
   held_back <- .ref_few_departments(reference_table)
   if ("n_ssi" %in% names(reference_table))
@@ -2451,10 +2462,10 @@ quartile_minimum_departments <- 15L
 # not-estimable ancestor being passed over. Only effects the reference actually
 # publishes stand behind a fallback: a withheld row's figures are blanked in the
 # published table, so no path here reaches a withheld count. A pooled 0 of 5 or
-# more departments, from which the reference could not estimate an effect,
-# is not held back: it takes no donor and keeps the ladder's 1. A row
-# held back with nothing standing resolves to no donor either, the 1 remaining
-# the ladder's last resort. The index is queried on the row's `design_effect` part: the whole-row
+# more departments, from which the reference could not estimate an effect, is
+# not held back: it takes no donor. A row held back with nothing standing
+# resolves to no donor either. Both then take what they take without a
+# reference. The index is queried on the row's `design_effect` part: the whole-row
 # marks the §13.10.4 control records answer it, and so does a part-level
 # `withhold_cells()` mark on the effect itself — a row whose effect someone
 # withheld has no published effect to take, whoever blanked it.
@@ -3054,12 +3065,12 @@ quartile_minimum_departments <- 15L
       dplyr::mutate(n_ssi = dplyr::coalesce(.data$n_ssi, 0L))
   }
 
-  # §13.1.4 item 4's ladder needs, per row, the design effect the reference
-  # published and, for the rows whose effect it holds back, the fallback
-  # from the reference's published table: the effect of the pooled row the row's
+  # §13.1.4 item 4 needs, per row, the design effect the reference published
+  # and, for the rows whose effect it holds back, the one in its place from the
+  # reference's published table: the effect of the pooled row the row's
   # group went into or of its nearest standing ancestor. `reference_de` is that
   # published table and `reference_withheld` the withheld index of the reference
-  # dataset. The internal `key` the ladder joins on is dropped from the
+  # dataset. The internal `key` of the rows is dropped from the
   # published table, so the resolver aligns the two on the public triple, where
   # a row's `key` and its triple still coexist. Only the department edition
   # carries a reference (`reference` false); the reference edition estimates its

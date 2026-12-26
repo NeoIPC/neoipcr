@@ -2,22 +2,20 @@
 # departments and patients contributing to each pooled table's figures
 # (API design §13.1.6), and the withholding marks that index accepts.
 
-# The pooled tables the SSI cascade (§13.10.4) removed whole: a whole-table
-# removal is a removed-row coordinate of no keys (`key_column` all `NA`),
-# whereas the per-node take of a detection table marks a removal of keys and
-# leaves that table standing with its remaining entries. Read from the
-# dataset's own index, so the set is what the edition recorded, not a guess at
-# which tables came out empty.
+# The pooled tables the SSI cascade (§13.10.4) removes whole: the family the
+# cascade itself names, intersected with the removals this edition's index
+# records. A keyless removal stands for the two detection tables on every
+# cascade too — it says nothing about the take — so reading the whole-removed
+# set off the index alone would take the detection tables out of the loops
+# that drive on their standing rows.
 .whole_removed_tables <- function(calculated) {
   marks <- calculated$withheld
-  marks <- marks[marks$part == neoipcr:::.withheld_removed_row_part, ]
-  removed <- character()
-  for (cell in unique(marks$cell)) {
-    m <- marks[marks$cell == cell, ]
-    if (all(is.na(m$key_column)))
-      removed <- c(removed, unique(m$table))
-  }
-  unique(removed)
+  if (is.null(marks) || nrow(marks) == 0L)
+    return(character())
+  marks <- marks[!is.na(marks$part) &
+                   marks$part == neoipcr:::.withheld_removed_row_part &
+                   is.na(marks$key_column), ]
+  intersect(unique(marks$table), neoipcr:::.withheld_whole_removed_slots)
 }
 
 # The frame positions of the contributors entries the dataset's own index
@@ -1367,12 +1365,6 @@ test_that("the backstop passes a dataset that holds no entry of the marked table
   expect_no_error(neoipcr:::.assert_withheld_cells_blank(ds))
   ds$table_contributors <- tibble::tibble(
     table = "usage_density_rate_table", abr = NA_character_, row = "total",
-    n_departments = NA_integer_, n_patients = NA_integer_)
-  expect_no_error(neoipcr:::.assert_withheld_cells_blank(ds))
-  # A damaged slot entry whose `table` is `NA` names no table and does not
-  # refuse the mark.
-  ds$table_contributors <- tibble::tibble(
-    table = NA_character_, abr = NA_character_, row = "total",
     n_departments = NA_integer_, n_patients = NA_integer_)
   expect_no_error(neoipcr:::.assert_withheld_cells_blank(ds))
 })

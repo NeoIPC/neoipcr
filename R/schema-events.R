@@ -12,7 +12,8 @@ NULL
 #              to the enrolment and the patient, and the two
 #              organisation-unit hierarchy-key sets (both `event_*` and
 #              `enrollment_*` of the four levels). Each key is gated by
-#              its own `include_*` not being `"no"`.
+#              its own `include_*` not being `"no"`. `isTest` stands here
+#              where `include_test_data` is set, as it does at `"full"`.
 #   "full"   — `event_key`, `event` (id-opt-in via `"events" %in%
 #              include_dhis2_ids`), `occurredAt`, `infection_rank`,
 #              `status` (gated on
@@ -43,23 +44,14 @@ NULL
 # columns appear on the per-event-type data tibbles (see
 # `schema-event-data.R`), not here.
 #
-# `isTest` is declared on events (matches enrollments). The legacy
-# reader's `read_events()` actively fetches `isTest` via the
-# departments fat-lookup under `include_test_data = TRUE` — dropping
-# it in the final `select()` was an accidental omission (the cols
-# list includes "isTest", the semi_join / left_join carry it through,
-# but the tail select filters it out). The schema treats that as a
-# bug and declares `isTest` directly, so downstream consumers that
-# need the flag on events (same pattern as on enrollments) don't have
-# to detour through `metadata$departments`.
-#
 # Each non-PK atom predicate carries `include_event`. The columns the
 # pseudonymized calculation tier reads — `occurredAt`, `event_type_key`,
 # `infection_rank`, the two links, and the hierarchy keys — gate on
 # `include_event != "no"` so they survive "pseudo", as does `status` when the
 # caller opts in to incomplete event forms. The DHIS2 id,
-# `isTest`, user fields, timestamps, `followup`, and `deleted`
-# keep `== "full"` and stay out. The entity gate closes "no" mode.
+# user fields, timestamps, `followup`, and `deleted`
+# keep `== "full"` and stay out; `isTest` gates on `include_test_data`
+# alone, so it rides "pseudo" too. The entity gate closes "no" mode.
 
 # Direct-materialization helper for event hierarchy keys.
 #
@@ -179,13 +171,13 @@ events_cols <- with_entity_gate(
     event_hierarchy_col("enrollment_world_bank_class_key",
                         "include_world_bank_class"),
 
-    # `isTest` — populated by the reader via the departments fat-lookup
-    # under `include_test_data = TRUE`, same pattern as enrollments.
-    # Direct materialization on the same fat-lookup rationale.
+    # `isTest` marks a record of a test unit under
+    # `include_test_data = TRUE`. The reader answers it from the record's
+    # own unit and the ids of the test units, so it is never missing. It
+    # rides every tier: a unit's test status names no patient.
     schema_col(
       "isTest", logical(),
-      include_when = \(opts) opts$include_event == "full" &&
-                             isTRUE(opts$include_test_data)
+      include_when = \(opts) isTRUE(opts$include_test_data)
     ),
 
     # Entity-level user fields. All four are gated by
@@ -228,8 +220,7 @@ events_cols <- with_entity_gate(
     # `createdAtClient` / `updatedAtClient` were silently dropped by the
     # legacy `read_event_details()`'s final select despite being in the
     # API request fields (`get_events_request()` in `R/dhis2-events.R`);
-    # declaring them here fixes that latent drop-bug, same pattern as the
-    # `isTest` fix in phase-b-events.
+    # declaring them here fixes that latent drop-bug.
     schema_col(
       "scheduledAt", as.POSIXct(character()),
       include_when = \(opts) opts$include_event == "full" &&

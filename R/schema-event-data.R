@@ -49,12 +49,12 @@ NULL
 # Hierarchy and link keys inherit strictly from `events_cols` via
 # `col_inherited_from()`, which materializes a child column only when
 # the compiled parent schema lacks it. `events_cols` materializes every
-# hierarchy key, `patient_key`, and `enrollment_key` directly under the
-# fat-lookup design at both "full" and "pseudo" (each gated
+# hierarchy key, `patient_key`, `enrollment_key`, and `isTest` directly
+# under the fat-lookup design at both "full" and "pseudo" (each gated
 # `include_event != "no"` together with its own level option), so
 # within the child tibble's own gate the parent always carries them and
-# the child never materializes them directly — it reaches each through
-# the one hop `event_key → events`.
+# the child never materializes them directly — it reaches each, the
+# `isTest` marker included, through the one hop `event_key → events`.
 
 # ---- Internal helpers -----------------------------------------------------
 
@@ -102,8 +102,8 @@ event_data_col <- function(name, type,
 # for `substanceDays`.
 # Link FKs and hierarchy keys inherit strictly from events_cols — they
 # materialize here only when events's compiled schema doesn't already
-# carry them under the current opts; the pair and isTest come from the
-# shared child declaration.
+# carry them under the current opts; the pair and isTest ride the same
+# inherited declaration, so they appear here only when events lacks them.
 .event_data_link_cols <- function() {
   c(
     list(
@@ -421,11 +421,11 @@ findings_cols <- with_entity_gate(
       # Link FK to events.
       col_event_key,
 
-      # Inherited link FKs from events_cols, the hierarchy pair and
+      # Inherited link FKs from events_cols, plus the hierarchy pair and
       # isTest from the shared child declaration (same pattern as
-      # per-event-type data: the children omit the hierarchy pair because
-      # events carries it in every tier that has them, and reach it
-      # through the `event_key` join).
+      # per-event-type data: the children omit the hierarchy pair and
+      # isTest because events carries them in every tier that has them,
+      # reaching each through the `event_key` join).
       col_inherited_from("enrollment_key",       "include_enrollment",
                          events_cols),
       col_inherited_from("patient_key",          "include_patient",
@@ -509,10 +509,10 @@ findings_cols <- with_entity_gate(
 #
 # Gate: `include_event != "no"`. The `index` and the audit companions need
 # `include_event == "full"`, so under pseudo events the tibble keeps
-# `event_key`, the substance code and its days, the `isTest` it materializes
-# under `include_test_data` (events carries that only under "full"), and the
-# link and hierarchy keys it inherits from `events_cols` — absent here
-# because events carries them in every tier that has them. `substance_code`
+# `event_key`, the substance code and its days; the `isTest` marker and the
+# link and hierarchy keys are inherited from `events_cols`, absent here
+# because events carries them all in every tier that has them.
+# `substance_code`
 # and `days` survive the pseudonymized tier so `get_risk_time()` reaches the
 # exposure days on a pseudonymized import: the substance code is a public
 # reference code and the days a count, neither an identifier. `findings_cols`

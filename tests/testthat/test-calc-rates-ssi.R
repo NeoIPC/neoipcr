@@ -302,20 +302,18 @@ test_that(".ssi_unpaired_death_procedure_keys ignores a death form on a cancelle
     integer(0))
 })
 
-# The department edition's design-effect ladder (§13.1.4 item 4). A row's own
+# The department edition's design effect (§13.1.4 item 4). A row's own
 # effect is kept at 8 or more degrees of freedom; below 8, and for a 0 or a single
 # patient, the row takes the network's design effect that the reference edition
-# stores, falling back to 1 where it stores none, and a row of two or more patients
-# takes the larger of that fallback and its own. `ref_de` carries the reference's
+# stores in place of its own. Where that stores none, the row takes 1, and a row of
+# two or more patients the larger of 1 and its own. `ref_de` carries the reference's
 # `design_effect` per row by the internal key; without it (NULL, every row NA) the
 # engine keeps its own effect or 1, the single-dataset behaviour.
 
-test_that(".ssi_rate_ci widens a below-8 df row to a larger reference design effect", {
+test_that(".ssi_rate_ci takes a below-8 df row to a larger reference design effect", {
   # A department row clustering its SSIs so its own effect rests on fewer than 8
-  # degrees of freedom (five patients, the own-or-1 fixture above). §13.1.4 item 4
-  # gives such a row of two or more patients the larger of the network's effect and
-  # its own, so a reference effect above its own widens the interval. The engine
-  # divides the counts by the reference effect, not the narrower own pair.
+  # degrees of freedom (five patients, the own-or-1 fixture above). The engine
+  # divides the counts by the reference effect, not by the narrower own one.
   cl <- tibble::tibble(
     key = "group:c", patient_key = as.character(1:5),
     n_procedures = c(1L, 1L, 3L, 2L, 1L), n_ssi = c(0L, 1L, 3L, 1L, 0L))
@@ -341,27 +339,33 @@ test_that(".ssi_rate_ci widens a below-8 df row to a larger reference design eff
   expect_false(isTRUE(all.equal(ci$ci_lower[[1]], pin_own$lower)))
 })
 
-test_that(".ssi_rate_ci keeps a below-8 df row's own effect when the reference is smaller", {
-  # The same below-8 df row with a reference effect below its own: the larger of the
-  # fallback and the row's own is its own (max), so the interval rests on the own
-  # effect, not the narrower reference pair (§13.1.4 item 4).
+test_that(".ssi_rate_ci takes a below-8 df row to a smaller reference design effect, and keeps its own where the reference stores none", {
+  # The same below-8 df row with a reference effect below its own: the network's
+  # effect stands in place of the row's own, though its interval is the narrower
+  # (§13.1.4 item 4). Without one, the row keeps the larger of 1 and its own.
   cl <- tibble::tibble(
     key = "group:c", patient_key = as.character(1:5),
     n_procedures = c(1L, 1L, 3L, 2L, 1L), n_ssi = c(0L, 1L, 3L, 1L, 0L))
   rows <- tibble::tibble(key = "group:c", n_ssi = sum(cl$n_ssi),
                          n_procedures = sum(cl$n_procedures))
   own <- neoipcr:::.design_effect(cl$n_ssi, cl$n_procedures, family = "poisson")
-  ref_effect <- 1
+  expect_gt(own$effect, 1.1)
+  taken <- function(ref_effect)
+    neoipcr:::.ssi_rate_ci(
+      rows, cl, ref_de = tibble::tibble(
+        key = "group:c", ref_effect = ref_effect, ref_withheld = FALSE,
+        donor_effect = NA_real_))
+  # 5 SSIs in 8 procedures.
+  limits <- function(d)
+    stats::qgamma(c(0.025, 0.975), 5 / d + c(0, 1)) / (8 / d) * 100
 
-  ci <- neoipcr:::.ssi_rate_ci(
-    rows, cl, ref_de = tibble::tibble(key = "group:c", ref_effect = ref_effect,
-                                      ref_withheld = FALSE, donor_effect = NA_real_))
-
-  pin_own <- neoipcr:::.gamma_rate_ci(sum(cl$n_ssi) / own$effect,
-                                      sum(cl$n_procedures) / own$effect,
-                                      multiplier = 100)
-  expect_equal(ci$ci_lower[[1]], pin_own$lower, tolerance = 1e-6)
-  expect_equal(ci$ci_upper[[1]], pin_own$upper, tolerance = 1e-6)
+  smaller <- taken(1.1)
+  expect_equal(c(smaller$ci_lower, smaller$ci_upper), limits(1.1))
+  # The degrees of freedom stay those of the row's own effect.
+  expect_equal(smaller$ci_df, own$df)
+  expect_true(smaller$df_low)
+  none <- taken(NA_real_)
+  expect_equal(c(none$ci_lower, none$ci_upper), limits(own$effect))
 })
 
 test_that(".ssi_rate_ci takes a zero-SSI row to the reference design effect when it stands", {

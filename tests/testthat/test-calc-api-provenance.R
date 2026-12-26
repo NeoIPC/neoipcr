@@ -471,6 +471,12 @@ test_that("get_benchmark_data joins a dataset calculated before the datasets car
   earlier_tables <- c(
     rlang::set_names(earlier_slots),
     infectious_agent_resistance_rate_table = "organism_resistance_rate_table")
+  # What the benchmark keeps of the earlier dataset's table: every column but
+  # the design effects a reference stores.
+  kept_of <- function(table)
+    old[[earlier_tables[[table]]]] |>
+      dplyr::select(!tidyselect::contains("design_effect")) |>
+      suffixed("_ref")
   # Every table the earlier dataset holds: all but the ontology versions.
   held <- setdiff(tables, ontology_tables())
 
@@ -497,7 +503,7 @@ test_that("get_benchmark_data joins a dataset calculated before the datasets car
   expect_true(all(r$value$not_comparable$dataset == "own"))
   for (table in names(earlier_tables)) {
     joined <- r$value[[table]]
-    kept <- suffixed(old[[earlier_tables[[table]]]], "_ref")
+    kept <- kept_of(table)
     expect_identical(as.list(joined[names(kept)]), as.list(kept),
                      label = table)
     theirs <- grep("_own$", names(joined), value = TRUE)
@@ -512,8 +518,7 @@ test_that("get_benchmark_data joins a dataset calculated before the datasets car
   expect_length(r$warnings, 0L)
   for (table in names(earlier_tables))
     expect_identical(as.list(r$value[[table]]),
-                     as.list(suffixed(old[[earlier_tables[[table]]]], "_ref")),
-                     label = table)
+                     as.list(kept_of(table)), label = table)
   expect_false("organism_resistance_rate_table" %in% names(r$value))
 
   # The earlier slot is read only from a dataset without stamps: a stamped

@@ -1133,8 +1133,8 @@ import_dhis2 <- function(
       dplyr::select(tidyselect::all_of(keep))
     # The other tables the pass read at the full tier take the shape of the
     # caller's, the stays and events having taken theirs above. A child of the
-    # events holds a key only where the events table lacks it (`isTest` below
-    # the full tier), and a full-tier read left such a key to the events, so it
+    # events holds a key only where the events table lacks it, and a full-tier
+    # read left such a key to the events, so it
     # is taken from the events' map as the readers take it: the schema alone
     # would fill the column with missing values.
     for (slot in setdiff(names(.pass_wide_tables()), c("enrollments", "events"))) {
@@ -1185,6 +1185,7 @@ import_dhis2 <- function(
   r$metadata$.countries_internal_map   <- NULL
   r$metadata$.hospitals_internal_map   <- NULL
   r$metadata$.departments_internal_map <- NULL
+  r$metadata$.test_unit_ids            <- NULL
   r$metadata$.users_internal_map       <- NULL
   r$metadata$.eventTypes_internal_map  <- NULL
   r$metadata$.patients_internal_map    <- NULL

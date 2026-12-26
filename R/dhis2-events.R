@@ -124,8 +124,8 @@ read_events <- function(events, enrollments, metadata, dataset_options)
       occurredAt = readr::parse_date(
         stringr::str_sub(.data$occurredAt, end = 10)))
 
-  # Hierarchy key pairs and `isTest`: join the departments' internal
-  # map, `metadata$.departments_internal_map`, twice — by the event's
+  # Hierarchy key pairs: join the departments' internal map,
+  # `metadata$.departments_internal_map`, twice — by the event's
   # own `orgUnit` for the `event_*` side, and by `enrollment_orgUnit`, the
   # unit of the event's enrolment, for the `enrollment_*` side — as
   # read_patients() and read_enrollments() do for their one join. The
@@ -136,17 +136,22 @@ read_events <- function(events, enrollments, metadata, dataset_options)
   # whatever tier the public events show.
   map_keys <- intersect(
     .hierarchy_key_names, names(metadata$.departments_internal_map))
-  want_isTest <- isTRUE(opts$include_test_data) &&
-                   "isTest" %in% names(metadata$.departments_internal_map)
-  if (length(map_keys) > 0L || want_isTest) {
+  if (length(map_keys) > 0L) {
     event_map <- metadata$.departments_internal_map |>
       dplyr::select(tidyselect::all_of(c(
-        "orgUnit", map_keys, if (want_isTest) "isTest"))) |>
+        "orgUnit", map_keys))) |>
       dplyr::rename_with(\(x) paste0("event_", x),
                          tidyselect::all_of(map_keys))
     events <- events |>
       dplyr::left_join(event_map, dplyr::join_by("orgUnit"))
   }
+  # The `isTest` marker answers whether the unit that recorded the event is a
+  # test unit. It comes from the test-unit ids, not from the internal map: an
+  # event may stand at a unit no department filter and no departments table
+  # knows, and a marker missing tells nobody whether a record is a test unit.
+  if (isTRUE(opts$include_test_data))
+    events <- events |>
+      dplyr::mutate(isTest = .data$orgUnit %in% metadata$.test_unit_ids)
   if (length(map_keys) > 0L && "enrollment_orgUnit" %in% names(events)) {
     enrollment_map <- metadata$.departments_internal_map |>
       dplyr::select(tidyselect::all_of(c("orgUnit", map_keys))) |>

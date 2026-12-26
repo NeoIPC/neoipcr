@@ -19,7 +19,7 @@ test_that("event_notes_cols: 0x0 when 'events' not in include_notes", {
   expect_equal(ncol(schema), 0L)
 })
 
-test_that("event_notes_cols: pseudo-event inherits the links and keeps isTest (payload absent)", {
+test_that("event_notes_cols: pseudo-event inherits the links and isTest (payload absent)", {
   opts <- dhis2_dataset_options(
     include_event      = "pseudo",
     include_notes      = "events",
@@ -28,12 +28,13 @@ test_that("event_notes_cols: pseudo-event inherits the links and keeps isTest (p
     include_test_data  = TRUE)
   schema <- neoipcr:::compile_schema(neoipcr:::event_notes_cols, opts)
   # events carries enrollment_key + patient_key under "pseudo", so the
-  # notes child inherits them (absent directly); isTest is materialized,
-  # as events carries it only under "full".
+  # notes child inherits them (absent directly); isTest too, once
+  # include_test_data is set — events carries it under "pseudo", so the
+  # child reaches the marker through its parent rather than materializing it.
   expect_true("event_key"       %in% names(schema))
   expect_false("enrollment_key" %in% names(schema))
   expect_false("patient_key"    %in% names(schema))
-  expect_true("isTest"          %in% names(schema))
+  expect_false("isTest"         %in% names(schema))
   # Payload atoms require include_event == "full".
   for (col in c("note", "value", "storedBy", "storedAt", "createdBy"))
     expect_false(col %in% names(schema), info = col)

@@ -10,13 +10,15 @@ NULL
 #              attribute except `id` (which `dhis2_dataset_options()`
 #              refuses at this tier), the `department_key` link (gated by
 #              `include_department != "no"`, since it is a surrogate key of
-#              an organisation unit, not personal data), and `patient_id`
+#              an organisation unit, not personal data), `isTest` where
+#              `include_test_data` is set (a unit's test status names no
+#              patient), and `patient_id`
 #              only while an exception list is resolved — `import_dhis2()`
 #              reads that id only to match the list to record keys and
 #              drops it before the dataset returns. An empty selection
 #              carries no attribute. None of the entity-level
-#              `trackedEntity`, user, timestamp, deletion, inherited-
-#              hierarchy or `isTest` atoms, and no per-TEA companion
+#              `trackedEntity`, user, timestamp, deletion, or inherited-
+#              hierarchy atoms, and no per-TEA companion
 #              column, rides on this tier.
 #   "full"   — the pseudonymized tier's columns plus `trackedEntity`
 #              (id-opt-in), every `patient_columns`-selected attribute +
@@ -41,8 +43,9 @@ NULL
 #
 # A patient attribute follows its selection at "pseudo" and "full", and
 # `department_key` follows `include_department` at both. The entity-level
-# `trackedEntity`, user, timestamp, `deleted`, inherited-hierarchy and
-# `isTest` atoms AND against `include_patient == "full"`, and the per-TEA
+# `trackedEntity`, user, timestamp, `deleted` and inherited-hierarchy
+# atoms AND against `include_patient == "full"`, while `isTest` gates on
+# `include_test_data` alone and rides both tiers; the per-TEA
 # companion columns of every attribute stay "full"-only. The entity gate
 # closes "no" mode.
 
@@ -267,17 +270,13 @@ patients_cols <- with_entity_gate(
     list(patient_inherited_from("world_bank_class_key",
                                 "include_world_bank_class")),
 
-    # `isTest` — test-unit marker, populated by the reader from the
-    # departments fat-lookup under `include_test_data = TRUE`, same as on
-    # enrollments and events. Patients previously omitted it — an
-    # asymmetry with the other fact tibbles rather than a deliberate
-    # design — so downstream code had to detour through
-    # `metadata$departments` to test a patient's unit. Declared directly
-    # here to close that gap.
+    # `isTest` marks a record of a test unit under
+    # `include_test_data = TRUE`. The reader answers it from the record's
+    # own unit and the ids of the test units, so it is never missing. It
+    # rides every tier: a unit's test status names no patient.
     list(schema_col(
       "isTest", logical(),
-      include_when = \(opts) opts$include_patient == "full" &&
-                             isTRUE(opts$include_test_data)
+      include_when = \(opts) isTRUE(opts$include_test_data)
     ))
   ),
   gate = \(opts) opts$include_patient != "no"

@@ -3,50 +3,6 @@
 # every sparse-data flag tests the figure's own effective number against the
 # dataset's threshold (§13.1.2).
 
-# One department of 6 patients whose infections fall unequally on them. Sepses:
-# 4, 2, 1, 1, 1, and 1 patient by patient, of which 3, 1, 0, 1, 1, and 1 name an
-# infectious agent, all Staphylococcus aureus but the last, an Escherichia coli;
-# the MRSA results are 2 resistant of 3, 1 of 1, 0 of 1, and none for the fifth.
-# Three NEC followed up for a secondary BSI in the first patient, one in the
-# second, two in the third, with 2, 0, and 1 found.
-make_unequal_patients_ds <- function() {
-  stays <- tibble::tibble(
-    patient_key = 1:6, department_key = 1L,
-    patient_days = c(100L, 60L, 40L, 30L, 20L, 10L),
-    cvc_days = c(50L, 30L, 20L, 15L, 10L, 5L))
-  forms <- tibble::tribble(
-    ~stay, ~event_type_key, ~dev_ass, ~no_pos_culture, ~sec_bsi,
-    1L, "bsi", "1", FALSE, NA,
-    1L, "bsi", "1", FALSE, NA,
-    1L, "bsi", "1", FALSE, NA,
-    1L, "bsi", "0", TRUE,  NA,
-    2L, "bsi", "1", FALSE, NA,
-    2L, "bsi", "0", TRUE,  NA,
-    3L, "bsi", "0", TRUE,  NA,
-    4L, "bsi", "0", FALSE, NA,
-    5L, "bsi", "0", FALSE, NA,
-    6L, "bsi", "0", FALSE, NA,
-    1L, "nec", NA,  NA,    "1",
-    1L, "nec", NA,  NA,    "1",
-    1L, "nec", NA,  NA,    "0",
-    2L, "nec", NA,  NA,    "0",
-    3L, "nec", NA,  NA,    "1",
-    3L, "nec", NA,  NA,    "0")
-  findings <- tibble::tribble(
-    ~form, ~pathogen_key, ~secondary_bsi, ~mrsa,
-    1L,  934L,  FALSE, "yes",
-    2L,  934L,  FALSE, "yes",
-    3L,  934L,  FALSE, "no",
-    5L,  934L,  FALSE, "yes",
-    8L,  934L,  FALSE, "no",
-    9L,  934L,  FALSE, NA,
-    10L, 1807L, FALSE, NA,
-    11L, 1807L, TRUE,  NA,
-    12L, 1807L, TRUE,  NA,
-    15L, 1807L, TRUE,  NA)
-  make_clustered_calc_test_ds(stays, forms = forms, findings = findings)
-}
-
 test_that("a department's figures cluster in its patients, every table's on the quantity its flag names", {
   own <- calculate_department_data(make_unequal_patients_ds(),
                                    use_cache = FALSE)

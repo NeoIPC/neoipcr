@@ -226,13 +226,10 @@ read_patients <- function(trackedEntities, metadata, dataset_options)
      has_exception_list(dataset_options))
   {
     # Select only the hierarchy columns the schema declares under
-    # the current opts, plus orgUnit for the join key. `include_test_data`
-    # opens this block so `isTest` — which the schema declares on patients
-    # under that option — is picked up from the departments map even when
-    # no hierarchy include is set.
+    # the current opts, plus orgUnit for the join key.
     hierarchy_cols <- intersect(
       c("department_key", "hospital_key", "country_key",
-        "world_bank_class_key", "isTest"),
+        "world_bank_class_key"),
       names(compile_schema(patients_cols, opts)))
     patients <- patients |>
       dplyr::left_join(
@@ -241,10 +238,19 @@ read_patients <- function(trackedEntities, metadata, dataset_options)
         dplyr::join_by("orgUnit"))
   }
 
+  # The `isTest` marker answers the patient's registered unit against the
+  # test-unit ids, not against the departments map: a patient may be
+  # registered at a unit that is no department, and a marker missing tells
+  # nobody whether a record is a test unit.
+  if(dataset_options$include_test_data)
+    patients <- patients |>
+      dplyr::mutate(isTest = .data$orgUnit %in% metadata$.test_unit_ids)
+
   # `orgUnit` is reader-internal scratch: fetched as a base field, consumed
-  # by the departments join above and/or the test-unit `semi_join` — which
-  # are exhaustive over `include_test_data` — and dropped here before the
-  # schema finalize. `any_of` tolerates the (never-reached) empty-body path.
+  # by the departments join and the marker above and/or the test-unit
+  # `semi_join` — which are exhaustive over `include_test_data` — and dropped
+  # here before the schema finalize. `any_of` tolerates the (never-reached)
+  # empty-body path.
   patients <- patients |>
     dplyr::select(!tidyselect::any_of("orgUnit"))
 

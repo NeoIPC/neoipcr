@@ -13,8 +13,10 @@ test_that("events_cols: 'no' mode returns 0x0 via the entity gate", {
 test_that("events_cols: 'pseudo' mode carries the key plus what the calculations read", {
   opts <- dhis2_dataset_options(
     include_event            = "pseudo",
-    # Every identifying gate is open. The id, isTest, user, timestamps,
-    # followup, and deleted stay gated on `include_event == "full"`. `status`
+    # Every identifying gate is open. The id, user, timestamps,
+    # followup, and deleted stay gated on `include_event == "full"`. `isTest`
+    # rides this tier under `include_test_data` — a unit's test status names
+    # no patient. `status`
     # survives here because `include_incomplete = "events"` keeps open forms:
     # the form's state is no identifier, and an open form must not be read as
     # completed.
@@ -38,7 +40,8 @@ test_that("events_cols: 'pseudo' mode carries the key plus what the calculations
       "event_department_key", "enrollment_department_key",
       "event_hospital_key", "enrollment_hospital_key",
       "event_country_key", "enrollment_country_key",
-      "event_world_bank_class_key", "enrollment_world_bank_class_key"))
+      "event_world_bank_class_key", "enrollment_world_bank_class_key",
+      "isTest"))
 })
 
 test_that("events_cols: 'full' minimal — event_key + occurredAt + infection_rank + event_type_key + enrollment_key + patient_key + followup", {
@@ -191,11 +194,8 @@ test_that("direct materialization: hierarchy absent when its own option is 'no'"
 
 # ---- isTest (direct materialization) ------------------------------------
 #
-# Events carries `isTest` under `include_test_data = TRUE` via direct
-# materialization from the departments fat-lookup — same pattern as
-# enrollments. The legacy reader actively fetched `isTest` into the
-# pipeline; dropping it in the final `select()` was an accidental
-# omission. Schematizing with the atom declared fixes that bug.
+# Events declares `isTest` itself under `include_test_data = TRUE`, as patients
+# and enrollments do; the tables beneath events reach it through `event_key`.
 
 test_that("isTest on events gated on include_test_data", {
   opts_on <- dhis2_dataset_options(
@@ -211,12 +211,15 @@ test_that("isTest on events gated on include_test_data", {
     neoipcr:::compile_schema(neoipcr:::events_cols, opts_off)))
 })
 
-test_that("isTest absent under pseudo-event even with include_test_data = TRUE", {
+test_that("isTest survives under pseudo-event with include_test_data = TRUE", {
+  # A unit's test status names no patient, so the marker rides every tier
+  # that keeps the entity, the pseudonymized one included, so a consumer can
+  # tell test records apart and drop them wherever the dataset was cut.
   opts <- dhis2_dataset_options(
     include_event     = "pseudo",
     include_test_data = TRUE)
   schema <- neoipcr:::compile_schema(neoipcr:::events_cols, opts)
-  expect_false("isTest" %in% names(schema))
+  expect_true("isTest" %in% names(schema))
 })
 
 # ---- Entity-level companion atoms ---------------------------------------

@@ -371,19 +371,17 @@ assert_options_for <- function(x, required, fn_name, reasons = list()) {
   if (is.character(values)) paste0('"', values, '"') else paste0("`", values, "`")
 
 # Assert that a reference dataset spans the whole clinical range, which the
-# department edition of the surgical site infection rate table needs from its
-# `ref` argument.
+# department calculation needs from its `ref` argument.
 #
-# §13.1.4 item 4 widens a department row's interval to the design effect the
-# reference stores for that row over its whole range, and a birth-weight
-# class's effect only where the reference stores it as that class's own
-# fallback. A reference whose import bounds birth weight or gestational age
-# stores its design effect over that bounded population alone, so its number is
-# not the whole-range effect the ladder reads, and feeding it in moves the
-# department's interval to the wrong effect without an error. Refuse it, naming
-# each option that bounds it and the unbounded re-import that clears it. A
-# `NULL` reference is the no-reference path and passes. The refusal has the
-# class `neoipcr_ref_not_whole_range`.
+# §13.1.4 item 4 gives a department's figure the design effect the reference
+# stores for the row over its whole range. A reference whose import bounds birth
+# weight or gestational age stores none, so a department's figures would silently
+# take what they take without a reference; one that an earlier build stored can
+# hold the surgical site infection rate's over the bounded population, which
+# would move an interval to the wrong effect. Refuse it, naming each option that
+# bounds it and the unbounded re-import that clears it. A `NULL` reference is the
+# no-reference path and passes. The refusal has the class
+# `neoipcr_ref_not_whole_range`.
 assert_whole_range_reference <- function(ref, fn_name) {
   if (rlang::is_null(ref)) return(invisible(NULL))
   opts <- ref$metadata$dataset_options
@@ -402,7 +400,7 @@ assert_whole_range_reference <- function(ref, fn_name) {
     c(
       gettextf("%s() needs a reference dataset over the whole range.", fn_name),
       violations,
-      "i" = gettext("The surgical site infection table widens a department's row to the design effect the reference stores for that row over its whole range, which a reference over a birth-weight class or a gestational-age range does not store."),
+      "i" = gettext("A department's figures take the design effects that the reference stores over all its patients, which a reference over a birth-weight class or a gestational-age range does not store."),
       "i" = gettextf("Re-import via %s without the birth-weight or gestational-age bounds, then recalculate the reference.",
                      "`import_dhis2(dhis2_dataset_options(...))`")),
     class = "neoipcr_ref_not_whole_range")

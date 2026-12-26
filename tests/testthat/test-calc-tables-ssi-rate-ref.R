@@ -69,7 +69,7 @@ test_that("get_ref_ssi_rate_table returns the dataset rows plus design_effect an
   expect_true(is.na(reference$ci_upper[overall]))
   expect_true(reference$no_interval[overall])
   expect_true(reference$few_departments[overall])
-  # The reference edition adds the design effect, then the overall row's
+  # The reference edition adds the design effects, then the overall row's
   # quartiles, and last the pooled row's member names, after the dataset
   # edition's columns, which stay first and in order. The quartile block
   # carries the order-statistic intervals with their per-side open flags, the
@@ -79,7 +79,8 @@ test_that("get_ref_ssi_rate_table returns the dataset rows plus design_effect an
   # shows no quartile — and still counts the three that enter.
   expect_identical(
     names(reference),
-    c(setdiff(names(dataset), unstored), "design_effect", "q1", "q2", "q3",
+    c(setdiff(names(dataset), unstored),
+      "design_effect", "q1", "q2", "q3",
       "q1_ci_lower", "q1_ci_upper", "q2_ci_lower", "q2_ci_upper",
       "q3_ci_lower", "q3_ci_upper",
       "q1_ci_lower_open", "q1_ci_upper_open",
@@ -518,21 +519,19 @@ test_that("a second get_ref_ssi_rate_table call is served from the dataset's cac
   expect_true(rlang::is_reference(first, second))
 })
 
-test_that("a quartile-less table cached before the block is retired by the version", {
-  # A raw dataset serialized from a build that predates the quartile block
-  # carries the block-less table under the key its version named: the
-  # block-less shape is what version 1 of the SSI rate table's definitions
-  # cached, and the live version is higher. An entry under a retired key
-  # must answer nothing, so the accessor returns the table with the block
-  # instead of the stale shape the dataset still carries.
+test_that("a table cached under an earlier version of its definitions answers nothing", {
+  # A raw dataset outlives the build that filled its cache, and version 1 of the
+  # SSI rate table's definitions had no quartile block. An entry under that
+  # version, planted here in the shape the pair builder reads, must not answer,
+  # so the accessor returns the table with the block.
   ds <- make_calc_test_ds()
   full <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
   stale <- full[, setdiff(names(full), c(
     "q1", "q2", "q3", "q1_ci_lower", "q1_ci_upper", "q2_ci_lower",
     "q2_ci_upper", "q3_ci_lower", "q3_ci_upper", "quartile_departments"))]
   ds$.cache[[neoipcr:::.cache_key(ds, paste0(
-    "ref_ssi_rate_table.v", neoipcr:::.surgical_definitions_version(),
-    ".1"))]] <- stale
+    "ref_ssi_rate_table.pair.v", neoipcr:::.surgical_definitions_version(),
+    ".1"))]] <- list(table = stale, withheld = NULL)
   returned <- get_ref_ssi_rate_table(ds, use_cache = TRUE)
   expect_false(identical(returned, stale))
   expect_true(all(c("q1", "quartile_departments") %in% names(returned)))
@@ -964,7 +963,9 @@ test_that("get_ref_ssi_rate_table reads a narrowed pseudonymized import but with
   # import's procedures, but §13.10.4 withholds an overall row whose cell falls
   # under the minimum: `make_pseudo_ssi_ds()`'s two procedures in two departments
   # do, so the overall row's counts and pooled rate read NA and its coordinate is
-  # recorded as withheld. The pooled rate is NA both here and for a row that read
+  # recorded as withheld. The import holds no birth weights, which the network's
+  # design effect does not need. The pooled rate is NA both here and for a row
+  # that read
   # nothing, so this pins the withholding on the counts and the withheld
   # coordinate, never on the pooled rate alone. The dataset edition's test of the
   # same import keeps its narrowed figures pinned (its overall row is not gated).
@@ -974,6 +975,8 @@ test_that("get_ref_ssi_rate_table reads a narrowed pseudonymized import but with
   expect_identical(unname(overall$n_procedures), NA_integer_)
   expect_identical(unname(overall$n_ssi), NA_integer_)
   expect_identical(unname(overall$pooled), NA_real_)
+  expect_identical(grep("design_effect", names(tbl), value = TRUE),
+                   "design_effect")
 
   # The whole-reference calculation additionally needs the birth-weight and
   # gestation columns this import does not carry, so the withheld coordinate is

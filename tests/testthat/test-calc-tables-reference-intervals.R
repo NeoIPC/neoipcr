@@ -320,12 +320,12 @@ test_that("a stored share, its limits, and its flags single out no split of the 
 })
 
 test_that("a stored design effect singles out few patterns of the patients' procedures and SSIs, and more beside the number of patients", {
-  # Every way 6 SSIs and 16 or 24 procedures can fall to patients with 1 to 3
+  # Every way 12 SSIs and 16 or 24 procedures can fall to patients with 1 to 3
   # procedures and no more SSIs than these, at least 5 of whom have an SSI, as
   # the 5 departments of a stored effect ask: at 1 decimal, rounded up, it
-  # singles out 3 patterns of 323 and 2 of 1,234. A reference also stores the
+  # singles out 1 pattern of 407 and 1 of 5,475. A reference also stores the
   # row's number of patients in `table_contributors`; the two together single
-  # out 9 and 11.
+  # out 1 and 6.
   singled_out <- function(n_ssi, n_procedures) {
     kinds <- expand.grid(y = 0:n_ssi, w = 3:1)
     kinds <- kinds[kinds$y <= kinds$w, ]
@@ -338,14 +338,14 @@ test_that("a stored design effect singles out few patterns of the patients' proc
     c(patterns = length(stored), effect = alone(stored),
       with_patients = alone(paste(stored, rowSums(patterns))))
   }
-  small <- singled_out(6, 16)
-  expect_identical(small[["patterns"]], 323L)
-  expect_lte(small[["effect"]], 3L)
-  expect_lte(small[["with_patients"]], 9L)
-  large <- singled_out(6, 24)
-  expect_identical(large[["patterns"]], 1234L)
-  expect_lte(large[["effect"]], 2L)
-  expect_lte(large[["with_patients"]], 11L)
+  small <- singled_out(12, 16)
+  expect_identical(small[["patterns"]], 407L)
+  expect_lte(small[["effect"]], 1L)
+  expect_lte(small[["with_patients"]], 1L)
+  large <- singled_out(12, 24)
+  expect_identical(large[["patterns"]], 5475L)
+  expect_lte(large[["effect"]], 1L)
+  expect_lte(large[["with_patients"]], 6L)
 })
 
 test_that("a surgical site infection row stores its design effect only where 5 departments have an SSI", {

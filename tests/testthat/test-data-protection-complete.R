@@ -36,11 +36,25 @@
     neoipcr:::departmentTrials_cols, opts)
   md$dataset_options <- opts
 
-  make_test_ds(
+  ds <- make_test_ds(
     metadata    = md,
     patients    = neoipcr:::compile_schema(neoipcr:::patients_cols, opts),
     enrollments = neoipcr:::compile_schema(neoipcr:::enrollments_cols, opts),
     events      = neoipcr:::compile_schema(neoipcr:::events_cols, opts))
+
+  # The pass reads the tables beneath the events at the full tier and narrows
+  # them to the caller's once it has judged; `make_test_ds` leaves them full, and
+  # `.assert_pass_read_narrowed` refuses that before the marker is asked. Give
+  # them the shape the options ask for, as the import's pass-narrowing does.
+  pass_children <- setdiff(
+    names(neoipcr:::.pass_wide_tables()), c("enrollments", "events"))
+  for (slot in pass_children) {
+    cols <- neoipcr:::.pass_wide_tables()[[slot]]
+    slot_class <- class(ds[[slot]])
+    ds[[slot]] <- structure(
+      neoipcr:::compile_schema(cols, opts), class = slot_class)
+  }
+  ds
 }
 
 
@@ -277,5 +291,54 @@ test_that("patients schema carries no patient_id at the pseudo tier without an e
     full_cols <- names(
       neoipcr:::compile_schema(neoipcr:::patients_cols, full))
     expect_true("patient_id" %in% full_cols, info = info)
+  }
+})
+
+# The test-unit marker is a final-net invariant: whenever the caller opted
+# into test data and a fact tier keeps its entity, the patients, enrollments,
+# and events tables must carry `isTest` — at the pseudonymized tier as much
+# as at full, since a unit's test status names no patient — and hold no NA
+# in it, since the readers derive it as membership of the record's unit in
+# the test-unit ids, which answers TRUE or FALSE for every unit. A reader
+# regression that dropped the marker would leave a consumer no way to tell
+# test-unit records apart and drop them, so test data would stand among the
+# real; the guardian refuses that. Each tier's iteration guards itself:
+# dropping a column the schema never carried removes nothing, and the
+# expected abort would then fail to fire.
+test_that("assert_data_protection requires isTest on every fact tier under include_test_data", {
+  for (tier in c("pseudo", "full")) {
+    opts <- dhis2_dataset_options(
+      include_patient    = tier,
+      include_enrollment = tier,
+      include_event      = tier,
+      include_test_data  = TRUE)
+    ds <- .schema_compliant_ds(opts)
+
+    # Schema-compliant shape carries the marker; the guardian passes.
+    expect_error(
+      neoipcr:::assert_data_protection(ds, opts), NA,
+      info = sprintf("%s tier, marker present", tier))
+
+    # A reader that dropped the marker on any fact table is refused.
+    for (tbl in c("patients", "enrollments", "events")) {
+      broken <- ds
+      broken[[tbl]] <- dplyr::select(broken[[tbl]],
+                                     -tidyselect::any_of("isTest"))
+      expect_error(
+        neoipcr:::assert_data_protection(broken, opts),
+        "isTest",
+        info = sprintf("%s tier, marker dropped on `%s`", tier, tbl))
+    }
+
+    # A marker with an NA in it is refused too: the membership derivation
+    # answers TRUE or FALSE for every unit and can never leave an NA.
+    for (tbl in c("patients", "enrollments", "events")) {
+      broken <- ds
+      broken[[tbl]] <- tibble::add_row(broken[[tbl]], isTest = NA)
+      expect_error(
+        neoipcr:::assert_data_protection(broken, opts),
+        "NA in the marker",
+        info = sprintf("%s tier, NA marker on `%s`", tier, tbl))
+    }
   }
 })
