@@ -42,8 +42,10 @@ coordinate blanks the one measure it names. A figure's density and frequency
 lose their rows, whose x values and number would tell between which values the
 records lie. A mark of the birth-weight figure, whole or of its
 \code{location_parameters}, withholds \code{n_patients_without_birth_weight} too, which
-beside \code{n_patients} would give the number of records in the figure back.
-Otherwise, a mark blanks exactly the
+beside \code{n_patients} would give the number of records in the figure back. In a
+department's dataset, the bars of the figure's \code{frequency} add up to the same
+number, so only a mark of the whole figure hides it there; a reference stores
+no bars. Otherwise, a mark blanks exactly the
 coordinate it is given and widens nothing to the wider row that would hide it,
 except that a whole-row or whole-table mark of a pooled table reaches that
 table's contributors entries in \code{table_contributors} too (§13.1.6): its

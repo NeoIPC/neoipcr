@@ -2265,8 +2265,10 @@ pretty_names.neoipcr_tbl_sr_ref <- function(x, ...) {
 #' lose their rows, whose x values and number would tell between which values the
 #' records lie. A mark of the birth-weight figure, whole or of its
 #' `location_parameters`, withholds `n_patients_without_birth_weight` too, which
-#' beside `n_patients` would give the number of records in the figure back.
-#' Otherwise, a mark blanks exactly the
+#' beside `n_patients` would give the number of records in the figure back. In a
+#' department's dataset, the bars of the figure's `frequency` add up to the same
+#' number, so only a mark of the whole figure hides it there; a reference stores
+#' no bars. Otherwise, a mark blanks exactly the
 #' coordinate it is given and widens nothing to the wider row that would hide it,
 #' except that a whole-row or whole-table mark of a pooled table reaches that
 #' table's contributors entries in `table_contributors` too (§13.1.6): its
@@ -4312,6 +4314,9 @@ withheld_is_withheld <- function(index, table, part = "",
 # figure's then blanks the covered `table_contributors` entries through
 # `.withheld_carry_contributors_marks()`.
 .withheld_blank_cell <- function(ds, table, part, keys) {
+  if (.withheld_covers_birth_weight_count(table, part) &&
+      !is.null(ds[[.birth_weight_count_slot]]))
+    ds[[.birth_weight_count_slot]] <- NA_integer_
   slot <- ds[[table]]
   if (.withheld_is_figure_slot(slot)) {
     pieces <- if (part == "") names(slot) else intersect(part, names(slot))
@@ -4730,17 +4735,26 @@ withheld_is_withheld <- function(index, table, part = "",
   .withheld_ssi_cascade(ds, table, part, keys)
 }
 
-# `ds`, with `n_patients_without_birth_weight` withheld where the mark at `table`
-# and `part` covers the number of records in the birth-weight figure, which
-# `n_patients` less this count gives back (§13.2).
+# Whether a mark at `table` and `part` covers the number of records in the
+# birth-weight figure. `n_patients` less the count of the records without a
+# birth weight, the slot `.birth_weight_count_slot`, gives that number back, so
+# such a mark covers the count as well, whether or not the index holds a
+# coordinate of the count's own (§13.2).
+.birth_weight_count_slot <- "n_patients_without_birth_weight"
+.withheld_covers_birth_weight_count <- function(table, part) {
+  identical(table, "birth_weight_figure") &&
+    part %in% c("", "location_parameters")
+}
+
+# `ds`, with a coordinate of the count of the records without a birth weight
+# recorded beside a mark that covers it, so that the index names every slot that
+# stands withheld; `.withheld_blank_cell()` blanks the count.
 .withheld_carry_birth_weight_count <- function(ds, table, part) {
-  count <- "n_patients_without_birth_weight"
-  if (table != "birth_weight_figure" ||
-      !part %in% c("", "location_parameters") || is.null(ds[[count]]) ||
-      withheld_is_withheld(ds$withheld, count))
-    return(ds)
-  ds$withheld <- withheld_mark(ds$withheld, count)
-  .withheld_blank_cell(ds, count, part = "", keys = character())
+  if (.withheld_covers_birth_weight_count(table, part) &&
+      !is.null(ds[[.birth_weight_count_slot]]) &&
+      !withheld_is_withheld(ds$withheld, .birth_weight_count_slot))
+    ds$withheld <- withheld_mark(ds$withheld, .birth_weight_count_slot)
+  ds
 }
 
 # `ds` with the rows taken out of `table` recorded withheld as removed. The
@@ -5045,6 +5059,18 @@ withheld_is_withheld <- function(index, table, part = "",
             "The calculated dataset still holds a value under the withheld coordinate %s.",
             paste0("`", cell$table, "`")),
           "i" = gettext("Drop the stale coordinate from the dataset's `withheld` index, or recalculate the dataset and blank the cell with `withhold_cells()`.")),
+        class = "neoipcr_withheld_value", call = call)
+    # The count that the birth-weight figure's mark covers is checked from that
+    # mark, not from the count's own coordinate: an index that lost the latter
+    # would let the count pass beside the withheld figure.
+    if (.withheld_covers_birth_weight_count(cell$table, cell$part) &&
+        any(!is.na(ds[[.birth_weight_count_slot]])))
+      rlang::abort(
+        c(gettextf(
+            "The withheld coordinate of %s leaves %s holding a number.",
+            paste0("`", cell$table, "`"),
+            paste0("`", .birth_weight_count_slot, "`")),
+          "i" = gettext("The number of patients less this count is the number of records in the withheld figure. Recalculate the dataset and blank the figure with `withhold_cells()`, which blanks the count too.")),
         class = "neoipcr_withheld_value", call = call)
     # The carried check: a whole-row or whole-table mark must not leave the matched
     # contributors entry holding a number. `withhold_cells()` blanks the row and its
