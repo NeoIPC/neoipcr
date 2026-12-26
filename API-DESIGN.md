@@ -1950,7 +1950,7 @@ single departments' sizes: with 20 departments, the quartiles of patient-days ga
 middle one's exactly, beside tables whose own quartiles leave it some 30% open (§13.1.1), and the mean of an infection
 type over the departments that recorded one gave their number. `get_benchmark_data()` leaves such columns of an older
 reference behind. The reports' introductions print the counts and
-the mean surveillance time per admission, which replaces today's average surveillance period per patient record, a
+the mean surveillance time per admission, a
 per-class report only where at least 3 departments contribute patient records and its division's joint rule lets it
 (§13.11.2); the overall Reference Report also prints the number of patient records without a recorded birth weight. None
 of them has an interval or flag. A reference dataset's `n_patient_days` also gives
@@ -2424,13 +2424,11 @@ whether a deviation is explained, and by what. The follow-up for a secondary BSI
 enters neither share, so that a lack of it cannot move them: §13.5 gives it beside the secondary-BSI rate, which
 counts the infections with an infectious agent found in the blood.
 
-Both reports open their infectious-agent section with figures of §13.8.3's Total and of this table, in place of today's
-detection rate over all infection types, which this section leaves out: the infectious agents and the confirmed
+Both reports open their infectious-agent section with figures of §13.8.3's Total and of this table: the infectious agents and the confirmed
 infections that the Total counts; for primary sepsis/BSI, `n` of `total`; and for pneumonia and SSI, `total`, `tested`,
 and `n`, with both shares, the reference's SSI figures and the Total's left out where the SSI table withholds its
 overall cell, the Partner Report keeping the department's own with a note (§13.10.4). The Partner Report gives the
-department's figures first, then the reference's. The opening no longer reads the slot `n_infections`, nor does the
-surgery paragraph (§13.9.4), so no report reads it; it stays as the dataset's count of infections of each type, NEC and
+department's figures first, then the reference's. No report prints the slot `n_infections`; it is the dataset's count of infections of each type, NEC and
 all types together included, its SSIs and all types together withheld where the SSI table withholds its overall cell.
 
 Its result columns are `inf` (the type); `n` (the positive infections), `tested` (the positive share's denominator),
@@ -2636,8 +2634,7 @@ of a surgical procedure above and joins no antibiotic data, so a patient operate
 records an antibiotic. The dataset's slots `n_surgical_departments`, `n_surgical_patients`, and
 `n_surgical_procedures`, in both `calculate_reference_data()` and `calculate_department_data()`, take their totals from
 the table: the departments with at least 1 surgical procedure, and the overall row's patients operated on and surgical
-procedures, without a distribution over the departments (§13.2). Where the joint rules of §13.11.2 withhold a per-class report's overview counts, its three surgical totals stand withheld beside them: the surgery paragraph quotes the very overview those counts head, and an unmarked total would publish what the report omits. The surgery paragraph replaces today's, which says that SSI
-rates are not calculated; §13.10 gives them.
+procedures, without a distribution over the departments (§13.2). Where the joint rules of §13.11.2 withhold a per-class report's overview counts, its three surgical totals stand withheld beside them: the surgery paragraph quotes the very overview those counts head, and an unmarked total would publish what the report omits. §13.10 gives the SSI rates.
 
 ### §13.10. Surgical Site Infections per 100 Surgical Procedures
 
