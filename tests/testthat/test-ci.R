@@ -1170,6 +1170,13 @@ test_that(".cut_ci_lower never lets a lower limit below the measure's minimum", 
   expect_equal(neoipcr:::.cut_ci_lower(NA_real_, 1), NA_real_)
 })
 
+test_that(".cut_ci_upper never lets an upper limit above the most that a measure can take", {
+  expect_equal(neoipcr:::.cut_ci_upper(c(7960.5, 599.9, 600), 600), c(600, 599.9, 600))
+  expect_equal(neoipcr:::.cut_ci_upper(NA_real_, 600), NA_real_)
+  # A measure without such a value keeps its limit.
+  expect_equal(neoipcr:::.cut_ci_upper(7960.5, Inf), 7960.5)
+})
+
 test_that(".measure_minimum knows the measures whose minimum is not 0", {
   expect_equal(neoipcr:::.measure_minimum("rate"), 0)
   expect_equal(neoipcr:::.measure_minimum("operations_per_patient"), 1)

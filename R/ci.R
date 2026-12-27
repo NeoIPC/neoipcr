@@ -1097,6 +1097,25 @@ bootstrap_quantile_ci <- function(events, exposure,
   base::pmax(as.numeric(x), minimum)
 }
 
+#' Cut an upper limit at the most that its measure can take
+#'
+#' The counterpart of [.cut_ci_lower()] for a measure whose forms set such a
+#' value, as the infectious agents per 100 confirmed infections, of which a form
+#' holds one per slot. The true value never lies above it, so the cut keeps
+#' every interval's coverage. An open limit stays `NA`.
+#'
+#' @param x Numeric vector. Upper limits, `NA` for open.
+#' @param maximum Numeric scalar. The most that the measure can take, `Inf` where
+#'   none is known.
+#'
+#' @returns A numeric vector.
+#'
+#' @noRd
+.cut_ci_upper <- function(x, maximum) {
+  check_number_decimal(maximum, min = 0)
+  base::pmin(as.numeric(x), maximum)
+}
+
 #' The minimum of a measure
 #'
 #' Measures in which every unit of the denominator holds at least 1 of the

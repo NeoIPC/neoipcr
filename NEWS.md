@@ -75,7 +75,8 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
 * New slots of the imported dataset: `ssiAttribution` holds, for each completed SSI attributed to a procedure, that
   procedure, SSIs recorded on a readmission after the period included, and every SSI figure reads it (§13.10.1);
   `validationExempted`, `editionClassValues`, and `reconciliationLog` hold what the validation and reconciliation summaries
-  are recounted from when a dataset is narrowed after the import.
+  are recounted from when a dataset is narrowed after the import; and `filteredAdmissions` names, by key alone, the
+  admission forms that the eligibility filter took out, which rule 75 does not judge.
 * `import_dhis2()` reads servers of the DHIS2 lines 2.42 and 2.43: `neoipcr_supported_versions()` names 2.42.7.1 and
   2.43.3.0, and 2.41.11.0 in place of 2.41.9.0. On 2.42 and later, the paging parameter sent before returned only the
   first 50 records of a result; the import now sends the one that each line reads.
@@ -121,7 +122,10 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
       take it, which leaves it out of the SSI rate alone;
     * rule 73, a warning: a gestational age without a birth weight;
     * rule 74, a warning: a completed surveillance-end form leaves one of its eight day counts blank, one finding per count.
-      A stated 0 is no blank.
+      A stated 0 is no blank;
+    * rule 75, a warning: a completed form leaves blank another compulsory answer that the calculations read, such as a
+      procedure's main code, the device association of a pneumonia, or the type of an SSI, one finding per answer. The
+      figures leave such a record out or take the blank for a No; `?validate` lists the answers.
 * Rules 12 to 15 judge every infection and surgery form against the part of its stay that is known: also where the stay
   has no admission form, then from the enrolment date, or no surveillance-end date, then its beginning alone. As errors,
   they can remove patients whose forms went unjudged before.
@@ -133,7 +137,8 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
 * Rule 49, the repeated infection, counts its 14 days from the previous infection of the type that is itself no repeat or
   that an exception keeps. Of two on one date, the one without a confirmed infectious agent is the repeat, and of two alike
   the one created later.
-* Rules 19 and 49 read only completed forms of stays that are not cancelled.
+* No rule judges a cancelled stay or counts it as another or an earlier stay of its patient. This holds for `validate()`
+  too, on a dataset imported with `include_cancelled_enrollments = TRUE`. Rules 19 and 49 read only completed forms.
 * A record of an exception list that matches nothing in the dataset exempts nothing. On a dataset with missing record keys,
   it exempted every finding without a key.
 
@@ -163,8 +168,8 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   reference over a class or range is refused as `ref`.
 * The departments' quartiles are shown only where at least 15 departments enter a row, 5 before, and, as before, their
   median denominator is large enough to expect 1 event. All tables use the same departments: those with at
-  least 50 days, or 5 of a counted denominator, at a rate of 0 where they had no event; several tables left these out. `quartile_departments` gives their number. The
-  intervals of the quartiles run between two departments' rates in place of the bootstrap; a side that would rest on the
+  least 50 days, or 5 of a counted denominator, at a rate of 0 where they had no event; several tables left these out.
+  `quartile_departments` gives their number. The intervals of the quartiles run between two departments' rates in place of the bootstrap; a side that would rest on the
   lowest or highest department alone is open, its limit `NA` and its flag (`q1_ci_lower_open` and its siblings) `TRUE`
   (§13.1.4). `entering_departments` and `zero_departments` give the departments behind these intervals and those of them at
   0, and `q1_zero_note` marks a first quartile whose interval they leave at [0, 0].
@@ -200,7 +205,9 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   list. Calculated datasets carry both, the second as slots ending in `_ontology_table`. `node_id` names a row across
   releases of the list; the columns `taxon` and `.ontology_path` are gone (§13.8.2).
 * `get_infectious_agent_detection_rate_per_agent_table()` gives the share of the confirmed infections in which an infectious
-  agent of the row was found, for all infection types and for each, and a Total of the infectious agents per 100 infections.
+  agent of the row was found, for all infection types and for each, and a Total of the infectious agents per 100 infections,
+  whose upper confidence limit never exceeds what a form can name: 300 for primary sepsis/BSI and NEC, 600 for pneumonia,
+  SSI, and all types together.
 * `get_infectious_agent_detection_rate_per_inf_type_table()` gives two shares for primary sepsis/BSI, pneumonia, and SSI: how
   many were tested, which the form does not tell for sepsis, and how many of the tested were positive. NEC and the row for
   all types are gone (§13.8.4).
@@ -250,11 +257,14 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
 * The counts of patients, admissions, patient-days, infections, and surgical procedures are totals alone. Their mean and
   quartiles over the departments, which told single departments' sizes, are gone, and `get_benchmark_data()` drops them from
   an older reference.
-* The figures of birth weight and gestational age show no single infant: a reference's curve is calculated from binned
-  values and ends where the infants beyond come from too few departments or mostly from one, a mark that would give an
-  infant's value stands at its bin, and the counts per bin (`frequency`) are gone; a department's figure keeps them. The
-  values of a curve no longer add up to 1, but to the share of the curve that its grid points cover. Gestational age is
-  read in completed weeks (§13.11.1).
+* Both calculated datasets give `n_patients_without_birth_weight`, the number of patient records without a recorded birth
+  weight, but not over a birth-weight class or a gestational-age range. `withhold_cells()` withholds it with the figure of
+  birth weights, whose number of records it would give back (§13.2).
+* No figure of birth weight or gestational age in a reference singles out, by itself, an infant closer than its bin of
+  50 g or its completed week (§13.11.1). A reference's counts per bin (`frequency`) and its curve, calculated from them,
+  end where the infants beyond come from too few departments or mostly from one, and a mark that would give an infant's
+  value stands at its bin. A department's figure keeps all its counts and its exact curve. The values of a curve no longer
+  add up to 1, but to the share of the curve that its grid points cover. Gestational age is read in completed weeks.
 
 ## Benchmark Datasets
 

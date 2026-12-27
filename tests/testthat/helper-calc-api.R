@@ -1,5 +1,6 @@
 # Helpers of the provenance tests of R/calc-api.R, of which the benchmark tests
-# use `groups_tables()`, `tree_tables()`, and `benchmark_warnings()` too.
+# use `groups_tables()`, `tree_tables()`, and `benchmark_warnings()` too, and the
+# tests of the withheld cells the last of these.
 
 # The tables of a calculated dataset: every slot but its metadata, the import's
 # summaries, and the two companions that define no rates and carry no stamp, the

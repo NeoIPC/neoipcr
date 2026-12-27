@@ -34,51 +34,33 @@ get_birthweight_figure_data <- function(x, reference = FALSE) {
     bw_scale_max <- as.integer(bw_quartiles[5] / 50L) * 50L + 100L
   }
 
-  # density.default needs at least two points. A department's curve is computed
-  # from the exact values; a reference curve is computed from the binned values
-  # at their bin centres, with a bandwidth of at least one bin, since a curve from
-  # exact values peaks at a lone infant's exact value. A
-  # reference curve is stored only between its trim points, beyond each end of
-  # which its records pass the §13.10.4 department test; where they do not pass
-  # near either end, no curve is stored.
-  bw_edges <- if (reference && length(birth_weight) > 0L) {
-    centre <- birth_weight |> bw50(as_factor = FALSE)
-    sort(unique(c(centre - 25L, centre + 25L)))
-  }
+  # A reference's bars and curve hold the records between its trim points; a
+  # department's hold all of its records, the curve computed from the exact
+  # values.
   density_bw <- double()
   density_val <- double()
-  if (length(birth_weight) > 1) {
-    if (reference) {
-      bw_binned <- birth_weight |> bw50(as_factor = FALSE)
-      bw_bandwidth <- if (length(unique(bw_binned)) > 1L) {
-        max(stats::bw.nrd0(bw_binned), 50)
-      } else {
-        50
-      }
-      bw_density <- stats::density(bw_binned, bw = bw_bandwidth,
-                                   from = bw_scale_min, to = bw_scale_max)
-      trim <- .density_trim_points(ref_records, bw_edges)
-      trimmed <- .density_in_trim(bw_density$x, bw_density$y,
-                                  trim$lower, trim$upper)
-      if (length(trimmed$x)) {
-        # Stored as the mass on its grid point, the density times the grid
-        # step, over the whole curve's span: a kept value stands at the
-        # height the whole curve has there, and the kept values sum to the
-        # mass their grid points cover. Drawn beside the department's
-        # records, the curve stands at its true height over the kept span.
-        # Each tail beyond the trim points passes the department test, and
-        # the kept mass is a smoothed function of all the records, so it
-        # discloses nothing the test withholds.
-        density_bw <- trimmed$x
-        density_val <- trimmed$y * (bw_density$x[2] - bw_density$x[1])
-      }
-    } else {
+  if (reference) {
+    span <- .reference_bars_and_curve(
+      bw50(birth_weight, as_factor = FALSE), ref_records, width = 50,
+      from = bw_scale_min, to = bw_scale_max)
+    density_bw <- span$x
+    density_val <- span$mass
+    frequency <- rlang::set_names(span$bars, c("birth_weight_cat", "n"))
+  } else {
+    frequency <- tibble::tibble(
+      birth_weight_cat = birth_weight |>
+        bw50(as_factor = F)
+    ) |>
+      dplyr::group_by(.data$birth_weight_cat) |>
+      dplyr::summarise(n = dplyr::n())
+    # density.default needs at least two points.
+    if (length(birth_weight) > 1) {
       # Two ways the fallback rule misplaces the curve beside the bars: over
       # a single distinct value it widens to 0.9 times that value times
       # n^-0.2, hundreds of grams here, and the curve flattens far below its
       # bar; over near-equal values it narrows to well under a gram, and a
       # Gaussian that fine stands tens of times above the bar it smooths. As
-      # the reference branch keeps its width at one bin's floor, the
+      # a reference's curve keeps its width at one bin's floor, the
       # department takes one bin's width over a single distinct value and
       # never less than 50 g elsewhere.
       bw_density <- birth_weight |>
@@ -97,9 +79,6 @@ get_birthweight_figure_data <- function(x, reference = FALSE) {
     }
   }
 
-  # A department's own figure holds its counts per bin; a reference dataset stores
-  # none, so its frequency piece is removed below while a department keeps all
-  # four pieces in their original order.
   # A department's marks are the exact quartiles. A reference mark keeps its
   # exact value only where the bin it falls in holds records of at least 3
   # departments, else it takes that bin's centre.
@@ -112,17 +91,12 @@ get_birthweight_figure_data <- function(x, reference = FALSE) {
     bw_q <- unname(c(bw_quartiles[2], bw_quartiles[3], bw_quartiles[4], bw_mean))
   }
 
-  figure <- list(
+  list(
     density = tibble::tibble(
       birth_weight = density_bw,
       density = density_val
     ),
-    frequency = tibble::tibble(
-      birth_weight_cat = birth_weight |>
-        bw50(as_factor = F)
-    ) |>
-      dplyr::group_by(.data$birth_weight_cat) |>
-      dplyr::summarise(n = dplyr::n()),
+    frequency = frequency,
     location_parameters = tibble::tibble(
       q1 = bw_q[1],
       q2 = bw_q[2],
@@ -135,8 +109,6 @@ get_birthweight_figure_data <- function(x, reference = FALSE) {
       max = bw_scale_max
     )
   )
-  if (reference) figure[["frequency"]] <- NULL
-  figure
 }
 
 get_gestational_age_figure_data <- function(x, reference = FALSE) {
@@ -187,42 +159,27 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
     ga_scale_max = as.integer(ga_quartiles[5] / 7L) * 7L + 14L
   }
 
-  # density.default needs at least two points. A department's curve is computed
-  # from the exact values; a reference curve is computed from the gestational
-  # ages at their completed week's middle, with a bandwidth of at least one week,
-  # since a curve from exact values peaks at a lone record's exact day. A reference
-  # curve is stored only between its trim points, beyond
-  # each end of which its records pass the §13.10.4 department test; where they do
-  # not pass near either end, no curve is stored.
-  ga_edges <- if (reference && length(total_gestation_days) > 0L) {
-    week_middle <- ga7(total_gestation_days)
-    sort(unique(c(week_middle - 3.5, week_middle + 3.5)))
-  }
+  # A reference's bars and curve hold the records between its trim points; a
+  # department's hold all of its records, the curve computed from the exact
+  # days.
   density_ga <- double()
   density_val <- double()
-  if (length(total_gestation_days) > 1) {
-    if (reference) {
-      ga_binned <- ga7(total_gestation_days)
-      ga_bandwidth <- if (length(unique(ga_binned)) > 1L) {
-        max(stats::bw.nrd0(ga_binned), 7)
-      } else {
-        7
-      }
-      ga_density <- stats::density(ga_binned, bw = ga_bandwidth,
-                                   from = ga_scale_min, to = ga_scale_max)
-      trim <- .density_trim_points(ref_records, ga_edges)
-      trimmed <- .density_in_trim(ga_density$x, ga_density$y,
-                                  trim$lower, trim$upper)
-      if (length(trimmed$x)) {
-        # The mass on its grid point, as in get_birthweight_figure_data: the
-        # kept values sum to the mass their grid points cover, each tail
-        # beyond them passes the department test, and the kept mass is a
-        # smoothed function of all the records, so it discloses nothing the
-        # test withholds.
-        density_ga <- trimmed$x
-        density_val <- trimmed$y * (ga_density$x[2] - ga_density$x[1])
-      }
-    } else {
+  if (reference) {
+    span <- .reference_bars_and_curve(
+      ga7(total_gestation_days), ref_records, width = 7,
+      from = ga_scale_min, to = ga_scale_max)
+    density_ga <- span$x
+    density_val <- span$mass
+    frequency <- rlang::set_names(span$bars, c("gestational_age_cat", "n"))
+  } else {
+    frequency <- tibble::tibble(
+      gestational_age_cat = total_gestation_days |>
+        ga7()
+    ) |>
+      dplyr::group_by(.data$gestational_age_cat) |>
+      dplyr::summarise(n = dplyr::n())
+    # density.default needs at least two points.
+    if (length(total_gestation_days) > 1) {
       # The guards of the birth-weight twin: 7 days over a single distinct
       # gestational age, where the fallback would spread the curve over
       # months, and never less than a week else, where it would stand the
@@ -233,7 +190,7 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
                else max(stats::bw.nrd0(total_gestation_days), 7),
           from = ga_scale_min, to = ga_scale_max)
       density_ga <- ga_density$x
-      # The mass on its grid point, as in the reference branch and the
+      # The mass on its grid point, as on the reference side and in the
       # birth-weight twin: the kept width is never below the axis's grid
       # step, so the values sum to the mass their grid points cover, and
       # the axis clears the records by 7 to 14 days and the kernel spreads
@@ -242,9 +199,6 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
     }
   }
 
-  # A department's own figure holds its counts per bin; a reference dataset stores
-  # none, so its frequency piece is removed below while a department keeps all
-  # four pieces in their original order.
   # A department's marks are the exact quartiles. A reference mark keeps its
   # exact value only where the bin it falls in holds records of at least 3
   # departments, else it takes its completed week's middle.
@@ -257,17 +211,12 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
     ga_q <- unname(c(ga_quartiles[2], ga_quartiles[3], ga_quartiles[4], ga_mean))
   }
 
-  figure <- list(
+  list(
     density = tibble::tibble(
       gestational_age = density_ga,
       density = density_val
     ),
-    frequency = tibble::tibble(
-      gestational_age_cat = total_gestation_days |>
-        ga7()
-    ) |>
-      dplyr::group_by(.data$gestational_age_cat) |>
-      dplyr::summarise(n = dplyr::n()),
+    frequency = frequency,
     location_parameters = tibble::tibble(
       q1 = ga_q[1],
       q2 = ga_q[2],
@@ -280,8 +229,37 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
       max = ga_scale_max
     )
   )
-  if (reference) figure[["frequency"]] <- NULL
-  figure
+}
+
+# The bars and the curve of a reference figure (API-DESIGN §13.11.1): the
+# records per bin between the two trim points, and the density curve there.
+# `centres` holds the centre of every record's bin, `records` the rows the
+# department tests read, `width` the bins' width, and `from` and `to` the axis.
+#
+# The curve, its bandwidth included, is computed from the bars alone. Of the
+# records beyond the trim points, only what the figure tells anyway may enter
+# it: the two points, between which it stands, the axis, whose grid it stands
+# on, and the number of all the records, which sets its height.
+.reference_bars_and_curve <- function(centres, records, width, from, to) {
+  trim <- .density_trim_points(
+    records, sort(unique(c(centres - width / 2, centres + width / 2))))
+  # The trim points are edges of bins, so they cut none.
+  drawn <- if (is.na(trim$lower) || is.na(trim$upper)) centres[FALSE] else
+    sort(centres[centres > trim$lower & centres < trim$upper])
+  bars <- tibble::tibble(centre = unique(drawn),
+                         n = tabulate(match(drawn, unique(drawn))))
+  if (nrow(bars) == 0L)
+    return(list(bars = bars, x = double(), mass = double()))
+  # The fallback rule needs two distinct values, and a kernel narrower than a
+  # bin would peak over each bar.
+  bandwidth <- if (nrow(bars) > 1L) max(stats::bw.nrd0(drawn), width) else width
+  curve <- stats::density(drawn, bw = bandwidth, from = from, to = to)
+  kept <- .density_in_trim(curve$x, curve$y, trim$lower, trim$upper)
+  # The mass on its grid point, the density times the grid step, as a share of
+  # all the records: drawn beside a department's records, the curve stands at
+  # the height of the reference's bars.
+  list(bars = bars, x = kept$x,
+       mass = kept$y * (curve$x[2] - curve$x[1]) * length(drawn) / length(centres))
 }
 
 # The reference marks (API-DESIGN §13.11.1): Q₁, the median, Q₃ and
@@ -357,13 +335,13 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
     records_in_region$patient_key, records_in_region$enrollment_department_key)
 }
 
-# The reference curve's stored span: the two points nearest its ends at which each
+# The span of a reference's bars and curve: the two points nearest its ends at which each
 # tail's records pass the §13.10.4 department test, so each trimmed tail is the
 # narrowest tail that passes. The points lie on bin edges, and each bin holds its
 # first value, so a record on an edge counts in the upper tail, not the lower. The
 # lower point is the lowest edge below which the records pass, the upper the highest
 # edge at or above which they pass. Where no such edge exists on either side, or the
-# lower does not lie below the upper, the caller stores no curve.
+# lower does not lie below the upper, the caller stores neither bars nor a curve.
 .density_trim_points <- function(records, edges) {
   if (nrow(records) == 0L || length(edges) == 0L) {
     return(list(lower = NA_real_, upper = NA_real_))
@@ -2852,7 +2830,9 @@ get_infectious_agent_detection_rate_per_inf_type_table <- function(
 #'  Total) or the infections (every other row) counted; `total`, the
 #'  denominator; `pooled`, the rate per 100, `NA` without a denominator, with
 #'  its interval, the gamma interval for the Total and Clopper-Pearson's for the
-#'  others; `n_total_only`, on the Total only; and, for each infection type
+#'  others, the Total's limits lying between 100 and the infectious agents that
+#'  100 forms can name in their slots, as the import's metadata give these (API
+#'  design §13.1.4); `n_total_only`, on the Total only; and, for each infection type
 #'  (`bsi`, `hap`, `nec`, and `ssi`), the same measures under a `_<type>` suffix
 #'  - `n_<type>`, `total_<type>`, `pooled_<type>`, `ci_lower_<type>`, and the
 #'  rest - without quartiles.
@@ -2896,6 +2876,19 @@ get_infectious_agent_detection_rate_per_agent_table <- function(
   agent_minimum <- .measure_minimum("agents_per_infection")
   for (col in grep("^ci_lower(_|$)", names(total), value = TRUE))
     total[[col]] <- .cut_ci_lower(total[[col]], agent_minimum)
+  # Nor is its upper limit printed above the infectious agents that a form of the
+  # type can name, one per slot, and, over all types, the form with the most of
+  # them; where the slots of one type are unknown, so is the most over all types.
+  # No limit is cut below its figure, whatever slots the metadata name.
+  slots <- .infectious_agent_slot_counts(x)
+  suffixes <- c("", paste0("_", names(slots)))
+  most <- 100 * c(max(slots), slots)
+  for (i in seq_along(suffixes)) {
+    col <- paste0("ci_upper", suffixes[[i]])
+    figure <- total[[paste0("pooled", suffixes[[i]])]]
+    total[[col]] <- .cut_ci_upper(total[[col]],
+                                  max(most[[i]], figure, na.rm = TRUE))
+  }
   node_rows <- .infectious_agent_rate_columns(
     d$rows,
     keys = d$layout["node_id"],

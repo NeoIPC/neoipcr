@@ -216,7 +216,7 @@ validation_rule_60 <- function(x, exceptions)
 # identified from the organ or space, or an abscess. A missing `organisms_*`
 # item reads as none identified, as the client reads an empty code. A form that
 # records no depth is judged against none, as the client judges it; the depth
-# is a compulsory value of the form, which this rule does not check.
+# is a compulsory value of the form, whose blank rule 75 reports.
 validation_rule_61 <- function(x, exceptions)
 {
   check_neoipcr_ds(x)

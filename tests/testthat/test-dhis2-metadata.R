@@ -166,10 +166,10 @@ test_that("read_metadata parses event types from program stages", {
 
 test_that("read_metadata parses data elements with option set references", {
   metadata <- read_test_metadata()
-  expect_equal(nrow(metadata$dataElements), 4L)
+  expect_equal(nrow(metadata$dataElements), 8L)
   expect_equal(
     metadata$dataElements$optionSet,
-    c(NA, NA, "NEOIPC_ADMISSION_TYPES", NA))
+    c(NA, NA, "NEOIPC_ADMISSION_TYPES", NA, NA, NA, NA, "NEOIPC_WOUND_CLASSES"))
 })
 
 test_that("read_metadata parses tracked entity attributes", {

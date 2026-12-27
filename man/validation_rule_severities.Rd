@@ -33,11 +33,14 @@ report an infection an eligible procedure received and leave the rate
 untouched — a patient with no recorded birth weight beside a recorded
 gestational age, which leaves that patient out of the reports of a
 birth-weight class while the overall and gestational-age reports keep it
-(rule 73), and a surveillance-end form with a blank day count, for which the
+(rule 73), a surveillance-end form with a blank day count, for which the
 usage and device-associated figures of that count cannot count the stay
-while the stay's other counts stand (rule 74). The slots of one substance adding up to more days
-than the form's antibiotic or patient days prove a mistake, and are an error
-(rules 62 and 63).
+while the stay's other counts stand (rule 74), and a form that leaves
+another compulsory answer blank, for which a figure that reads the answer
+leaves the infection or the procedure out or takes the blank for a No
+(rule 75). The slots of one substance adding up to more days than the form's
+antibiotic or patient days prove a mistake, and are an error (rules 62 and
+63).
 }
 \seealso{
 Other validation:

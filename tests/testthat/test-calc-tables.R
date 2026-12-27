@@ -43,6 +43,26 @@ make_fig_trim_ds <- function(bw, dept = seq_along(bw), ga = NULL, stay = dept) {
       enrolledAt = rep(as.Date("2024-01-01"), n)))
 }
 
+# The two case-mix figures' builders and the widths of their bins, by the
+# figure's variable.
+fig_builders <- list(birth_weight    = neoipcr:::get_birthweight_figure_data,
+                     gestational_age = neoipcr:::get_gestational_age_figure_data)
+fig_widths <- c(birth_weight = 50, gestational_age = 7)
+
+# The reference figure of `variable` over a network that keeps its records in
+# numbered bins: the 1st is the 400 g bin and the 22nd week. Between the trim
+# points stand the records of `inside`; those of `low` and `high` form the ends,
+# each record of an end in a department of its own. An end passes the department
+# test from its third record on, so the trim points stay beside the 3rd and the
+# 23rd bin wherever the bins before the 3rd and after the 23rd hold 2 records.
+span_figure <- function(variable, low = 1:3, inside = 5:21, high = 23:25) {
+  bin <- c(low, inside, high)
+  dept <- c(seq_along(low), rep_len(1:9, length(inside)), seq_along(high))
+  fig_builders[[variable]](
+    make_fig_trim_ds(350L + 50L * bin, dept, ga = 7L * (21L + bin) + 3L),
+    reference = TRUE)
+}
+
 # The mass a Gaussian-kernel curve of the records holds between lo and hi:
 # the mean over the records of the share of each record's kernel that falls
 # between them. A curve stored as the mass on each grid point approximates
@@ -74,18 +94,186 @@ test_that("get_gestational_age_figure_data returns expected structure", {
                   %in% names(result)))
 })
 
-test_that("a department figure keeps its frequency piece; a reference stores none", {
-  # The department's default figure holds all four pieces.
-  bw_dept <- neoipcr:::get_birthweight_figure_data(calc_ds)
-  ga_dept <- neoipcr:::get_gestational_age_figure_data(calc_ds)
-  expect_named(bw_dept, c("density", "frequency", "location_parameters", "scale"))
-  expect_named(ga_dept, c("density", "frequency", "location_parameters", "scale"))
+test_that("a department's figure and a reference's hold the same four pieces", {
+  for (build in fig_builders)
+    for (reference in c(FALSE, TRUE))
+      expect_named(build(calc_ds, reference = reference),
+                   c("density", "frequency", "location_parameters", "scale"))
+})
 
-  # A reference dataset stores no counts per bin.
-  bw_ref <- neoipcr:::get_birthweight_figure_data(calc_ds, reference = TRUE)
-  ga_ref <- neoipcr:::get_gestational_age_figure_data(calc_ds, reference = TRUE)
-  expect_named(bw_ref, c("density", "location_parameters", "scale"))
-  expect_named(ga_ref, c("density", "location_parameters", "scale"))
+# --- A reference figure's bars and curve (§13.11.1) ---
+
+test_that("a reference stores its bars between its trim points alone, a department all of its own", {
+  # The records of "a reference curve is stored only between its trim points"
+  # below: the trim points are 875 and 1225 g, so the bars run from 900 to
+  # 1200 g and leave out the 500, 800, 850, 1250, 1300, and 1500 g bins.
+  trim_ds <- make_fig_trim_ds(
+    c(500L, 500L, 800L, 850L, 900L, 950L, 1000L, 1050L,
+      1100L, 1150L, 1200L, 1250L, 1300L, 1500L, 1500L),
+    dept = c(1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 10L, 10L))
+  expect_identical(
+    neoipcr:::get_birthweight_figure_data(trim_ds, reference = TRUE)$frequency,
+    tibble::tibble(birth_weight_cat = seq(900, 1200, 50), n = rep(1L, 7L)))
+  own <- neoipcr:::get_birthweight_figure_data(trim_ds)$frequency
+  expect_identical(sum(own$n), 15L)
+  expect_identical(range(own$birth_weight_cat), c(500, 1500))
+
+  # The gestational ages of the curve's own test below: the trim points are the
+  # first days of the weeks 34 and 37, so the bars are those of the weeks 34 to
+  # 36, at their middles.
+  ga <- c(210L, 210L, 224L, 231L, 238L, 245L, 252L, 259L, 266L, 273L, 273L)
+  expect_identical(
+    neoipcr:::get_gestational_age_figure_data(
+      make_fig_trim_ds(ga, c(1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 2L, 1L, 1L), ga = ga),
+      reference = TRUE)$frequency,
+    tibble::tibble(gestational_age_cat = c(241.5, 248.5, 255.5), n = rep(1L, 3L)))
+})
+
+test_that("a reference's bars and curve are the same however the records beyond them lie", {
+  for (variable in names(fig_builders)) {
+    base <- span_figure(variable, low = c(1L, 2L, 3L, 3L), high = c(23L, 23L, 24L, 25L))
+    expect_gt(nrow(base$density), 0L)
+    expect_identical(sum(base$frequency$n), 17L)
+    others <- list(
+      "within the lower end" =
+        span_figure(variable, low = c(1L, 1L, 3L, 3L), high = c(23L, 23L, 24L, 25L)),
+      "within the upper end" =
+        span_figure(variable, low = c(1L, 2L, 3L, 3L), high = c(23L, 23L, 25L, 25L)),
+      "from the lower end to the upper" =
+        span_figure(variable, low = c(1L, 2L, 3L), high = c(23L, 23L, 23L, 24L, 25L)))
+    for (moved in names(others)) {
+      label <- paste(variable, moved)
+      expect_identical(others[[moved]][c("density", "frequency", "scale")],
+                       base[c("density", "frequency", "scale")], label = label)
+      expect_identical(others[[moved]]$location_parameters$n,
+                       base$location_parameters$n, label = label)
+    }
+  }
+})
+
+test_that("a reference's bars and curve do not depend on the order of its records", {
+  # The bars stand in the order of their bins.
+  for (variable in names(fig_builders)) {
+    base <- span_figure(variable)
+    expect_false(is.unsorted(base$frequency[[1L]], strictly = TRUE))
+    expect_identical(span_figure(variable, inside = c(13:21, 12:5)), base,
+                     label = variable)
+  }
+})
+
+test_that("a reference's curve is the one its bars, its axis, and its number of records give", {
+  # The curve at a point is the sum of the bars' Gaussian kernels there, over
+  # all records and times the grid step. The kernels are as wide as the fallback
+  # rule says of the bars' records, and at least one bin: the rule sets the
+  # width over 17 bins and the floor over 3 neighbouring ones.
+  cases <- list(rule = 5:21, floor = c(12L, 12L, 13L, 13L, 13L, 14L))
+  for (variable in names(fig_builders)) for (case in names(cases)) {
+    label <- paste(variable, case)
+    width <- fig_widths[[variable]]
+    figure <- span_figure(variable, inside = cases[[case]])
+    drawn <- rep(figure$frequency[[1L]], figure$frequency$n)
+    expect_length(drawn, length(cases[[case]]))
+    by_rule <- stats::bw.nrd0(drawn)
+    expect_identical(by_rule > width, case == "rule", label = label)
+    x <- figure$density[[1L]]
+    expect_gt(length(x), 1L)
+    step <- (figure$scale$max - figure$scale$min) / 511
+    expect_equal(x[2L] - x[1L], step, label = label)
+    expected <- vapply(x, \(at) sum(stats::dnorm(at, drawn, max(by_rule, width))),
+                       numeric(1)) * step / figure$location_parameters$n
+    expect_lt(max(abs(figure$density$density - expected)), 1e-3 * max(expected),
+              label = label)
+    # The height is over all records, so the values sum below the bars' share.
+    expect_lt(sum(figure$density$density),
+              length(drawn) / figure$location_parameters$n)
+  }
+})
+
+test_that("a reference's bars leave out two ends that hold records and pass the department test", {
+  # Each end passes by itself, and so do the two together. An end without a
+  # record passes nowhere, so both hold records.
+  records <- withr::with_seed(20261226L, lapply(1:12, \(i) {
+    n <- sample(c(40L, 80L, 160L), 1L)
+    list(bw = as.integer(pmax(round(stats::rnorm(n, 1050, 260)), 380)),
+         dept = sample.int(9L, n, replace = TRUE))
+  }))
+  drawn <- 0L
+  for (network in records) {
+    ds <- make_fig_trim_ds(network$bw, network$dept)
+    figure <- neoipcr:::get_birthweight_figure_data(ds, reference = TRUE)
+    if (nrow(figure$frequency) == 0L)
+      next
+    drawn <- drawn + 1L
+    joined <- neoipcr:::.figure_record_departments(ds, ds$patients$birth_weight)
+    centre <- neoipcr:::bw50(joined$value, as_factor = FALSE)
+    curve <- range(figure$density$birth_weight)
+    ends <- list(lower = joined[centre < curve[1L], ],
+                 upper = joined[centre > curve[2L], ])
+    expect_identical(
+      figure$location_parameters$n - sum(figure$frequency$n),
+      nrow(ends$lower) + nrow(ends$upper))
+    for (end in c(ends, list(both = dplyr::bind_rows(ends))))
+      expect_true(neoipcr:::.tail_department_test(end))
+  }
+  expect_gt(drawn, 5L)
+  expect_false(neoipcr:::.tail_department_test(
+    tibble::tibble(patient_key = integer(), value = double(),
+                   enrollment_department_key = integer())))
+})
+
+test_that("a reference without a record between its trim points stores neither bars nor a curve", {
+  for (variable in names(fig_builders)) {
+    figure <- span_figure(variable, inside = integer())
+    expect_identical(figure$location_parameters$n, 6L)
+    for (piece in c("density", "frequency"))
+      expect_identical(nrow(figure[[piece]]), 0L, label = paste(variable, piece))
+    expect_named(figure$frequency, c(paste0(variable, "_cat"), "n"))
+    expect_named(figure$density, c(variable, "density"))
+  }
+})
+
+test_that("a reference of fewer than 10 records stores the bars of its span like any other", {
+  # The figure's drawing from 10 records on is the reports' rule (§13.11.1). One
+  # record between the trim points draws one bar and the kernel over it, at a
+  # seventh of its height.
+  for (variable in names(fig_builders)) {
+    figure <- span_figure(variable, inside = 12L)
+    expect_identical(figure$frequency$n, 1L)
+    expect_identical(figure$location_parameters$n, 7L)
+    step <- (figure$scale$max - figure$scale$min) / 511
+    # As a ratio, since expect_equal() compares values this small by their
+    # difference and not in proportion.
+    peak <- stats::dnorm(0) / fig_widths[[variable]] * step / 7
+    expect_equal(max(figure$density$density) / peak, 1, tolerance = 1e-2,
+                 label = variable)
+  }
+})
+
+test_that("a class has no bar in the bins its bounds cut, and its other bars are the overall reference's", {
+  # The classes cut the bins of 500, 1000, and 1500 g, whose records stand on
+  # either side of the bound. Such a bin is the outermost one of its class and
+  # so in an end, which always holds records. Every bin a class prints lies
+  # whole within it.
+  bw <- c(400L, 410L, 420L, 480L, 490L, 500L, 510L, 520L, rep(seq(550L, 950L, 50L), 3L),
+          980L, 990L, 995L, 1000L, 1010L, rep(seq(1050L, 1450L, 50L), 3L),
+          1480L, 1490L, 1500L, 1510L, 1600L, 1700L, 1800L)
+  ds <- make_fig_trim_ds(bw, dept = rep_len(1:7, length(bw)))
+  overall <- neoipcr:::get_birthweight_figure_data(ds, reference = TRUE)$frequency
+  bars <- stats::setNames(overall$n, overall$birth_weight_cat)
+  expect_true(all(c("500", "1000", "1500") %in% names(bars)))
+  classes <- list("500–999 g" = c(500L, 999L), "1000–1499 g" = c(1000L, 1499L))
+  for (class in names(classes)) {
+    figure <- neoipcr:::get_birthweight_figure_data(
+      neoipcr:::.narrow_edition_import(ds, neoipcr:::.reference_editions[[class]]),
+      reference = TRUE)
+    bounds <- classes[[class]]
+    whole <- seq(bounds[1L] + 50L, bounds[2L] - 49L, 50L)
+    expect_gt(nrow(figure$frequency), 0L)
+    expect_true(all(figure$frequency$birth_weight_cat %in% whole), label = class)
+    expect_identical(figure$frequency$n,
+                     unname(bars[as.character(figure$frequency$birth_weight_cat)]),
+                     label = class)
+  }
 })
 
 test_that("the figure counts the records it reads, and reads the text when the total is missing", {
@@ -339,7 +527,7 @@ test_that("a reference curve is stored only between its trim points, where each 
   expect_gt(max(dept_curve$birth_weight), 1475)
 })
 
-test_that("a reference curve whose trim points cross stores no curve", {
+test_that("a reference whose trim points cross stores neither a curve nor bars", {
   # Five 500 g records all in department 1 sit below a well-spread core, the core
   # one record each in departments 2 to 7. The lower point rises to 1125 g, where a
   # tail swallows enough of the core that the 500 g run no longer exceeds half; the
@@ -350,8 +538,9 @@ test_that("a reference curve whose trim points cross stores no curve", {
   crossed <- make_fig_trim_ds(
     c(500L, 500L, 500L, 500L, 500L, 900L, 950L, 1000L, 1050L, 1100L, 1150L),
     dept = c(1L, 1L, 1L, 1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L))
-  curve <- neoipcr:::get_birthweight_figure_data(crossed, reference = TRUE)$density
-  expect_equal(nrow(curve), 0L)
+  figure <- neoipcr:::get_birthweight_figure_data(crossed, reference = TRUE)
+  expect_equal(nrow(figure$density), 0L)
+  expect_equal(nrow(figure$frequency), 0L)
 
   # The crossing is the empty case of `.density_in_trim`, distinct from the missing
   # point: here both points exist but the lower is not below the upper.
@@ -375,54 +564,6 @@ test_that("a reference curve whose trim points cross stores no curve", {
   expect_equal(length(equal$x), 0L)
 })
 
-test_that("a reference curve keeps the 50 g bandwidth floor below bw.nrd0", {
-  # make_fig_trim_ds(bw, dept): patient i in department dept[i]. A tight weight cluster
-  # spread over three departments passes the trim on both tails, so a curve is stored,
-  # yet its binned weights are concentrated enough that Silverman's rule gives a
-  # bandwidth of 40.86 g, below the 50 g floor. The floor then sets the bandwidth, and
-  # with it the curve's shape. The stored curve gives the curve's mass per grid point,
-  # so its greatest kept point pins the bandwidth the floor set; the trim points
-  # (set by the records, not the bandwidth) fix its place.
-  weights <- c(650L, 900L, 900L, 1000L, 600L, 750L, 900L, 1000L, 850L, 1000L, 850L, 850L)
-  floor_ds <- make_fig_trim_ds(
-    weights,
-    dept = c(3L, 1L, 2L, 2L, 1L, 2L, 3L, 1L, 2L, 1L, 1L, 3L))
-  curve <- neoipcr:::get_birthweight_figure_data(floor_ds, reference = TRUE)$density
-  # The Silverman bandwidth is below the floor, so the test exercises the floor, not the
-  # rule: without the floor, the bandwidth of the weights at their bw50 bins is 40.86 g.
-  expect_lt(stats::bw.nrd0(neoipcr:::bw50(weights, as_factor = FALSE)), 50)
-  # The greatest kept point is the whole curve's at the floor's 50 g bandwidth,
-  # times the grid step; the same binned weights under the rule's narrower
-  # 40.86 g kernel stand higher over the kept span, well clear of this at the
-  # tolerance.
-  expect_equal(max(curve$density), 0.00320125006021821, tolerance = 1e-3)
-})
-
-test_that("a reference gestational-age curve keeps the one-week floor below bw.nrd0", {
-  # The gestational-age twin of the 50 g floor test above: the same records by bin,
-  # one completed week per bin, so Silverman's rule is scale-invariant at 7/50 of the
-  # birth-weight bandwidth, 5.72 days, below the one-week (7 day) floor. The floor
-  # then sets the curve's shape. The stored value is the curve's mass per grid
-  # point: the same distribution on a grid 7/50 of the gram's stands at the same
-  # mass per point, the density's 50/7 gain cancelled by the step's 7/50, so this
-  # twin's greatest kept point is the birth-weight floor's number again. A build
-  # that dropped the floor would draw the curve at the rule's 5.72-day bandwidth,
-  # which stands higher over the kept span, well clear of the 0.003201250 this
-  # pins at the tolerance.
-  days <- c(196L, 231L, 231L, 245L, 189L, 210L, 231L, 245L, 224L, 245L, 224L, 224L)
-  dept <- c(3L, 1L, 2L, 2L, 1L, 2L, 3L, 1L, 2L, 1L, 1L, 3L)
-  curve <- neoipcr:::get_gestational_age_figure_data(
-    make_fig_trim_ds(days, dept, ga = days), reference = TRUE)$density
-  expect_gt(nrow(curve), 0L)
-  # The rule's bandwidth is below the floor, so the test exercises the floor: the
-  # completed weeks would otherwise sit at 5.72 days. The greatest kept point is
-  # the whole curve's at the floor's one-week bandwidth, times the grid step;
-  # the rule's narrower kernel stands higher over the kept span, well clear of
-  # this at the tolerance.
-  expect_lt(stats::bw.nrd0(neoipcr:::ga7(days)), 7)
-  expect_equal(max(curve$density), 0.00320125006021821, tolerance = 1e-3)
-})
-
 test_that("a reference gestational-age curve is drawn from completed weeks, not exact days", {
   # make_fig_trim_ds(g, dept, ga = g): patient i in department dept[i], born at g[i]
   # completed days. A reference curve is computed from the gestational ages at their
@@ -435,21 +576,21 @@ test_that("a reference gestational-age curve is drawn from completed weeks, not 
     make_fig_trim_ds(ga, dep, ga = ga), reference = TRUE)$density
   expect_gt(nrow(base), 0L)
 
-  # Days 196 and 199 both fall in the 28th completed week (196..202, middle 199.5), so
-  # moving a record within its own week leaves the curve unchanged. A curve drawn from
-  # the exact days would move with this change.
+  # The curve is drawn from the records between the trim points, those of the weeks 29
+  # and 30. Days 206 and 203 both fall in the 29th completed week (203..209, middle
+  # 206.5), so moving a record within its own week leaves the curve unchanged. A curve
+  # drawn from the exact days would move with this change.
   same_week <- ga
-  same_week[2] <- 196L
+  same_week[4] <- 203L
   expect_equal(
     neoipcr:::get_gestational_age_figure_data(
       make_fig_trim_ds(same_week, dep, ga = same_week), reference = TRUE)$density,
     base)
 
-  # A record moved into another week changes the curve: day 245 is in week 35 (middle
-  # 248.5) and day 252 in week 36 (middle 255.5), so the highest week, its edge, and the
-  # axis shift. The curve is thus governed by the week, not the day.
+  # A record moved into another week of the span changes the curve: day 210 is in week 30
+  # (middle 213.5). The curve is thus governed by the week, not the day.
   other_week <- ga
-  other_week[11] <- 252L
+  other_week[4] <- 210L
   expect_false(isTRUE(all.equal(
     neoipcr:::get_gestational_age_figure_data(
       make_fig_trim_ds(other_week, dep, ga = other_week), reference = TRUE)$density,
@@ -499,92 +640,6 @@ test_that("a reference gestational-age curve is stored only between its trim poi
   expect_gt(max(curve$gestational_age), 255.5)
 })
 
-test_that("a trimmed reference birth-weight curve keeps its values where trim points differ", {
-  # The same fifteen records under two department assignments. The narrow
-  # assignment trims to 875.7 to 1225 g, dropping the 500 and 1500 g runs;
-  # the wide assignment spreads those runs over more departments, passes the
-  # department test deeper into both tails, and trims wider, to 826.4 to
-  # 1274.3 g. Both curves hold every grid point of the narrower span, and
-  # those points carry the same records' kernel mass in either run, so the
-  # curves agree on all of them. A curve rescaled to sum one over its own
-  # kept span would store one grid point at two heights, one per run, by the
-  # ratio of the runs' kept sums. The equality on the shared grid points
-  # holds for any scale that reads the record set as a whole, so each run's
-  # kept values are further pinned to the mass of the records' kernel
-  # mixture over the interval the kept grid points cover: a rescaling to any
-  # share, of the kept span, the whole axis, or the dataset, moves the sum
-  # off that mass.
-  bw <- c(500L, 500L, 800L, 850L, 900L, 950L, 1000L, 1050L,
-          1100L, 1150L, 1200L, 1250L, 1300L, 1500L, 1500L)
-  dep_narrow <- c(1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 10L, 10L)
-  dep_wide <- c(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 1L, 2L, 3L)
-  narrow <- neoipcr:::get_birthweight_figure_data(
-    make_fig_trim_ds(bw, dep_narrow), reference = TRUE)$density
-  wide <- neoipcr:::get_birthweight_figure_data(
-    make_fig_trim_ds(bw, dep_wide), reference = TRUE)$density
-  expect_gt(nrow(narrow), 0L)
-  expect_gt(nrow(wide), 0L)
-  # The trims genuinely differ, at both ends.
-  expect_lt(min(wide$birth_weight), min(narrow$birth_weight))
-  expect_gt(max(wide$birth_weight), max(narrow$birth_weight))
-  shared <- intersect(narrow$birth_weight, wide$birth_weight)
-  expect_gt(length(shared), 0L)
-  expect_equal(
-    narrow$density[match(shared, narrow$birth_weight)],
-    wide$density[match(shared, wide$birth_weight)])
-  binned <- neoipcr:::bw50(bw, as_factor = FALSE)
-  bandwidth <- if (length(unique(binned)) > 1L) max(stats::bw.nrd0(binned), 50) else 50
-  expect_lt(sum(narrow$density), 1 - sqrt(.Machine$double.eps))
-  expect_lt(sum(wide$density), 1 - sqrt(.Machine$double.eps))
-  for (curve in list(narrow, wide)) {
-    step <- curve$birth_weight[2] - curve$birth_weight[1]
-    expect_equal(
-      sum(curve$density),
-      ref_interval_mass(binned, bandwidth,
-                        min(curve$birth_weight) - step / 2,
-                        max(curve$birth_weight) + step / 2),
-      tolerance = 1e-3)
-  }
-})
-
-test_that("a trimmed reference gestational-age curve keeps its values where trim points differ", {
-  # The gestational-age twin of the test above: the same eleven records. The
-  # narrow assignment trims to the core weeks; the wide assignment spreads
-  # the runs near each end over more departments and trims wider, into both.
-  # The curves agree on every grid point of the narrower span, and each
-  # run's kept values are pinned to the kernel mixture's mass over the
-  # interval they cover, as in the test above.
-  ga <- c(210L, 210L, 224L, 231L, 238L, 245L, 252L, 259L, 266L, 273L, 273L)
-  dep_narrow <- c(1L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 2L, 1L, 1L)
-  dep_wide <- c(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 1L, 2L)
-  narrow <- neoipcr:::get_gestational_age_figure_data(
-    make_fig_trim_ds(ga, dep_narrow, ga = ga), reference = TRUE)$density
-  wide <- neoipcr:::get_gestational_age_figure_data(
-    make_fig_trim_ds(ga, dep_wide, ga = ga), reference = TRUE)$density
-  expect_gt(nrow(narrow), 0L)
-  expect_gt(nrow(wide), 0L)
-  expect_lt(min(wide$gestational_age), min(narrow$gestational_age))
-  expect_gt(max(wide$gestational_age), max(narrow$gestational_age))
-  shared <- intersect(narrow$gestational_age, wide$gestational_age)
-  expect_gt(length(shared), 0L)
-  expect_equal(
-    narrow$density[match(shared, narrow$gestational_age)],
-    wide$density[match(shared, wide$gestational_age)])
-  binned <- neoipcr:::ga7(ga)
-  bandwidth <- if (length(unique(binned)) > 1L) max(stats::bw.nrd0(binned), 7) else 7
-  expect_lt(sum(narrow$density), 1 - sqrt(.Machine$double.eps))
-  expect_lt(sum(wide$density), 1 - sqrt(.Machine$double.eps))
-  for (curve in list(narrow, wide)) {
-    step <- curve$gestational_age[2] - curve$gestational_age[1]
-    expect_equal(
-      sum(curve$density),
-      ref_interval_mass(binned, bandwidth,
-                        min(curve$gestational_age) - step / 2,
-                        max(curve$gestational_age) + step / 2),
-      tolerance = 1e-3)
-  }
-})
-
 test_that("a department's case-mix curves store their mass per grid point", {
   # The Gaussian kernel reaches several bandwidths past the records, beyond
   # the axis's clearance of 50 to 100 g or 7 to 14 days, so the axis holds
@@ -594,7 +649,7 @@ test_that("a department's case-mix curves store their mass per grid point", {
   # its grid point, as the reference curve is, the department's curve sums
   # to that part, below one, stands beside the reference curve on the same
   # scale, and is pinned to the kernel mixture's mass over the interval its
-  # grid points cover, as the reference tests pin the trimmed curve.
+  # grid points cover.
   bw <- c(500L, 500L, 800L, 850L, 900L, 950L, 1000L, 1050L,
           1100L, 1150L, 1200L, 1250L, 1300L, 1500L, 1500L)
   curve_bw <- neoipcr:::get_birthweight_figure_data(
@@ -2286,13 +2341,14 @@ test_that("get_gestational_age_figure_data survives empty data", {
 })
 
 test_that("an empty reference figure stores its scale as one row of NA", {
-  # With no records a reference stores no curve; its scale keeps a one-row NA scale
+  # With no records a reference stores no curve and no bars; its scale keeps a one-row NA scale
   # rather than the 0×0 a NULL min/max would give, so it serialises to nulls in the
   # JSON rather than an empty list.
   bw <- neoipcr:::get_birthweight_figure_data(empty_ds, reference = TRUE)
   ga <- neoipcr:::get_gestational_age_figure_data(empty_ds, reference = TRUE)
-  expect_named(bw, c("density", "location_parameters", "scale"))
-  expect_named(ga, c("density", "location_parameters", "scale"))
+  expect_named(bw, c("density", "frequency", "location_parameters", "scale"))
+  expect_named(ga, c("density", "frequency", "location_parameters", "scale"))
+  expect_identical(c(nrow(bw$frequency), nrow(ga$frequency)), c(0L, 0L))
   expect_identical(bw$scale, tibble::tibble(min = NA_real_, max = NA_real_))
   expect_identical(ga$scale, tibble::tibble(min = NA_real_, max = NA_real_))
 })
@@ -3287,6 +3343,119 @@ test_that("the Total counts every infectious agent once per infection, those out
     expect_true(all(r$total_bsi[-1] == 7L))
     expect_true(all(is.na(r$n_total_only[-1])))
   }
+})
+
+# `ds` with the data elements of the forms' slots for infectious agents in its
+# metadata, as an import has them: 3 for a primary sepsis/BSI, 3 for the
+# secondary BSI of a NEC, and 3 of each kind for a pneumonia and an SSI. A slot's
+# resistance and name are data elements of their own and no slots, and a data
+# element that stands twice is one slot.
+with_agent_slots <- function(ds) {
+  slots <- c(paste0(c("BSI", "HAP", "SSI"), "_PATHOGEN"),
+             paste0(c("HAP", "NEC", "SSI"), "_SEC_BSI_PATHOGEN"))
+  codes <- c(paste0("NEOIPC_", rep(slots, each = 3L), "_", 1:3),
+             "NEOIPC_BSI_PATHOGEN_1_MRSA", "NEOIPC_SSI_PATHOGEN_2_NAME",
+             "NEOIPC_BSI_DEV_ASS")
+  ds$metadata$dataElements <- tibble::tibble(
+    dataElement = as.character(seq_along(codes)), code = codes)[
+      c(seq_along(codes), 1L), ]
+  neoipcr:::new_cache(ds)
+}
+
+test_that("a department's Total ends at the most infectious agents that a form can name", {
+  # Two patients with one infection of each type each, one infectious agent in
+  # every infection: nothing varies between them, so the 1 degree of freedom
+  # alone widens each interval.
+  ds <- make_clustered_calc_test_ds(
+    tibble::tibble(patient_key = 1:2, department_key = 1L, patient_days = 30L),
+    forms = tibble::tibble(
+      stay = rep(1:2, each = 4L),
+      event_type_key = rep(c("bsi", "hap", "nec", "ssi"), 2L),
+      microbiological_test_result = rep(c(NA, "1", NA, NA), 2L),
+      sec_bsi = rep(c(NA, "0", "1", "0"), 2L),
+      infection_type = rep(c(NA, NA, NA, "1"), 2L),
+      organisms_superf = rep(c(NA, NA, NA, "1"), 2L)),
+    findings = tibble::tibble(
+      form = 1:8, pathogen_key = 1807L,
+      secondary_bsi = rep(c(FALSE, FALSE, TRUE, FALSE), 2L)))
+  most <- c(ci_upper = 600, ci_upper_bsi = 300, ci_upper_hap = 600,
+            ci_upper_nec = 300, ci_upper_ssi = 600)
+  for (rows in c("groups", "ontology")) {
+    of <- function(x) get_infectious_agent_detection_rate_per_agent_table(
+      x, use_cache = FALSE, include_quartiles = FALSE, rows = rows)
+    uncut <- of(ds)
+    cut <- of(with_agent_slots(ds))
+    expect_equal(unlist(cut[1L, names(most)]), most)
+    # Without the forms' data elements, no most is known and none is taken.
+    expect_equal(uncut$total_ssi[[1L]], 2L)
+    expect_equal(uncut$ci_upper_ssi[[1L]], neoipcr:::.wired_rate_figure(
+      c(1, 1), c(1, 1), multiplier = 100, role = "own", family = "poisson",
+      basis = "count")$ci_upper)
+    expect_gt(uncut$ci_upper_ssi[[1L]], 7900)
+    # Where they hold one type's alone, the others and all types keep theirs.
+    one_type <- with_agent_slots(ds)
+    one_type$metadata$dataElements <- dplyr::filter(
+      one_type$metadata$dataElements,
+      stringr::str_detect(.data$code, "_BSI_PATHOGEN_") &
+        !stringr::str_detect(.data$code, "_SEC_"))
+    kept <- of(one_type)
+    expect_equal(kept$ci_upper_bsi[[1L]], 300)
+    others <- setdiff(names(most), "ci_upper_bsi")
+    expect_equal(kept[1L, others], uncut[1L, others])
+    # The cut moves nothing else, of the Total or of any other row.
+    cut[1L, names(most)] <- uncut[1L, names(most)]
+    expect_equal(cut, uncut)
+  }
+})
+
+test_that("a reference's Total ends there too in every column, and keeps a limit below", {
+  total_row <- function(ds) get_infectious_agent_detection_rate_per_agent_table(
+    ds, use_cache = FALSE)[1L, ]
+  # In each of 5 departments, `each` infections of every one of `types`, naming
+  # `agents` infectious agents each, a NEC in the slots of its secondary BSI.
+  records <- function(types, agents = 3L, each = 1L) {
+    forms <- tidyr::expand_grid(department_key = 1:5, event_type_key = types,
+                                nr = seq_len(each)) |>
+      dplyr::mutate(
+        microbiological_test_result =
+          dplyr::if_else(.data$event_type_key == "hap", "1", NA),
+        sec_bsi = dplyr::if_else(.data$event_type_key == "nec", "1", "0"),
+        infection_type = dplyr::if_else(.data$event_type_key == "ssi", "1", NA),
+        organisms_superf = .data$infection_type,
+        nr = NULL)
+    make_infection_calc_test_ds(
+      forms,
+      tidyr::expand_grid(form = seq_len(nrow(forms)), index = seq_len(agents)) |>
+        dplyr::mutate(
+          pathogen_key = c(1807L, 934L, 6L)[.data$index],
+          secondary_bsi = forms$event_type_key[.data$form] == "nec"))
+  }
+
+  every_type <- records(c("bsi", "hap", "nec", "ssi"))
+  uncut <- total_row(every_type)
+  cut <- total_row(with_agent_slots(every_type))
+  most <- c(ci_upper_bsi = 300, ci_upper_hap = 600, ci_upper_nec = 300,
+            ci_upper_ssi = 600)
+  expect_true(all(unlist(uncut[names(most)]) > most))
+  expect_equal(unlist(cut[names(most)]), most)
+  # With every slot of a sepsis filled, the figure reaches its limit.
+  expect_equal(cut$pooled_bsi, 300)
+  # Over all types, the most of any type, which these do not reach.
+  expect_equal(cut$ci_upper, uncut$ci_upper)
+  one_type <- records("hap")
+  expect_gt(total_row(one_type)$ci_upper, 600)
+  expect_equal(total_row(with_agent_slots(one_type))$ci_upper, 600)
+
+  # Metadata that name fewer slots than the infections fill put no limit below
+  # the figure.
+  fewer <- with_agent_slots(every_type)
+  fewer$metadata$dataElements <- dplyr::filter(
+    fewer$metadata$dataElements, stringr::str_detect(.data$code, "PATHOGEN_1$"))
+  expect_equal(total_row(fewer)$ci_upper_bsi, 300)
+
+  below <- records("bsi", agents = 1L, each = 4L)
+  expect_lt(total_row(below)$ci_upper_bsi, 300)
+  expect_equal(total_row(with_agent_slots(below)), total_row(below))
 })
 
 test_that("over the reporting groups, the summary block and the group tree count infections, a parent's included", {

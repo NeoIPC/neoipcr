@@ -168,9 +168,10 @@ reconciliations <- list(
 # holds that enrolment: its type is what is wrong, which validation rule 47
 # reports where the dataset holds both and the partner can correct. An
 # admission without a type, to which the client assigns day 1 as well, is
-# left as stored too; under the default options one stored above day 120 is
-# then dropped by the admission filter (`filter_admissions()`) with no
-# finding, since no rule checks a missing admission type.
+# left as stored too, and rule 75 warns of the missing type; under the default
+# options one stored above day 120 is dropped before by the admission filter
+# (`filter_admissions()`), with no finding, since the filter runs ahead of the
+# pass.
 .reconcile_admission_dol <- function(admission, frame, enrollments)
 {
   changes <- admission |>

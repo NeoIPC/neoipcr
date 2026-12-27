@@ -119,6 +119,13 @@ exactly where the summary it feeds is populated; they ride on the raw
 dataset, and the reference- and department-report datasets, which carry
 the summaries, hold none of them.
 
+\code{filteredAdmissions} names, by \code{event_key} alone, the admission events of
+the dataset whose form the eligibility filter took out (see
+\code{include_ineligible_patients} on \code{\link[=dhis2_dataset_options]{dhis2_dataset_options()}}). Such an event
+has no row in \code{admissionData}, like that of a completed form that stores no
+value, and rule 75 of \code{\link[=validate]{validate()}} flags only the second. The slot is
+absent where the filter did not run.
+
 A tracked-entity read the server silently cut off at its ceiling on one
 unpaged read is refused, as \code{neoipcr_tracked_entity_limit_reached}, with
 the count the server holds for the import's scope beside the ceiling it

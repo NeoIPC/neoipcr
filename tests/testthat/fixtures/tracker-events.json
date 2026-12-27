@@ -9,7 +9,8 @@
       "followup": false,
       "orgUnit": "OU_DEPT_1",
       "dataValues": [
-        { "dataElement": "rvq4L9wWbwW", "value": "3" }
+        { "dataElement": "rvq4L9wWbwW", "value": "3" },
+        { "dataElement": "AgBqfnnsUzd", "value": "3" }
       ]
     },
     {
@@ -21,7 +22,8 @@
       "followup": false,
       "orgUnit": "OU_DEPT_1",
       "dataValues": [
-        { "dataElement": "rvq4L9wWbwW", "value": "5" }
+        { "dataElement": "rvq4L9wWbwW", "value": "5" },
+        { "dataElement": "AgBqfnnsUzd", "value": "3" }
       ]
     }
   ]

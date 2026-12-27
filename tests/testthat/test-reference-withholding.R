@@ -1536,6 +1536,35 @@ test_that("a class report marks what §13.11.2 withholds, and its unwithheld twi
                    twin$metadata$dataset_options)
 })
 
+test_that("a class report that withholds its figure of birth weights holds none of its bars", {
+  # Every patient lies in one of the two classes, so the smaller one withholds
+  # its counts and its figures, which the overall report's less the other's
+  # would give. The twin keeps the bars and the curve over the class's 2 records
+  # of 700 and 750 g, which lie between three of either end.
+  weights <- c(505L, 510L, 515L, 700L, 750L, 980L, 985L, 990L,
+               1005L, 1010L, 1015L, 1200L, 1250L, 1300L, 1480L, 1485L, 1490L)
+  x <- make_clustered_calc_test_ds(tibble::tibble(
+    patient_key = seq_along(weights),
+    department_key = rep_len(1:7, length(weights)),
+    patient_days = 40L, cvc_days = 20L))
+  x$patients$birth_weight <- weights[x$patients$patient_key]
+  marked <- calculate_reference_data(x, edition = "500–999 g", use_cache = FALSE)
+  twin <- calculate_unwithheld_reference_data(
+    x, edition = "500–999 g", use_cache = FALSE)
+  figure <- twin$birth_weight_figure
+  expect_identical(figure$frequency,
+                   tibble::tibble(birth_weight_cat = c(700, 750), n = c(1L, 1L)))
+  expect_gt(nrow(figure$density), 0L)
+  expect_true(neoipcr:::withheld_is_withheld(marked$withheld, "birth_weight_figure"))
+  for (piece in c("density", "frequency"))
+    expect_identical(marked$birth_weight_figure[[piece]], figure[[piece]][0L, ],
+                     label = piece)
+  # A bar put back beneath the mark is refused.
+  leaked <- marked
+  leaked$birth_weight_figure$frequency <- figure$frequency
+  expect_error(neoipcr:::check_neoipcr_rep_ds(leaked), class = "neoipcr_withheld_value")
+})
+
 test_that("a class report withholds the rows of §13.3, §13.4, and §13.6 with the severe-infection count, and its twin keeps them", {
   # On this fixture so few departments contribute records that every division
   # rule fires: the counts fall, every §13.3 row over patient-days falls with

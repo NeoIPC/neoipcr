@@ -1,0 +1,73 @@
+{
+  "programStages": [
+    {
+      "name": "Admission",
+      "programStageDataElements": [
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_ADMISSION_TYPE" } }
+      ]
+    },
+    {
+      "name": "Surgical Procedure",
+      "programStageDataElements": [
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURGERY_ENDOSCOPIC_PROCEDURE" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURGERY_IMPLANT" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURGERY_MAIN_PROCEDURE_CODE" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURGERY_PROCEDURE_DESCRIPTION" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURGERY_REVISION_PROCEDURE" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURGERY_PRIMARY_CLOSURE" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURGERY_WOUND_CLASS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURGERY_DURATION" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURGERY_ASA_SCORE" } }
+      ]
+    },
+    {
+      "name": "Primary Sepsis/BSI",
+      "programStageDataElements": [
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_BSI_DEV_ASS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_BSI_DOL" } }
+      ]
+    },
+    {
+      "name": "Necrotizing enterocolitis",
+      "programStageDataElements": [
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_NEC_DOL" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_NEC_SECONDARY_BSI" } }
+      ]
+    },
+    {
+      "name": "Surgical Site Infection",
+      "programStageDataElements": [
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SSI_INFECTION_PRESENT" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SSI_INFECTION_TYPE" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SSI_SEC_BSI" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SSI_DOL" } }
+      ]
+    },
+    {
+      "name": "Pneumonia",
+      "programStageDataElements": [
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_HAP_RESPIRATORY_SUPPORT" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_HAP_MICROBIOLOGICAL_TEST_RESULT" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_HAP_DEVICE_ASSOCIATION" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_HAP_IMAGING_FINDINGS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_HAP_SECONDARY_BSI" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_HAP_DOL" } }
+      ]
+    },
+    {
+      "name": "Surveillance-End",
+      "programStageDataElements": [
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_CVC_DAYS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_PATIENT_DAYS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_PVC_DAYS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_INV_DAYS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_NIV_DAYS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_AB_DAYS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_HUMAN_MILK_DAYS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_KANGAROO_CARE_DAYS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_PROBIOTIC_DAYS" } },
+        { "compulsory": true, "dataElement": { "code": "NEOIPC_SURVEILLANCE_END_REASON" } }
+      ]
+    }
+  ]
+}

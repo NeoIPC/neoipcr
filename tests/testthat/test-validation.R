@@ -1,7 +1,7 @@
 # Tests for R/validation.R — validate() orchestrator and validation_rules registry.
 
 test_that("validation_rules registry gives every rule an id, a level and a function", {
-  expect_equal(length(neoipcr:::validation_rules), 73L)
+  expect_equal(length(neoipcr:::validation_rules), 74L)
   for (entry in neoipcr:::validation_rules) {
     expect_true(all(c("id", "level", "fun") %in% names(entry)))
     expect_true(is.integer(entry$id))
@@ -69,6 +69,10 @@ test_that("validation_rules registry gives every rule an id, a level and a funct
   # The blank day counts are the surveillance-end form's.
   expect_equal(unname(levels["74"]), "enrollment")
   expect_equal(neoipcr:::.rule_event_types(74L), "end")
+  # The other blank answers stand on every form.
+  expect_equal(unname(levels["75"]), "event")
+  expect_equal(neoipcr:::.rule_event_types(75L),
+               c("adm", "pro", "bsi", "nec", "ssi", "hap", "end"))
   # Only the rules that measure an enrolment's age take the reference date.
   dated <- vapply(neoipcr:::validation_rules, \(r) isTRUE(r$dated), logical(1))
   expect_equal(neoipcr::validation_rule_ids()[dated], c(43L, 44L))
@@ -118,7 +122,7 @@ test_that("validation_rule_ids is exported and lists the registry in order", {
   namespace <- readLines(system.file("NAMESPACE", package = "neoipcr"))
   expect_true("export(validation_rule_ids)" %in% namespace)
   # Rule 16 is retired, and the ids skip those not in use.
-  expect_identical(neoipcr::validation_rule_ids(), c(1:15, 17:74L))
+  expect_identical(neoipcr::validation_rule_ids(), c(1:15, 17:75L))
   expect_true("export(validation_rule_context_fields)" %in% namespace)
   fields <- neoipcr::validation_rule_context_fields()
   expect_identical(names(fields), as.character(neoipcr::validation_rule_ids()))
@@ -140,6 +144,7 @@ test_that("validation_rule_ids is exported and lists the registry in order", {
   # The birth-weight query names no field: the finding is the missing value.
   expect_identical(fields[["73"]], character())
   expect_identical(fields[["74"]], "count")
+  expect_identical(fields[["75"]], "item")
   expect_setequal(fields[["3"]], c("enrolledAt", "occurredAt"))
   expect_setequal(fields[["20"]], c("index", "secondary_bsi", "name"))
 })
@@ -152,10 +157,11 @@ test_that("validation_rule_severities is exported and marks the warning rules", 
   expect_identical(names(severities), as.character(neoipcr::validation_rule_ids()))
   # Rule 73 queries a missing birth weight without removing the record: the
   # infants it finds stay in every report but those of a birth-weight class.
-  # Rule 74 asks for a blank day count, beside which the form's others stand.
+  # Rules 74 and 75 ask for a blank day count and for another blank answer,
+  # beside which the form's others stand.
   expect_identical(names(severities)[severities == "warning"],
                     c("43", "44", "54", "64", "65", "66", "67", "68", "69",
-                      "70", "71", "72", "73", "74"))
+                      "70", "71", "72", "73", "74", "75"))
   expect_true(all(severities[severities != "warning"] == "error"))
   # Rule 54's pairs that prove a mistake are rule 62's, an error.
   expect_identical(severities[["62"]], "error")
@@ -184,7 +190,8 @@ rule_3_flagged_ds <- function()
       enrollment_keys = 1L,
       patient_keys    = 1L,
       event_type_keys = "adm",
-      occurredAt = as.Date("2024-01-02")))
+      occurredAt = as.Date("2024-01-02")),
+    admissionData = make_test_admission_data(1L))
 
 test_that("validate returns a zero-row tibble on consistent data", {
   result <- neoipcr::validate(clean_ds())
@@ -602,4 +609,202 @@ test_that("validate refuses an import that asked for deleted records but read th
   expect_match(conditionMessage(cnd), "include_patient", fixed = TRUE)
   expect_match(conditionMessage(cnd), "full", fixed = TRUE)
   expect_match(conditionMessage(cnd), "include_deleted", fixed = TRUE)
+})
+
+# What the Validation Report imports of the network's `stays`: every record of
+# every status, unjudged, with or without the cancelled stays. The keys are the
+# same for the same record in both, as `import_tier()` draws them, so that the
+# findings compare key by key.
+validation_report_import <- function(stays, cancelled, unenrolled = character()) {
+  fixtures <- tier_fixtures(stays)
+  # Patients of the program's records whom no stay names.
+  if (length(unenrolled)) {
+    patients <- jsonlite::fromJSON(fixtures$trackedEntities, simplifyVector = FALSE)
+    patients$trackedEntities <- c(patients$trackedEntities, lapply(unenrolled, \(patient) {
+      record <- patients$trackedEntities[[1L]]
+      record$trackedEntity <- paste0("TE_", patient)
+      record
+    }))
+    fixtures$trackedEntities <- as.character(jsonlite::toJSON(
+      patients, auto_unbox = TRUE, null = "null"))
+  }
+  import_tier(tier_opts(
+    "full", surveillance_end_from = NULL, surveillance_end_to = NULL,
+    patient_columns = c("id", "birth_weight", "gestational_age", "multiple_birth",
+                        "siblings"),
+    include_incomplete = c("enrollments", "events"),
+    include_cancelled_enrollments = cancelled,
+    include_unenrolled_patients = TRUE, include_ineligible_patients = TRUE,
+    include_invalid_patients = TRUE, reconcile = FALSE), fixtures)
+}
+
+# The findings of a result in one order, without the run's attributes.
+findings_of <- function(result)
+  tibble::tibble(!!!as.list(result)[c(
+    "rule_id", "patient_key", "enrollment_key", "event_key", "context")]) |>
+    dplyr::arrange(.data$rule_id, .data$patient_key, .data$enrollment_key,
+                   .data$event_key)
+
+cancelled_enrollments <- function(ds)
+  ds$enrollments$enrollment_key[ds$enrollments$status %in% "CANCELLED"]
+
+test_that("validate() finds nothing in a sound stay beside a cancelled one, nor in a cancelled stay alone", {
+  # Each patient is named by what a rule would make of the cancelled stay: an
+  # earlier stay, before which no infant is admitted from the delivery room (rule
+  # 47); one that overlaps (rule 17); a death before the stay (rule 48); a form
+  # still open on a completed or cancelled stay (rule 5).
+  open_admission <- function(stay) {
+    stay$forms[[1L]]$status <- "ACTIVE"
+    stay
+  }
+  stays <- list(
+    tier_stay("EARLIER", 1L, "2024-01-02", 20L, label = "EARLIER_C", status = "CANCELLED"),
+    tier_stay("EARLIER", 1L, "2024-02-05", 20L, label = "EARLIER_OK"),
+    tier_stay("OVERLAP", 2L, "2024-01-02", 20L, label = "OVERLAP_C", status = "CANCELLED"),
+    tier_stay("OVERLAP", 2L, "2024-01-02", 20L, label = "OVERLAP_OK"),
+    tier_stay("DEATH", 3L, "2024-01-02", 20L, end = list(reason = "2"),
+              label = "DEATH_C", status = "CANCELLED"),
+    tier_stay("DEATH", 3L, "2024-02-05", 20L, readmitted_on = 35L, label = "DEATH_OK"),
+    tier_stay("DRAFT", 4L, "2024-01-02", 20L, label = "DRAFT_OK"),
+    open_admission(tier_stay("DRAFT", 4L, "2024-02-05", 20L, readmitted_on = 35L,
+                             label = "DRAFT_C", status = "CANCELLED")),
+    open_admission(tier_stay("ALONE", 5L, "2024-01-02", 20L, status = "CANCELLED")))
+  held <- validation_report_import(stays, cancelled = TRUE, unenrolled = "NONE")
+  expect_length(cancelled_enrollments(held), 5L)
+  before <- held
+
+  findings <- neoipcr::validate(held)
+  # The patient without any stay is the only finding: the one whose only stay was
+  # cancelled has an enrolment.
+  none <- held$patients$patient_key[!held$patients$patient_key %in%
+                                      held$enrollments$patient_key]
+  expect_length(none, 1L)
+  expect_equal(findings$rule_id, 1L)
+  expect_equal(findings$patient_key, none)
+  expect_equal(attr(findings, "rules_run"), neoipcr::validation_rule_ids())
+  # The dataset itself keeps its cancelled stays.
+  expect_identical(held, before)
+  expect_length(cancelled_enrollments(held), 5L)
+
+  left_out <- validation_report_import(stays, cancelled = FALSE, unenrolled = "NONE")
+  expect_length(cancelled_enrollments(left_out), 0L)
+  expect_equal(findings_of(findings), findings_of(neoipcr::validate(left_out)))
+})
+
+test_that("validate() makes the same findings, rule by rule, whether or not the dataset holds cancelled stays", {
+  # Every stay with a defect stands a second time, cancelled, once in the record
+  # of the same patient and once in that of a patient who has no other stay.
+  defects <- .tier_defective_stays()
+  as_cancelled <- function(stay, patient = stay$patient) {
+    stay$label <- paste0(stay$label, "_C_", patient)
+    stay$patient <- patient
+    stay$status <- "CANCELLED"
+    stay
+  }
+  stays <- c(defects, lapply(defects, as_cancelled),
+             lapply(defects, \(stay) as_cancelled(stay, paste0("C_", stay$patient))))
+  held <- validation_report_import(stays, cancelled = TRUE)
+  left_out <- validation_report_import(stays, cancelled = FALSE)
+  expect_length(cancelled_enrollments(held), 2L * length(defects))
+
+  findings <- neoipcr::validate(held)
+  expect_gt(length(unique(findings$rule_id)), 10L)
+  expect_equal(findings_of(findings), findings_of(neoipcr::validate(left_out)))
+  # Each rule alone finds what it finds among all.
+  for (id in unique(findings$rule_id))
+    expect_equal(findings_of(neoipcr::validate(held, rules = id)),
+                 findings_of(findings[findings$rule_id == id, ]), label = id)
+})
+
+test_that("validate() hands no rule of the registry a cancelled stay or what is keyed to it", {
+  # The rules run as the registry has them and are watched for the dataset they
+  # get, so a rule that joins the registry is held to it as well.
+  sepsis <- tier_form("bsi", 6L, los = 5L, dol = 6L, dev_ass = "0", agents = list(
+    list(1L, 9L), list(2L, 0L, name = "An agent the list lacks")))
+  stays <- list(
+    tier_stay("BOTH", 1L, "2024-01-02", 20L, sepsis, label = "BOTH_OK"),
+    tier_stay("BOTH", 1L, "2024-02-05", 20L, sepsis, readmitted_on = 35L,
+              label = "BOTH_C", status = "CANCELLED"),
+    tier_stay("ALONE", 2L, "2024-01-02", 20L, sepsis, status = "CANCELLED"))
+  fixtures <- tier_fixtures(stays)
+  held <- import_tier(tier_opts(
+    "full", surveillance_end_from = NULL, surveillance_end_to = NULL,
+    include_incomplete = c("enrollments", "events"),
+    include_cancelled_enrollments = TRUE, include_invalid_patients = TRUE,
+    include_notes = c("enrollments", "events")), fixtures)
+  cancelled <- cancelled_enrollments(held)
+  expect_length(cancelled, 2L)
+  completed <- setdiff(held$enrollments$enrollment_key, cancelled)
+  events <- held$events$event_key[held$events$enrollment_key %in% completed]
+  agents <- held$infectiousAgentFindings$agent_finding_key[
+    held$infectiousAgentFindings$event_key %in% events]
+
+  handed <- list()
+  registry <- lapply(neoipcr:::validation_rules, \(rule) {
+    judge <- rule$fun
+    rule$fun <- function(x, ...) {
+      handed[[as.character(rule$id)]] <<- x
+      judge(x, ...)
+    }
+    rule
+  })
+  testthat::local_mocked_bindings(validation_rules = registry, .package = "neoipcr")
+  neoipcr::validate(held)
+
+  expect_setequal(names(handed), as.character(neoipcr::validation_rule_ids()))
+  # Every table that is keyed to a stay or an event, whatever it is called, holds
+  # the completed stay's rows, all of them, and no other.
+  keyed <- list(enrollment_key = completed, event_key = events, agent_finding_key = agents)
+  tables <- purrr::keep(held, is.data.frame)
+  expect_true(all(c("enrollments", "events", "sepsisData", "admissionData",
+                    "surveillanceEndData", "infectiousAgentFindings",
+                    "unknownPathogenNames", "substanceDays", "eventNotes",
+                    "enrollment_notes") %in% names(purrr::keep(tables, \(t) nrow(t) > 0L))))
+  for (id in names(handed)) {
+    x <- handed[[id]]
+    expect_equal(x$patients$patient_key,
+                 held$enrollments$patient_key[held$enrollments$enrollment_key == completed],
+                 label = paste("rule", id, "patients"))
+    for (table in names(tables)) for (key in intersect(names(keyed), names(tables[[table]])))
+      expect_equal(x[[table]][[key]],
+                   tables[[table]][[key]][tables[[table]][[key]] %in% keyed[[key]]],
+                   label = paste("rule", id, table, key))
+  }
+})
+
+test_that("validate() judges a deleted stay beside a cancelled one as before", {
+  # A deletion leaves its patient to rule 1 where no other stay stands, and a
+  # cancellation does not, whether the deleted stay stands beside it or not.
+  ds <- make_test_ds(
+    patients    = make_test_patients(3),
+    enrollments = make_test_enrollments(4,
+      patient_keys = c(1L, 2L, 3L, 3L),
+      status = factor(c("COMPLETED", "CANCELLED", "COMPLETED", "CANCELLED"),
+                      levels = c("ACTIVE", "COMPLETED", "CANCELLED"))),
+    events = make_test_events(4,
+      enrollment_keys = 1:4, patient_keys = c(1L, 2L, 3L, 3L),
+      event_type_keys = "adm"))
+  ds$enrollments$deleted <- c(TRUE, FALSE, TRUE, FALSE)
+  expect_equal(neoipcr::validate(ds, rules = 1L)$patient_key, 1L)
+})
+
+test_that("an exception that names a cancelled stay exempts nothing and counts as unused", {
+  # The list keeps the record of a stay that was cancelled since: it is no error,
+  # and its upkeep shows in the usage, where it matches a record and exempts none.
+  sepsis <- tier_form("bsi", 6L, los = 5L, dol = 6L, dev_ass = "0", agents = list(
+    list(1L, 9L), list(97L, 0L, name = "An agent the list lacks")))
+  stays <- list(
+    tier_stay("OK", 1L, "2024-01-02", 20L, sepsis),
+    tier_stay("GONE", 2L, "2024-01-02", 20L, sepsis, status = "CANCELLED"))
+  held <- validation_report_import(stays, cancelled = TRUE)
+  exceptions <- tibble::tibble(
+    RULE_ID = 20L, DEPARTMENT_CODE = c("DEPT_01", "DEPT_02"),
+    NEOIPC_PATIENT_ID = c("PAT_OK", "PAT_GONE"),
+    ENROLMENT_DATE = as.Date("2024-01-02"), EVENT_TYPE = "bsi",
+    EVENT_DATE = as.Date("2024-01-07"))
+  findings <- neoipcr::validate(held, exceptions = exceptions)
+  expect_equal(nrow(findings), 0L)
+  usage <- neoipcr::validation_exception_usage(held, exceptions, findings)
+  expect_equal(usage$matched, c(TRUE, TRUE))
+  expect_equal(usage$n_exempted, c(1L, 0L))
 })

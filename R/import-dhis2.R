@@ -107,6 +107,13 @@
 #'  dataset, and the reference- and department-report datasets, which carry
 #'  the summaries, hold none of them.
 #'
+#'  `filteredAdmissions` names, by `event_key` alone, the admission events of
+#'  the dataset whose form the eligibility filter took out (see
+#'  `include_ineligible_patients` on [dhis2_dataset_options()]). Such an event
+#'  has no row in `admissionData`, like that of a completed form that stores no
+#'  value, and rule 75 of [validate()] flags only the second. The slot is
+#'  absent where the filter did not run.
+#'
 #'  A tracked-entity read the server silently cut off at its ceiling on one
 #'  unpaged read is refused, as `neoipcr_tracked_entity_limit_reached`, with
 #'  the count the server holds for the import's scope beside the ceiling it
@@ -719,8 +726,18 @@ import_dhis2 <- function(
       .reconciliation_log(reconciled$changes))
   }
 
-  admissionData <- admissionData |>
-    filter_admissions(dataset_options$include_ineligible_patients)
+  # The eligibility filter takes the form of a late admission out and leaves its
+  # event, which then looks like the event of a form that stores no value. The
+  # keys of these events stay beside the tables, so that rule 75, in the pass and
+  # in a later `validate()`, asks no team for an answer its form states.
+  filtered_admissions <- NULL
+  if (!isTRUE(dataset_options$include_ineligible_patients) &&
+      "event_key" %in% names(admissionData)) {
+    eligible <- filter_admissions(admissionData)
+    filtered_admissions <- tibble::tibble(
+      event_key = setdiff(admissionData$event_key, eligible$event_key))
+    admissionData <- eligible
+  }
 
   class(patients) <- c("neoipcr_pat", class(patients))
   class(enrollments) <- c("neoipcr_enr", class(enrollments))
@@ -775,6 +792,8 @@ import_dhis2 <- function(
       metadata = metadata,
       `.cache` = new.env(parent = emptyenv())),
     class = c("neoipcr_ds", "list"))
+  # Absent, and not empty, where the filter did not run.
+  r$filteredAdmissions <- filtered_admissions
 
   # The option-only preconditions of this pass were checked before the first
   # request; how many departments the import holds is known only now.

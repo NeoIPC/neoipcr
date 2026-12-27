@@ -390,9 +390,9 @@ test_that("assert_serializable_dataset_options refuses a data frame and, for ref
     marked, allow_department_filter = FALSE))
 })
 
-# --- Edition recount slots: the kept content stays trimmed ---------------
+# --- Slots beside the public tables: the kept content stays trimmed ------
 
-test_that("assert_data_protection aborts when a recount slot carries a column beyond its kept shape", {
+test_that("assert_data_protection aborts when a slot beside the public tables carries a column beyond its kept shape", {
   # The recount reads keys and judge columns only: the exempted findings
   # without the value their exception is taken on, the class values only as
   # the returned patients table carries them, the log without the repaired
@@ -420,6 +420,12 @@ test_that("assert_data_protection aborts when a recount slot carries a column be
     total_gestation_days = 210L)
   expect_error(guard_with(leaked), "reconciliationLog")
 
+  # The admission forms the eligibility filter took out are named by their
+  # events' keys, never with the day of life that took them out.
+  leaked <- base_ds
+  leaked$filteredAdmissions <- tibble::tibble(event_key = 1L, dol = 130L)
+  expect_error(guard_with(leaked), "filteredAdmissions")
+
   # Slots in the shapes the import keeps pass — among them the class values
   # stripped to keys beside a patients table without the attributes.
   trimmed <- base_ds
@@ -433,6 +439,7 @@ test_that("assert_data_protection aborts when a recount slot carries a column be
   trimmed$reconciliationLog <- tibble::tibble(
     reconciliation_id = 3L, action = "repair", patient_key = 1L,
     enrollment_key = NA_integer_, event_key = NA_integer_)
+  trimmed$filteredAdmissions <- tibble::tibble(event_key = 1L)
   expect_no_error(guard_with(trimmed))
 })
 

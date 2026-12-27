@@ -479,6 +479,16 @@ test_that("a procedure event without its form row is no form to the core", {
   expect_false(c_row$attributed_is_death_procedure)
 })
 
+test_that("an SSI event without its form row is attributed to no procedure", {
+  ds <- attrib_ds(procedures = list(attrib_procedure(day = 0L)),
+                  ssis = list(attrib_ssi(day = 10L), attrib_ssi(day = 12L)))
+  dropped <- ds$ssiData$event_key[[1]]
+  ds$ssiData <- ds$ssiData[ds$ssiData$event_key != dropped, , drop = FALSE]
+  a <- neoipcr:::.ssi_attribution(ds)
+  expect_equal(a$event_key, ds$ssiData$event_key)
+  expect_equal(a$attributed_key, 1L)
+})
+
 test_that("a dataset without the code column leaves every form inert", {
   # Where the option tier leaves the main code column out, nothing can be
   # placed: no window opens, and the death-date pair has no centre — the

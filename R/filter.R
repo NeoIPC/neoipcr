@@ -176,12 +176,41 @@ filter_for_calculation <- function(x) {
     x$enrollments <- x$enrollments |>
       dplyr::filter(!(.data$patient_key %in% deleted_patients))
   x$events <- .drop_deleted_rows(x$events)
+  .drop_records_without_stay(x)
+}
+
+# Drop every cancelled stay from a full-tier dataset, with the records keyed to
+# it, and every patient whose stays were all cancelled: the validation pass judges
+# no such stay, counts it as no other or earlier stay of its patient, and has
+# nothing to say of a patient held by such stays alone, who has an enrolment and so
+# is none of rule 1's. A dataset without the `status` of its enrolments holds
+# completed ones only and is returned as it came.
+.drop_cancelled_records <- function(x) {
+  if (!("status" %in% names(x$enrollments)))
+    return(x)
+  cancelled <- x$enrollments$status %in% "CANCELLED"
+  if (!any(cancelled))
+    return(x)
+  patients <- x$enrollments$patient_key[cancelled]
+  x$enrollments <- dplyr::filter(x$enrollments, !.env$cancelled)
+  without_stay <- setdiff(patients, x$enrollments$patient_key)
+  x$patients <- x$patients |>
+    dplyr::filter(!(.data$patient_key %in% .env$without_stay))
+  .drop_records_without_stay(x)
+}
+
+# The records of a full-tier dataset that follow the stays it still holds: its
+# events, the forms, notes, findings, and substance days keyed to these, the
+# unknown names keyed to a finding, the notes of the stays, and the SSI
+# attributions. No patient leaves here for losing every stay.
+.drop_records_without_stay <- function(x) {
   if ("enrollment_key" %in% names(x$events))
     x$events <- x$events |>
       dplyr::semi_join(x$enrollments, dplyr::join_by("enrollment_key"))
   for (slot in c("admissionData", "surveillanceEndData", "sepsisData",
                  "necData", "pneumoniaData", "surgeryData", "ssiData",
-                 "infectiousAgentFindings", "substanceDays", "eventNotes"))
+                 "infectiousAgentFindings", "substanceDays", "eventNotes",
+                 "filteredAdmissions"))
     if (slot %in% names(x) && "event_key" %in% names(x[[slot]]) &&
         "event_key" %in% names(x$events))
       x[[slot]] <- x[[slot]] |>
@@ -591,7 +620,8 @@ apply_postfilter <- function(x)
   event_child_tbls <- c(
     "admissionData", "surveillanceEndData", "sepsisData", "necData",
     "pneumoniaData", "surgeryData", "ssiData",
-    "infectiousAgentFindings", "substanceDays", "eventNotes")
+    "infectiousAgentFindings", "substanceDays", "eventNotes",
+    "filteredAdmissions")
   for (t in event_child_tbls) {
     if ("event_key" %in% names(x[[t]]) &&
         "event_key" %in% names(x$events))
@@ -819,7 +849,7 @@ apply_postfilter <- function(x)
     "admissionData", "surveillanceEndData", "sepsisData", "necData",
     "pneumoniaData", "surgeryData", "ssiData",
     "infectiousAgentFindings", "unknownPathogenNames", "substanceDays",
-    "eventNotes", "enrollment_notes", "ssiAttribution")
+    "eventNotes", "filteredAdmissions", "enrollment_notes", "ssiAttribution")
   md_tbls <- c("worldBankClasses", "countries", "hospitals", "departments")
 
   c(

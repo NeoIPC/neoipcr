@@ -35,7 +35,8 @@ For each record of an exception list that concerns the dataset's
 departments: whether it matches a record of the dataset, and how many
 records it exempted from its rule in a validation result. A record that
 matches nothing exempts nothing, and neither does one whose record its
-rule no longer flags; both are candidates for the list's upkeep. A
+rule no longer flags, as that of a stay cancelled since in a dataset that
+holds it; both are candidates for the list's upkeep. A
 record for a department the dataset does not hold is left out, since it
 describes that department.
 }

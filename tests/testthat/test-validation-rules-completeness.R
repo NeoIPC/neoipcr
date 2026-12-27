@@ -1,5 +1,6 @@
-# Tests for R/validation-rules-completeness.R — rules 5-11.
-# All rules check for forms that are not completed on records that are.
+# Tests for R/validation-rules-completeness.R — rules 5-11 and 75.
+# Rules 5 to 11 check for forms that are not completed on records that are, rule
+# 75 for a compulsory answer that a completed form leaves blank.
 
 enrollment_status <- function(x)
   factor(x, levels = c("ACTIVE", "COMPLETED", "CANCELLED"))
@@ -180,3 +181,132 @@ for (entry in form_rules) {
     })
   })
 }
+
+# --- Rule 75: a blank compulsory answer ---
+
+# The form table of each event type.
+form_tables <- c(
+  adm = "admissionData", pro = "surgeryData", bsi = "sepsisData", nec = "necData",
+  hap = "pneumoniaData", ssi = "ssiData", end = "surveillanceEndData")
+
+# The answers the rule judges, each named by the form's event type and the column
+# of its table.
+judged_answers <- c(
+  "adm_type",
+  "pro_main_procedure_code", "pro_wound_class", "pro_implant",
+  "pro_primary_closure", "pro_revision_procedure",
+  "bsi_dev_ass",
+  "nec_sec_bsi",
+  "hap_dev_ass", "hap_sec_bsi", "hap_microbiological_test_result",
+  "ssi_infection_type", "ssi_sec_bsi", "ssi_infection_present",
+  "end_reason")
+
+# One stay with a completed form of every type, whose compulsory answers are
+# stated, those that can deny something as denied: No, no device, not tested, or
+# no follow-up. `blank` names the answers left blank.
+answered_ds <- function(blank = character()) {
+  types <- names(form_tables)
+  ds <- make_test_ds(
+    patients    = make_test_patients(1),
+    enrollments = make_test_enrollments(1, patient_keys = 1L),
+    events      = make_test_events(length(types),
+      enrollment_keys = rep(1L, length(types)),
+      patient_keys    = rep(1L, length(types)),
+      event_type_keys = types,
+      status          = event_status(rep("COMPLETED", length(types)))),
+    admissionData       = make_test_admission_data(1L),
+    surgeryData         = make_test_surgery_data(2L),
+    sepsisData          = make_test_sepsis_data(
+      3L, dev_ass = factor("0", levels = c("0", "1", "2"))),
+    necData             = make_test_nec_data(
+      4L, sec_bsi = factor("-1", levels = c("1", "0", "-1"))),
+    pneumoniaData       = make_test_pneumonia_data(
+      5L, dev_ass = factor("0", levels = c("0", "1", "2")),
+      microbiological_test_result = factor("-1", levels = c("1", "0", "-1"))),
+    ssiData             = make_test_ssi_data(6L),
+    surveillanceEndData = make_test_surveillance_end_data(7L))
+  for (answer in blank)
+    ds[[form_tables[[substr(answer, 1L, 3L)]]]][[substring(answer, 5L)]][] <- NA
+  ds
+}
+
+# The answers a result's findings name.
+named_answers <- function(result)
+  vapply(result$context, \(ctx) ctx$item, character(1))
+
+test_that("rule 75 detects each blank answer of a completed form and names it", {
+  for (answer in judged_answers) {
+    result <- neoipcr:::validation_rule_75(answered_ds(answer), NULL)
+    expect_equal(nrow(result), 1L, info = answer)
+    expect_declared_context(result)
+    expect_equal(result$rule_id, 75L)
+    expect_equal(result$patient_key, 1L)
+    expect_equal(result$enrollment_key, 1L)
+    expect_equal(result$event_key, match(substr(answer, 1L, 3L), names(form_tables)))
+    expect_named(result$context[[1]], "item")
+    expect_equal(result$context[[1]]$item, answer)
+  }
+  expect_setequal(neoipcr:::.rule_event_types(75L), names(form_tables))
+})
+
+test_that("rule 75 takes a denial for an answer", {
+  expect_equal(nrow(neoipcr:::validation_rule_75(answered_ds(), NULL)), 0L)
+})
+
+test_that("rule 75 records one finding per blank answer of a form", {
+  blank <- c("pro_wound_class", "pro_implant", "hap_sec_bsi")
+  result <- neoipcr:::validation_rule_75(answered_ds(blank), NULL)
+  expect_setequal(named_answers(result), blank)
+  expect_true(all(vapply(result$context, nrow, integer(1)) == 1L))
+  expect_equal(sort(result$event_key), c(2L, 2L, 5L))
+})
+
+test_that("rule 75 names every answer of a completed form that stores none of its values", {
+  ds <- answered_ds()
+  for (table in form_tables)
+    ds[[table]] <- ds[[table]][0, ]
+  expect_setequal(named_answers(neoipcr:::validation_rule_75(ds, NULL)), judged_answers)
+})
+
+test_that("rule 75 judges only completed forms", {
+  ds <- answered_ds(judged_answers)
+  ds$events$status[] <- "ACTIVE"
+  expect_equal(nrow(neoipcr:::validation_rule_75(ds, NULL)), 0L)
+  ds$events$status[3] <- "COMPLETED"
+  expect_equal(named_answers(neoipcr:::validation_rule_75(ds, NULL)), "bsi_dev_ass")
+})
+
+test_that("rule 75 exempts the form an exception names, and no other form of the stay", {
+  result <- neoipcr:::validation_rule_75(
+    answered_ds(c("pro_wound_class", "pro_implant", "ssi_sec_bsi")),
+    make_test_exceptions(75L, enrollment_key = 1L, event_key = 2L))
+  expect_equal(named_answers(result), "ssi_sec_bsi")
+})
+
+test_that("rule 75 skips without a warning when a judged column is absent", {
+  for (answer in judged_answers) {
+    ds <- answered_ds()
+    ds[[form_tables[[substr(answer, 1L, 3L)]]]][[substring(answer, 5L)]] <- NULL
+    expect_no_warning(result <- neoipcr:::validation_rule_75(ds, NULL))
+    expect_null(result)
+  }
+})
+
+test_that("rule 75 takes an admission without a form for a blank one only where no filter took the form", {
+  without_form <- function(include_ineligible = FALSE, filtered = NULL, blank = character()) {
+    ds <- answered_ds(blank)
+    ds$admissionData <- ds$admissionData[0, ]
+    ds$metadata$dataset_options$include_ineligible_patients <- include_ineligible
+    ds$filteredAdmissions <- filtered
+    named_answers(neoipcr:::validation_rule_75(ds, NULL))
+  }
+  key <- \(event_key) tibble::tibble(event_key = event_key)
+  expect_equal(without_form(filtered = key(1L)), character())
+  expect_equal(without_form(filtered = key(integer())), "adm_type")
+  expect_equal(without_form(include_ineligible = TRUE), "adm_type")
+  # NEOIPC-PERMANENT(dataset-format): see .filtered_admission_keys(). A dataset
+  # stored without the slot cannot tell the two cases apart. Its other forms are
+  # judged all the same.
+  expect_equal(without_form(), character())
+  expect_equal(without_form(blank = "bsi_dev_ass"), "bsi_dev_ass")
+})

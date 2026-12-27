@@ -24,13 +24,14 @@
 #' 4. **Trials** -- `trials` must be empty unless the caller opted into
 #'    trials (`include_trials`), and `departmentTrials` also unless
 #'    departments are present.
-#' 5. **Edition recount slots** -- `validationExempted`,
-#'    `editionClassValues`, and `reconciliationLog`, the content beside
-#'    the public tables an edition's recount reads from, must hold no
-#'    column beyond what the import keeps there: exempted findings without
-#'    the value their exception is taken on, class values only as the
-#'    returned patients table carries them, and the log without repaired
-#'    values or audit fields.
+#' 5. **Slots beside the public tables** -- `validationExempted`,
+#'    `editionClassValues`, and `reconciliationLog`, the content an
+#'    edition's recount reads from, and `filteredAdmissions`, which rule 75
+#'    reads, must hold no column beyond what the import keeps there:
+#'    exempted findings without the value their exception is taken on, class
+#'    values only as the returned patients table carries them, the log
+#'    without repaired values or audit fields, and the filtered admissions
+#'    as the keys of their events alone.
 #' 6. **SSI attribution columns** -- `ssiAttribution` must carry no column
 #'    its compiled schema lacks, since a carried row stands on no stay the
 #'    dataset holds and no other table's guard reaches it.
@@ -131,7 +132,7 @@ assert_data_protection <- function(x, dataset_options)
   # The content an edition's recount reads from beside the public tables
   # is trimmed precisely because the trimmed-away columns are the ones
   # the public tables deliberately lose.
-  .assert_recount_slots_trimmed(x)
+  .assert_kept_slots_trimmed(x)
 
   # The stored SSI attribution's columns.
   .assert_ssi_attribution_cols(x, dataset_options)
@@ -446,13 +447,15 @@ assert_serializable_dataset_options <- function(opts, allow_department_filter)
 }
 
 
-#' Assert that the edition recount slots carry no column beyond what the
-#' import keeps there.
+#' Assert that the slots beside the public tables carry no column beyond what
+#' the import keeps there.
 #'
-#' The three slots beside the public tables exist so an edition's recount
-#' can rebuild the summaries from content no public table holds: findings
-#' the public findings lost, patients the pass removed, repairs counted
-#' away. Each is kept trimmed — the exempted findings to rule and keys,
+#' Three of the slots exist so an edition's recount can rebuild the summaries
+#' from content no public table holds: findings the public findings lost,
+#' patients the pass removed, repairs counted away. The fourth names the
+#' admission events whose form the eligibility filter took out, by their key
+#' alone, since the form's day of life and type left with it. Each is kept
+#' trimmed — the exempted findings to rule and keys,
 #' because an exempted record's context holds the malformed value its
 #' exception is taken on; `editionClassValues` to the four judge columns —
 #' patient key, birth weight, total gestation days and the gestational-age
@@ -465,7 +468,7 @@ assert_serializable_dataset_options <- function(opts, allow_department_filter)
 #' an edition; this guardian refuses the dataset, so no run reads it first.
 #'
 #' @noRd
-.assert_recount_slots_trimmed <- function(x) {
+.assert_kept_slots_trimmed <- function(x) {
   allowed <- list(
     validationExempted = c("rule_id", "patient_key", "enrollment_key",
                            "event_key"),
@@ -476,7 +479,8 @@ assert_serializable_dataset_options <- function(opts, allow_department_filter)
       intersect(c("birth_weight", "total_gestation_days", "gest_age"),
                 names(x$patients))),
     reconciliationLog  = c("reconciliation_id", "action", "patient_key",
-                           "enrollment_key", "event_key"))
+                           "enrollment_key", "event_key"),
+    filteredAdmissions = "event_key")
   leaks <- character()
   for (slot in names(allowed)) {
     kept <- x[[slot]]
@@ -490,9 +494,9 @@ assert_serializable_dataset_options <- function(opts, allow_department_filter)
   if (length(leaks) == 0L)
     return(invisible(NULL))
   rlang::abort(c(
-    "Data-protection violation: an edition recount slot carries columns beyond the shape the import keeps there.",
+    "Data-protection violation: a slot beside the public tables carries columns beyond the shape the import keeps there.",
     "x" = paste(leaks, collapse = ", "),
-    "i" = paste0("The recount reads keys and judge columns only; the ",
+    "i" = paste0("Its readers need keys and judge columns only; the ",
                  "trimmed-away values are what the trimming was written to ",
                  "remove. Fix the writer that emits them -- this guardian ",
                  "asserts, it does not scrub.")

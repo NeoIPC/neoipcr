@@ -4012,6 +4012,12 @@ make_test_ds <- function(
                    total_gestation_days = integer(), gest_age = character())
   reconciliation_log <- if (neoipcr:::.reconciliation_runs(metadata$dataset_options))
     neoipcr:::.reconciliation_log() else NULL
+  # The events whose admission form the eligibility filter took out, as an import
+  # that filtered none leaves them.
+  filtered_admissions <- if (
+    !isTRUE(metadata$dataset_options$include_ineligible_patients) &&
+      !identical(metadata$dataset_options$include_event, "no"))
+    tibble::tibble(event_key = integer()) else NULL
 
   # Empty tibbles with correct column names so rules can select columns
   # even when no data rows exist.
@@ -4030,6 +4036,7 @@ make_test_ds <- function(
       reconciliationLog     = reconciliation_log,
       metadata              = structure(metadata, class = c("neoipcr_metadata", class(metadata))),
       .cache                = new.env(parent = emptyenv())))
+  base$filteredAdmissions <- filtered_admissions
 
   overrides <- list(...)
   for (nm in names(overrides))

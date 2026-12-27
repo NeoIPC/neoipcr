@@ -46,7 +46,9 @@ top-level row; \code{group}, the row's label; \code{n}, the infectious agents (t
 Total) or the infections (every other row) counted; \code{total}, the
 denominator; \code{pooled}, the rate per 100, \code{NA} without a denominator, with
 its interval, the gamma interval for the Total and Clopper-Pearson's for the
-others; \code{n_total_only}, on the Total only; and, for each infection type
+others, the Total's limits lying between 100 and the infectious agents that
+100 forms can name in their slots, as the import's metadata give these (API
+design §13.1.4); \code{n_total_only}, on the Total only; and, for each infection type
 (\code{bsi}, \code{hap}, \code{nec}, and \code{ssi}), the same measures under a \verb{_<type>} suffix
 \itemize{
 \item \verb{n_<type>}, \verb{total_<type>}, \verb{pooled_<type>}, \verb{ci_lower_<type>}, and the

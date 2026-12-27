@@ -69,13 +69,15 @@ end_form_day_counts <- c(
   niv_days = "nHIk8qJetwF", ab_days = "huoQuMzJwgw", human_milk_days = "vlFLj6rwVgf",
   probiotic_days = "U4ys5n9dSRR", kangaroo_care_days = "gCZe3wijCy4")
 
-# The stored values of a complete surveillance-end form: its patient days and
-# a stated 0 for every day count, but for those `blank` names, which rule 74
-# warns of. `days = NULL` with every count blank leaves a form that stores no
-# value.
+# The stored values of a complete surveillance-end form: the discharge as the
+# reason, the patient days, and a stated 0 for every day count, but for the
+# reason and the counts that `blank` names, which rules 75 and 74 warn of.
+# `days = NULL` with these all blank leaves a form that stores no value.
 end_form_values <- function(days, blank = character()) {
   counts <- end_form_day_counts[setdiff(names(end_form_day_counts), blank)]
-  c(if (!is.null(days))
+  c(if (!"reason" %in% blank)
+      list(list(dataElement = "wxIOvNRgLIE", value = "1")),
+    if (!is.null(days))
       list(list(dataElement = end_form_patient_days, value = as.character(days))),
     lapply(unname(counts), \(id) list(dataElement = id, value = "0")))
 }
@@ -3593,19 +3595,29 @@ pass_des <- list(
   adm_type     = "AgBqfnnsUzd",
   pro_emergency = "DTZ9HfILgnX",
   pro_main_code = pro_main_code_de_id,
+  pro_implant         = "OVCzlltgwNt",
+  pro_revision        = "vVHhhpB31DW",
+  pro_primary_closure = "BsacMxp5fja",
+  pro_wound_class     = "Yu7iGKrtyeL",
   ssi_infection_type = "bRwNwkGZDnx",
+  ssi_infection_present = "kMJlTTKr5VN",
   ssi_purulent_superf = "P38wa79hn0H",
   ssi_sec_bsi        = "SWwmWqVfFX4",
   ssi_organs_superf  = "vNw0rqjhgW1",
   ssi_pathogen_1     = "Au49L8nPTTv",
   ssi_pathogen_sec_1 = "HkACxREEfaT",
   bsi_org1     = "aeua6ZD9pb7",
+  bsi_dev_ass  = "rzfND0l97Fl",
   bsi_no_pos_culture = "i4yQcpPDttA",
   bsi_ab_treatment   = "NjFq3pakY2I",
   bsi_finding_temperature = "kjLgZFbq5fZ",
   bsi_finding_wbc           = "si9TqVvY3ZS",
   nec_finding_imaging    = "nIqZE9xCVJ8",
   nec_finding_clinical   = "JUwWBsov9Gr",
+  nec_sec_bsi  = "ntOxPtrVkNx",
+  hap_dev_ass  = "bIBORtrmPPh",
+  hap_sec_bsi  = "uvcHUgCtACj",
+  hap_test     = "Z2GhKrAdO2c",
   end_days     = end_form_patient_days)
 
 pass_enrolment <- function(id, te, at, status = "COMPLETED")
@@ -3631,7 +3643,8 @@ pass_event <- function(id, stage, enrolment, te, at, dv = list(),
 # The admission, dated with its enrolment as the program rule keeps them at
 # capture, carrying the day of life the onset rules derive the event's from;
 # `type` adds the admission type — only a type-3 admission may hold a recorded
-# day of life other than the first.
+# day of life other than the first. Without it, `pass_fixtures()` completes the
+# form with the type and day of life that the patient's enrolments give.
 pass_admission <- function(id, enrolment, te, at, dol, type = NULL,
                            status = "COMPLETED") {
   dv <- list(list(dataElement = pass_des$adm_dol, value = as.character(dol)))
@@ -3641,6 +3654,10 @@ pass_admission <- function(id, enrolment, te, at, dol, type = NULL,
   pass_event(id, pass_stages$adm, enrolment, te, at, dv, status = status)
 }
 
+# Every form this suite builds states the compulsory answers that rule 75 asks
+# for, a denial where the form can deny; a procedure without a code is the one
+# that it warns of.
+#
 # Every sepsis form this suite builds clears rule 59: `agent = TRUE` records
 # an infectious agent of the ontology by its code, and the form without an
 # agent is the clinical sepsis the definition accepts — a culture recorded
@@ -3656,6 +3673,7 @@ pass_bsi <- function(id, enrolment, te, at, agent = TRUE,
       list(dataElement = pass_des$bsi_ab_treatment, value = "true"),
       list(dataElement = pass_des$bsi_finding_temperature, value = "true"),
       list(dataElement = pass_des$bsi_finding_wbc, value = "true"))
+  dv <- c(dv, list(list(dataElement = pass_des$bsi_dev_ass, value = "0")))
   pass_event(id, pass_stages$bsi, enrolment, te, at, dv, status, created_at)
 }
 
@@ -3666,14 +3684,18 @@ pass_end <- function(id, enrolment, te, at, days = 10L, blank = character())
 # SSI only where the SSI and the procedure carry one. The SSI records its
 # superficial infection type together with the criterion that makes it an SSI
 # (rule 61 otherwise removes the patient for a depth no criterion confirms);
-# the procedure records its emergency flag, whose absence rule 19 reads as no
-# implant.
+# the procedure is a clean one without an implant that revises none.
 # `code` records the main ICHI code; `pass_fixtures` declares its data
 # element as soon as any event carries one, so a coded form can never be
 # served by metadata that drops the code. Without `code` the form is a
 # codeless one.
 pass_procedure <- function(id, enrolment, te, at, code = NULL) {
-  dv <- list(list(dataElement = pass_des$pro_emergency, value = "false"))
+  dv <- list(
+    list(dataElement = pass_des$pro_emergency, value = "false"),
+    list(dataElement = pass_des$pro_implant, value = "false"),
+    list(dataElement = pass_des$pro_revision, value = "false"),
+    list(dataElement = pass_des$pro_primary_closure, value = "true"),
+    list(dataElement = pass_des$pro_wound_class, value = "1"))
   if (!is.null(code))
     dv <- c(dv, list(list(dataElement = pass_des$pro_main_code,
                           value = code)))
@@ -3685,13 +3707,12 @@ pass_procedure <- function(id, enrolment, te, at, code = NULL) {
 # answer, the superficial culture result, and an infectious agent in the
 # form's own first slot.
 pass_ssi <- function(id, enrolment, te, at, status = "COMPLETED",
-                     sec_bsi = NULL, superficial_agent = NULL, agent = NULL) {
+                     sec_bsi = "0", superficial_agent = NULL, agent = NULL) {
   dv <- list(
     list(dataElement = pass_des$ssi_infection_type, value = "1"),
+    list(dataElement = pass_des$ssi_infection_present, value = "false"),
+    list(dataElement = pass_des$ssi_sec_bsi, value = as.character(sec_bsi)),
     list(dataElement = pass_des$ssi_purulent_superf, value = "true"))
-  if (!is.null(sec_bsi))
-    dv <- c(dv, list(list(dataElement = pass_des$ssi_sec_bsi,
-                          value = as.character(sec_bsi))))
   if (!is.null(superficial_agent))
     dv <- c(dv, list(list(dataElement = pass_des$ssi_organs_superf,
                           value = as.character(superficial_agent))))
@@ -3705,8 +3726,9 @@ pass_ssi <- function(id, enrolment, te, at, status = "COMPLETED",
 # which is none of the eight infection rules, removes its patient for it.
 pass_ssi_undefined <- function(id, enrolment, te, at)
   pass_event(id, pass_stages$ssi, enrolment, te, at,
-             list(list(dataElement = pass_des$ssi_infection_type,
-                       value = "1")))
+             list(list(dataElement = pass_des$ssi_infection_type, value = "1"),
+                  list(dataElement = pass_des$ssi_infection_present, value = "false"),
+                  list(dataElement = pass_des$ssi_sec_bsi, value = "0")))
 
 # The necrotizing enterocolitis and pneumonia forms this suite builds carry
 # no NEC- or pneumonia-stage dates: the early-onset rules read the event and
@@ -3714,11 +3736,12 @@ pass_ssi_undefined <- function(id, enrolment, te, at)
 # definition by imaging and clinical findings — one of each — since rule 60
 # judges a completed NEC form from the schema's finding columns and would
 # otherwise remove the patient beside the rule under test; pneumonia has no
-# such definition rule, so its form stays empty. The stages come with the
+# such definition rule, so its form records no finding. The stages come with the
 # metadata only where a test asks `pass_fixtures` for them.
 pass_nec <- function(id, enrolment, te, at, status = "COMPLETED",
                      created_at = NULL) {
   dv <- list(
+    list(dataElement = pass_des$nec_sec_bsi, value = "0"),
     list(dataElement = pass_des$nec_finding_imaging, value = "true"),
     list(dataElement = pass_des$nec_finding_clinical, value = "true"))
   pass_event(id, pass_stages$nec, enrolment, te, at, dv,
@@ -3726,7 +3749,10 @@ pass_nec <- function(id, enrolment, te, at, status = "COMPLETED",
 }
 
 pass_hap <- function(id, enrolment, te, at)
-  pass_event(id, pass_stages$hap, enrolment, te, at)
+  pass_event(id, pass_stages$hap, enrolment, te, at, list(
+    list(dataElement = pass_des$hap_dev_ass, value = "0"),
+    list(dataElement = pass_des$hap_sec_bsi, value = "0"),
+    list(dataElement = pass_des$hap_test, value = "-1")))
 
 # A URL-faithful tracker mock of one patient record: each tracker response
 # holds only the records its request's `status` and `programStatus` filters
@@ -3748,6 +3774,22 @@ pass_fixtures <- function(enrolments, events, nec_hap = FALSE,
           logical(1)))
       }, logical(1))))
     procedure_codes <- TRUE
+  # An admission without a type gets the one its dates give: a patient's first
+  # stay begins in the delivery room, and a later one is a readmission on the day
+  # of life counted from there, whatever day of life the form states.
+  events <- lapply(events, function(e) {
+    recorded <- vapply(e$dataValues, function(d) d$dataElement, character(1))
+    if (e$programStage != pass_stages$adm || pass_des$adm_type %in% recorded)
+      return(e)
+    stays <- Filter(function(s) s$trackedEntity == e$trackedEntity, enrolments)
+    first <- min(as.Date(vapply(stays, function(s) s$enrolledAt, character(1))))
+    dol <- 1L + as.integer(as.Date(e$occurredAt) - first)
+    if (dol > 1L)
+      e$dataValues[[match(pass_des$adm_dol, recorded)]]$value <- as.character(dol)
+    e$dataValues <- c(e$dataValues, list(list(
+      dataElement = pass_des$adm_type, value = if (dol > 1L) "3" else "1")))
+    e
+  })
   completed <- vapply(
     Filter(function(e) identical(e$status, "COMPLETED"), enrolments),
     function(e) e$enrollment, character(1))
@@ -3876,7 +3918,7 @@ test_that("import_dhis2 removes the patient whose completed surveillance-end for
     list(
       pass_admission("EVT_A1", "ENR_1", "TE_1", "2024-01-01", 1),
       pass_end("EVT_E1", "ENR_1", "TE_1", "2024-01-10", days = NULL,
-               blank = names(end_form_day_counts)))))
+               blank = c("reason", names(end_form_day_counts))))))
   httr2::local_mocked_responses(m$mock)
 
   ds <- import_dhis2(test_conn(), pass_opts())
@@ -4193,7 +4235,7 @@ test_that("an edition's recount counts a finding only the wide pass answers", {
 # stands a complete read too, which imports the two stays as they are.
 readmission_slot_record <- function(readmission_ssi_at = "2024-01-28",
                                     undefined = FALSE,
-                                    sec_bsi = NULL, superficial_agent = NULL,
+                                    sec_bsi = "0", superficial_agent = NULL,
                                     agent = NULL, sec_agent = NULL) {
   readmission_form <- if (undefined)
     pass_ssi_undefined("EVT_S1", "ENR_1", "TE_1", readmission_ssi_at)
@@ -4281,8 +4323,8 @@ test_that("import_dhis2 carries a rule-55 SSI of a dropped readmission into no S
   # the patient, so a readmission the period keeps loses the whole record to it,
   # and the pass that judges a carried stay holds the readmission to the same
   # rule: it removes the readmission's patient in its own copy, so the SSI is
-  # never carried and enters no figure. The period's own SSI of 01-12 stands
-  # untouched, and the carried Yes leaves the secondary-BSI follow-up count empty.
+  # never carried and enters no figure. The period's own SSI of 01-12, which was
+  # followed up without a secondary BSI, stands untouched.
   record <- readmission_slot_record(sec_bsi = "1")
   m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
   httr2::local_mocked_responses(m$mock)
@@ -4298,9 +4340,9 @@ test_that("import_dhis2 carries a rule-55 SSI of a dropped readmission into no S
   expect_equal(lengths(slot$flagged_rule_ids), 0L)
 
   # None of the three SSI figures counts a carried SSI that is never carried: the
-  # rate, the infection counts, and the secondary-BSI denominator each hold only
-  # the in-period SSI of 01-12. The carried Yes leaves the secondary-BSI follow-up
-  # count with it, the record that carried it never arriving.
+  # rate, the infection counts, and the secondary-BSI counts each hold only the
+  # in-period SSI of 01-12, whose follow-up answers No. The carried Yes counts
+  # nowhere, the record that carried it never arriving.
   tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
   expect_equal(tbl$n_ssi[tbl$row_kind == "overall"], 1L)
   by_type <- get_infection_counts(ds, group_cols = "event_type_key",
@@ -4308,7 +4350,8 @@ test_that("import_dhis2 carries a rule-55 SSI of a dropped readmission into no S
   expect_equal(by_type$n[by_type$event_type_key == "ssi"], 1L)
   sec <- get_secondary_bsi_rates(ds, use_cache = FALSE)
   expect_equal(sec$total_n[sec$event_type_key == "ssi"], 1L)
-  expect_equal(sec$followup_n[sec$event_type_key == "ssi"], 0L)
+  expect_equal(sec$followup_n[sec$event_type_key == "ssi"], 1L)
+  expect_equal(sec$n[sec$event_type_key == "ssi"], 0L)
 })
 
 test_that("import_dhis2 carries an unknown-agent SSI of a dropped readmission into no SSI figure", {
@@ -4473,10 +4516,11 @@ test_that("import_dhis2 stores the SSI set with the SSI a readmission outside th
   expect_equal(as.character(slot$infection_type), c("1", "1"))
   # The wide read's shared verdict and the patient's death date are stored on the
   # rows, so a later narrowing cannot re-derive them differently. Both SSIs ride
-  # the one procedure's group; this fixture's patient never died, so no date.
+  # the one procedure's group and stratum; this fixture's patient never died, so
+  # no date.
   expect_identical(as.character(slot$shared_group),
                    rep("inguinal_umbilical_hernia_repair", 2L))
-  expect_identical(as.character(slot$shared_stratum), rep(NA_character_, 2L))
+  expect_identical(as.character(slot$shared_stratum), rep("clean", 2L))
   expect_s3_class(slot$patient_death_date, "Date")
   expect_true(all(is.na(slot$patient_death_date)))
   # Nothing else moved: the validation report is what it was without the
@@ -4523,7 +4567,7 @@ test_that("import_dhis2's SSI figures count the readmission's SSI with the perio
 
   sec <- neoipcr:::get_secondary_bsi_rates(ds, use_cache = FALSE)
   expect_equal(sec$total_n[sec$event_type_key == "ssi"], 2L)
-  expect_equal(sec$followup_n[sec$event_type_key == "ssi"], 1L)
+  expect_equal(sec$followup_n[sec$event_type_key == "ssi"], 2L)
   expect_equal(sec$n[sec$event_type_key == "ssi"], 1L)
 
   recording <- neoipcr:::.infectious_agent_recording(ds)
@@ -4564,8 +4608,8 @@ test_that("import_dhis2 stores the infectious-agent codes of a readmission's SSI
 })
 
 test_that("the infectious-agent tables count a readmission's SSI with the agent its slot stores", {
-  # The readmission's SSI names one agent in its own slot, no secondary-BSI
-  # item: a valid carried SSI, read by both per-agent tables.
+  # The readmission's SSI names one agent in its own slot and denies a secondary
+  # BSI: a valid carried SSI, read by both per-agent tables.
   record <- readmission_slot_record(superficial_agent = "1", agent = "1807")
   m <- new_dhis2_mock(pass_fixtures(record$enrolments, record$events))
   httr2::local_mocked_responses(m$mock)
@@ -4759,7 +4803,9 @@ test_that("import_dhis2 leaves an ineligible readmission's carried SSI out of th
     pass_opts(surveillance_end_to = as.Date("2024-02-28"),
               include_ineligible_patients = FALSE))
   # The period that covers the stay counts the period's own SSI once; the
-  # ineligible readmission left with the orphan removal and is no carried row.
+  # ineligible readmission left with the orphan removal and is no carried row. Its
+  # admission form states every answer, so no finding asks for one.
+  expect_equal(nrow(covering$validationResults), 0L)
   expect_equal(ssi_count(covering), 1L)
   expect_false(any(covering$ssiAttribution$from_other_period))
 })
