@@ -56,7 +56,7 @@ get_metadata <- function(d2_req_base, user_info, dataset_options)
   }
 
   metadata <- read_metadata(
-    httr2::resp_body_json(resps[[1]]), dataset_options)
+    .dhis2_json(resps[[1]], "metadata"), dataset_options)
 
   # Each answer is checked against the capture unit its own request named
   # before the answers combine, so an answer outside its scope names the
@@ -65,8 +65,8 @@ get_metadata <- function(d2_req_base, user_info, dataset_options)
   # of the dataset.
   answers <- list()
   for (i in seq_along(capture_roots)) {
-    units <- httr2::resp_body_json(resps[[i + 1L]])$organisationUnits %||%
-      list()
+    units <- .dhis2_json(
+      resps[[i + 1L]], "organisationUnits")$organisationUnits %||% list()
     .assert_org_units_within_capture_unit(
       units, capture_roots[[i]], rlang::names2(capture_roots)[[i]])
     answers[[i]] <- lapply(
@@ -105,6 +105,34 @@ get_metadata <- function(d2_req_base, user_info, dataset_options)
   rlang::abort(
     gettextf("DHIS2 %s (%s) returned HTTP %s.", endpoint, purpose, status),
     parent = resp)
+}
+
+# The parsed JSON body of `resp`, the answer to a read of `endpoint`. A body
+# that does not parse is refused without the parser's own error, which quotes
+# the text around the fault and so what the body holds of patients, records,
+# or accounts: neither the message nor a parent condition gives it. The
+# number of bytes tells an answer that was cut off from a wrong one.
+.dhis2_json <- function(resp, endpoint)
+{
+  status <- httr2::resp_status(resp)
+  if (!httr2::resp_has_body(resp))
+    rlang::abort(
+      gettextf("DHIS2 %s returned an empty response (HTTP %d).", endpoint, status),
+      call = NULL)
+  # A login or proxy page that answers in the server's place comes here.
+  tryCatch(
+    httr2::resp_check_content_type(
+      resp, valid_types = "application/json", valid_suffix = "json"),
+    error = \(cnd) rlang::abort(
+      gettextf("DHIS2 %s returned a response that is not JSON (HTTP %d, content type %s).",
+               endpoint, status, httr2::resp_content_type(resp)),
+      call = NULL))
+  tryCatch(
+    httr2::resp_body_json(resp),
+    error = \(cnd) rlang::abort(
+      gettextf("DHIS2 %s returned a JSON response that does not parse (HTTP %d, %d bytes).",
+               endpoint, status, length(httr2::resp_body_raw(resp))),
+      call = NULL))
 }
 
 # The departments flagged by the `IsTestunit` custom attribute, as org-unit
@@ -149,7 +177,8 @@ get_test_unit_attribute_ids <- function(req_base, definitions_map, capture_roots
         resp, "organisationUnits",
         gettextf("the %s test-unit lookup for capture unit %s", "IsTestunit",
                  root))
-    units <- httr2::resp_body_json(resp)$organisationUnits %||% list()
+    units <- .dhis2_json(resp, "organisationUnits")$organisationUnits %||%
+      list()
     .assert_org_units_within_capture_unit(units, root, root_names[[i]])
     flagged <- union(flagged, read_test_unit_attribute_ids(
       list(organisationUnits = units)))

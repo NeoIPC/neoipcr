@@ -341,7 +341,7 @@
 # period: the enrollment's department for every surveillance end event the
 # import's own options kept. An import carrying no department column holds one
 # department, as the dataset's own `n_departments` counts one when
-# `department_key` is `NULL`.
+# `department_key` is `NULL`. A stay without a department counts as none.
 .department_count <- function(x) {
   if (is.null(x$enrollments$department_key))
     return(1L)
@@ -350,7 +350,26 @@
     dplyr::inner_join(
       x$enrollments[, c("enrollment_key", "department_key")],
       by = "enrollment_key")
-  ends$department_key |> unique() |> length()
+  .known_department_count(ends$department_key)
+}
+
+# The two forms in which a dataset's departments are counted. A stay without a
+# department stands as none in either (API-DESIGN.md §13.10.4). The import
+# drops such a stay by its table of departments, so it gets here only from a
+# dataset assembled otherwise.
+
+# How many departments the keys `keys` name.
+.known_department_count <- function(keys)
+  length(unique(keys[!is.na(keys)]))
+
+# Whether the counts `counts`, each named by its department and a department
+# standing once for every part it has a count in, pass the department test of
+# §13.10.4. A count without a department makes none, and no department's share
+# is measured against it.
+.departments_pass <- function(counts) {
+  counts <- counts[!is.na(names(counts))]
+  .passes_department_test(
+    vapply(split(counts, names(counts)), sum, numeric(1)))
 }
 
 # Whether a report over `bounds` publishes from `x`; `bounds` of `NULL` is
@@ -512,8 +531,9 @@ day_denominator_columns <- c("patient_days", "vs_days",
     parts, withheld,
     function(part) sum(den$n_patients[den$part == part]),
     function(withheld_names)
-      length(unique(c(departments_of("rest"),
-                      unlist(lapply(withheld_names, departments_of))))) >= 3L)
+      .known_department_count(c(
+        departments_of("rest"),
+        unlist(lapply(withheld_names, departments_of)))) >= 3L)
 }
 
 # The denominators one case-mix figure of a division stands on: the
@@ -559,14 +579,15 @@ day_denominator_columns <- c("patient_days", "vs_days",
   departments_of <- function(part)
     den$enrollment_department_key[den$part == part & den$n_patients > 0]
   for (name in parts)
-    if (length(unique(departments_of(name))) < 3L)
+    if (.known_department_count(departments_of(name)) < 3L)
       withheld[[name]] <- TRUE
   .joint_rule_choice(
     parts, withheld,
     function(part) sum(den$n_patients[den$part == part]),
     function(withheld_names)
-      length(unique(c(departments_of("rest"),
-                      unlist(lapply(withheld_names, departments_of))))) >= 3L)
+      .known_department_count(c(
+        departments_of("rest"),
+        unlist(lapply(withheld_names, departments_of)))) >= 3L)
 }
 
 # The row rule of API-DESIGN.md §13.11.2 for one division and the
@@ -602,7 +623,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
   }
   for (name in parts) {
     own <- departments_of(name)
-    if (length(own) > 0L && !.passes_department_test(own))
+    if (length(own) > 0L && !.departments_pass(own))
       withheld[[name]] <- TRUE
   }
   with_days <- parts[vapply(parts, function(part)
@@ -617,8 +638,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
       # protects itself, and each part prints on its own test.
       if (length(side) == 0L)
         return(TRUE)
-      totals <- tapply(side, names(side), sum)
-      if (!.passes_department_test(totals))
+      if (!.departments_pass(side))
         return(FALSE)
       !(length(intersect(with_days, withheld_names)) == 1L &&
           length(with_days) > 1L &&
@@ -721,12 +741,12 @@ day_denominator_columns <- c("patient_days", "vs_days",
   withheld <- !.division_publication(x, division)
   for (name in parts) {
     own <- days_of(name)
-    if (length(own) > 0L && !.passes_department_test(own)) {
+    if (length(own) > 0L && !.departments_pass(own)) {
       withheld[[name]] <- TRUE
       next
     }
     pool <- exposed_of(name)
-    if (!is.null(pool) && length(pool) > 0L && !.passes_department_test(pool))
+    if (!is.null(pool) && length(pool) > 0L && !.departments_pass(pool))
       withheld[[name]] <- TRUE
   }
   with_days <- parts[vapply(parts, function(part)
@@ -738,8 +758,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
       side <- unlist(c(lapply(c("rest", withheld_names), days_of)))
       if (length(side) == 0L)
         return(TRUE)
-      totals <- tapply(side, names(side), sum)
-      .passes_department_test(totals) &&
+      .departments_pass(side) &&
         !(length(intersect(with_days, withheld_names)) == 1L &&
             length(with_days) > 1L && length(days_of("rest")) == 0L)
     })
@@ -756,8 +775,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
       # carry the §13.6.1 rates and the exposed patients the §13.6.2 rows.
       side <- unlist(c(lapply(c("rest", withheld_names), days_of)))
       if (length(side) > 0L) {
-        totals <- tapply(side, names(side), sum)
-        if (!.passes_department_test(totals))
+        if (!.departments_pass(side))
           return(FALSE)
         if (length(intersect(with_days, withheld_names)) == 1L &&
             length(with_days) > 1L && length(days_of("rest")) == 0L)
@@ -766,8 +784,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
       if (!is.null(exposed)) {
         side <- unlist(c(lapply(c("rest", withheld_names), exposed_of)))
         if (length(side) > 0L) {
-          totals <- tapply(side, names(side), sum)
-          if (!.passes_department_test(totals))
+          if (!.departments_pass(side))
             return(FALSE)
           if (length(intersect(with_exposed, withheld_names)) == 1L &&
               length(with_exposed) > 1L && length(exposed_of("rest")) == 0L)
@@ -877,8 +894,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
     function(withheld_names) {
       side <- unlist(c(lapply(c("rest", withheld_names), days_of)))
       if (length(side) > 0L) {
-        totals <- tapply(side, names(side), sum)
-        if (!.passes_department_test(totals))
+        if (!.departments_pass(side))
           return(FALSE)
         if (length(intersect(with_days, withheld_names)) == 1L &&
               length(with_days) > 1L && length(days_of("rest")) == 0L)
@@ -887,8 +903,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
       if (answer == "exposure" && !is.null(exposed)) {
         side <- unlist(c(lapply(c("rest", withheld_names), exposed_of)))
         if (length(side) > 0L) {
-          totals <- tapply(side, names(side), sum)
-          if (!.passes_department_test(totals))
+          if (!.departments_pass(side))
             return(FALSE)
           if (length(intersect(with_exposed, withheld_names)) == 1L &&
                 length(with_exposed) > 1L && length(exposed_of("rest")) == 0L)
@@ -1007,7 +1022,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
     }))
     if (length(side) == 0L)
       return(TRUE)
-    .passes_department_test(tapply(side, names(side), sum))
+    .departments_pass(side)
   }
   # The exposure vector runs first: whether the share prints in a report
   # follows the Access row's decision there, which its counts carry moves in
@@ -1118,7 +1133,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
       side <- unlist(c(lapply(c("rest", withheld_names), all_days_of)))
       if (length(side) == 0L)
         return(TRUE)
-      if (!.passes_department_test(tapply(side, names(side), sum)))
+      if (!.departments_pass(side))
         return(FALSE)
       length(intersect(with_days, withheld_names)) != 1L ||
         length(with_days) == 1L ||

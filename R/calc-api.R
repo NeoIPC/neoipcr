@@ -356,8 +356,7 @@ calculate_unwithheld_reference_data <- function(x, edition = NULL,
   tables <- rlang::list2(
       birth_weight_figure = x|> get_birthweight_figure_data(reference = TRUE),
       gestational_age_figure = x|> get_gestational_age_figure_data(reference = TRUE),
-      n_departments = x$enrollments$department_key[
-        !is.na(x$enrollments$department_key)] |> unique() |> length(),
+      n_departments = .known_department_count(x$enrollments$department_key),
       n_patients = tibble::tibble(total = rp$n_patients),
       !!!.patients_without_birth_weight_slot(x),
       n_enrollments = tibble::tibble(total = rp$n_enrollments),
@@ -677,7 +676,7 @@ calculate_department_data <- function(x, use_cache = TRUE, ref = NULL,
       birth_weight_figure = get_birthweight_figure_data(x),
       gestational_age_figure = get_gestational_age_figure_data(x),
       n_departments = if (!is.null(x$enrollments$department_key)) {
-        x$enrollments$department_key |> unique() |> length()
+        .known_department_count(x$enrollments$department_key)
       } else {
         1L
       },

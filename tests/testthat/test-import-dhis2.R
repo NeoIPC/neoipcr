@@ -1582,7 +1582,15 @@ test_that("import_dhis2 refuses to validate patients without their enrolments an
     include_invalid_patients = exceptions))
   expect_true(is.data.frame(ds$validationResults))
   expect_true("patient_id" %in% names(ds$patients))
-  # The full tier keeps the list itself.
+  # Beside the pseudonymized departments of these options, the list is the
+  # marker here too, since it can name the departments by their codes. With
+  # both at the full tier, the dataset keeps the list itself.
+  expect_identical(ds$metadata$dataset_options$include_invalid_patients,
+                   "exception_list_applied")
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_department       = "full",
+    include_invalid_patients = exceptions |>
+      dplyr::mutate(DEPARTMENT_CODE = character())))
   expect_true(is.data.frame(ds$metadata$dataset_options$include_invalid_patients))
 
   # The no-patient tier echoes the marker too, not the list: the scrub that

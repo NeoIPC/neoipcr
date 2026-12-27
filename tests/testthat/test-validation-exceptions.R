@@ -212,23 +212,157 @@ test_that("read_validation_exceptions keeps the columns of a file without record
   expect_equal(nrow(neoipcr::resolve_validation_exceptions(ds, ex)), 0L)
 })
 
-test_that("read_validation_exceptions names a value that does not parse", {
+test_that("read_validation_exceptions names the column and the line of a value that does not parse, not the value", {
+  # In a list whose columns are shifted, the value is a patient's id.
+  refusal <- function(rows) {
+    cnd <- rlang::catch_cnd(neoipcr::read_validation_exceptions(write_exception_csv(rows)))
+    expect_true(inherits(cnd, "neoipcr_invalid_exception_list"))
+    conditionMessage(cnd)
+  }
   bad_date <- exception_rows()
-  bad_date$EVENT_DATE[2] <- "06.01.2024"
-  cnd <- rlang::catch_cnd(neoipcr::read_validation_exceptions(write_exception_csv(bad_date)))
-  expect_true(inherits(cnd, "neoipcr_invalid_exception_list"))
-  expect_match(conditionMessage(cnd), "EVENT_DATE.*06\\.01\\.2024")
-  expect_match(conditionMessage(cnd), "holds 1 value that cannot be read as a date")
+  bad_date$EVENT_DATE[2] <- "PAT_1"
+  message <- refusal(bad_date)
+  expect_match(message, "`EVENT_DATE` holds 1 value that cannot be read as a date.", fixed = TRUE)
+  expect_match(message, "See line 3 of the file.", fixed = TRUE)
+  expect_no_match(message, "PAT_1", fixed = TRUE)
+  bad_date$ENROLMENT_DATE <- "PAT_1"
+  message <- refusal(bad_date)
+  expect_match(message, "`ENROLMENT_DATE` holds 2 values that cannot be read as a date.", fixed = TRUE)
+  expect_match(message, "The first is on line 2 of the file.", fixed = TRUE)
+  expect_no_match(message, "PAT_1", fixed = TRUE)
+
   bad_rule <- exception_rows()
-  bad_rule$RULE_ID[1] <- "three"
-  cnd <- rlang::catch_cnd(neoipcr::read_validation_exceptions(write_exception_csv(bad_rule)))
-  expect_true(inherits(cnd, "neoipcr_invalid_exception_list"))
-  expect_match(conditionMessage(cnd), "RULE_ID.*three")
-  expect_match(conditionMessage(cnd), "holds 1 value that cannot be read as a whole number")
-  # The count is the number of values that do not parse, in the plural from two.
-  bad_rule$RULE_ID[2] <- "twelve"
-  cnd <- rlang::catch_cnd(neoipcr::read_validation_exceptions(write_exception_csv(bad_rule)))
-  expect_match(conditionMessage(cnd), "holds 2 values that cannot be read as a whole number: three, twelve")
+  bad_rule$RULE_ID[2] <- "PAT_1"
+  message <- refusal(bad_rule)
+  expect_match(message, "`RULE_ID` holds 1 value that cannot be read as a whole number.", fixed = TRUE)
+  expect_match(message, "See line 3 of the file.", fixed = TRUE)
+  expect_no_match(message, "PAT_1", fixed = TRUE)
+  bad_rule$RULE_ID[1] <- "PAT_1"
+  message <- refusal(bad_rule)
+  expect_match(message, "`RULE_ID` holds 2 values that cannot be read as a whole number.", fixed = TRUE)
+  expect_match(message, "The first is on line 2 of the file.", fixed = TRUE)
+  expect_no_match(message, "PAT_1", fixed = TRUE)
+
+  # A patient's id can be a number too, which names no rule.
+  no_rule <- exception_rows()
+  no_rule$RULE_ID[2] <- "4711"
+  message <- refusal(no_rule)
+  expect_match(message, "`RULE_ID` holds 1 rule id that does not exist.", fixed = TRUE)
+  expect_match(message, "See line 3 of the file.", fixed = TRUE)
+  expect_no_match(message, "4711", fixed = TRUE)
+  no_rule$RULE_ID[1] <- "4711"
+  message <- refusal(no_rule)
+  expect_match(message, "`RULE_ID` holds 2 rule ids that do not exist.", fixed = TRUE)
+  expect_match(message, "The first is on line 2 of the file.", fixed = TRUE)
+  expect_no_match(message, "4711", fixed = TRUE)
+})
+
+# The refusal of the exception list of the lines `...`.
+refusal_of_lines <- function(...) {
+  path <- withr::local_tempfile(fileext = ".csv")
+  writeBin(charToRaw(paste0(paste(c(...), collapse = "\n"), "\n")), path)
+  conditionMessage(expect_error(
+    neoipcr::read_validation_exceptions(path), class = "neoipcr_invalid_exception_list"))
+}
+commented_header <- "RULE_ID,NEOIPC_PATIENT_ID,ENROLMENT_DATE,EVENT_TYPE,EVENT_DATE,COMMENT"
+
+test_that("read_validation_exceptions counts the lines of the file as an editor does", {
+  # readr leaves out a line without content, before the header too.
+  expect_match(
+    refusal_of_lines("", commented_header, "3,PAT_1,2024-01-01,,,", "", "  ", "x,PAT_1,2024-01-01,,,"),
+    "See line 6 of the file.", fixed = TRUE)
+  # The line of a row with the wrong number of fields is counted alike.
+  expect_match(refusal_of_lines(commented_header, "", "3,PAT_1,2024-01-01"),
+               "Line 3 has 3 fields where the header has 6 columns.", fixed = TRUE)
+})
+
+test_that("read_validation_exceptions reads the last row whatever ends the lines and whether the last one is ended", {
+  # Excel's "CSV (Macintosh)" ends the lines in CR alone. Without the end of
+  # the last line, readr leaves a short last row out and says of no last row
+  # that it does not fit.
+  good <- "3,PAT_1,2024-01-01,,,"
+  for (eol in c("\n", "\r\n", "\r")) for (ended in c(TRUE, FALSE)) {
+    label <- paste("lines ended by", encodeString(eol),
+                   if (ended) "with" else "without", "the last end")
+    read_lines_of <- function(...) {
+      path <- withr::local_tempfile(fileext = ".csv")
+      writeBin(charToRaw(paste0(paste(c(...), collapse = eol), if (ended) eol)), path)
+      tryCatch(neoipcr::read_validation_exceptions(path), error = identity)
+    }
+    expect_identical(
+      read_lines_of(commented_header, good, "12,PAT_2,2024-01-01,BSI,2024-01-06,")$NEOIPC_PATIENT_ID,
+      c("PAT_1", "PAT_2"), label = label)
+    # An empty line and spaces are no row.
+    expect_identical(
+      read_lines_of(commented_header, "", good, "", "  ")$NEOIPC_PATIENT_ID,
+      "PAT_1", label = label)
+    # A cell's own line end can be an LF, whatever ends the lines.
+    expect_identical(
+      read_lines_of(commented_header, paste0(good, "\"reviewed\ntwice\""), good)$COMMENT,
+      c("reviewed\ntwice", NA), label = label)
+    for (fields in c(3L, 7L)) {
+      bad <- paste0("3,PAT_1,2024-01-01", strrep(",", fields - 3L))
+      cnd <- read_lines_of(commented_header, "", good, bad)
+      expect_s3_class(cnd, "neoipcr_invalid_exception_list")
+      expect_match(conditionMessage(cnd),
+                   sprintf("Line 4 has %d fields where the header has 6 columns.", fields),
+                   fixed = TRUE, label = label)
+    }
+  }
+})
+
+test_that("read_validation_exceptions leaves no copy of the list behind", {
+  # Read lazily, a file stays open on Windows, which then keeps it.
+  withr::local_options(readr.read_lazy = TRUE)
+  path <- withr::local_tempfile(fileext = ".csv")
+  writeBin(charToRaw(paste0(commented_header, "\n3,PAT_1,2024-01-01,,,\nx,PAT_1,2024-01-01,,,")), path)
+  before <- list.files(tempdir(), all.files = TRUE)
+  expect_error(neoipcr::read_validation_exceptions(path), class = "neoipcr_invalid_exception_list")
+  expect_setequal(list.files(tempdir(), all.files = TRUE), before)
+})
+
+test_that("read_validation_exceptions names the right line beside stray quotation marks", {
+  # A quotation mark inside a field that opens with none belongs to its text,
+  # and two such marks enclose no field over the lines between them.
+  marked <- rep("3,PAT_1,2024-01-01,,,a 5\" tube", 2L)
+  good <- rep("3,PAT_1,2024-01-01,,,", 2L)
+  for (n_marked in 1:2) for (after in list(character(), good)) {
+    line <- n_marked + 2L
+    refuse <- \(bad) refusal_of_lines(commented_header, marked[seq_len(n_marked)], bad, after)
+    label <- paste(n_marked, "marks and", length(after), "rows after")
+    expect_match(refuse("99,PAT_1,2024-01-01,,,"), sprintf("See line %d of the file.", line),
+                 fixed = TRUE, label = label)
+    expect_match(refuse("x,PAT_1,2024-01-01,,,"), sprintf("See line %d of the file.", line),
+                 fixed = TRUE, label = label)
+    expect_match(refuse("3,PAT_1,2024-01-01"), sprintf("Line %d has 3 fields", line),
+                 fixed = TRUE, label = label)
+  }
+})
+
+test_that("read_validation_exceptions names the record where a quoted field spans lines", {
+  # The lines do not tell then on which one a record begins.
+  spanning <- "3,PAT_1,2024-01-01,,,\"reviewed\n\ntwice\""
+  expect_match(refusal_of_lines(commented_header, spanning, "x,PAT_1,2024-01-01,,,"),
+               "See record 2 of the file, not counting the header.", fixed = TRUE)
+  expect_match(refusal_of_lines(commented_header, spanning, rep("x,PAT_1,2024-01-01,,,", 2L)),
+               "The first is record 2 of the file, not counting the header.", fixed = TRUE)
+  expect_match(
+    refusal_of_lines(commented_header, spanning, "3,PAT_1,2024-01-01"),
+    "Record 2, not counting the header, has 3 fields where the header has 6 columns.",
+    fixed = TRUE)
+})
+
+test_that("read_validation_exceptions says nothing of the values of a list without its header", {
+  # The first record stands in the header's place, and its empty fields would
+  # have readr report the names it gives them, beside the values it keeps.
+  path <- withr::local_tempfile(fileext = ".csv")
+  writeBin(charToRaw("3,DEPT_1,PAT_7,2024-01-01,,\n3,DEPT_1,PAT_8,2024-01-01,,\n"), path)
+  cnd <- NULL
+  expect_no_message(expect_no_warning(
+    cnd <- tryCatch(neoipcr::read_validation_exceptions(path), error = identity)))
+  expect_s3_class(cnd, "neoipcr_invalid_exception_list")
+  expect_match(conditionMessage(cnd), "Missing columns: RULE_ID,", fixed = TRUE)
+  expect_no_match(conditionMessage(cnd), "PAT_|DEPT_")
 })
 
 test_that("read_validation_exceptions refuses a rule id no rule carries", {
@@ -236,7 +370,7 @@ test_that("read_validation_exceptions refuses a rule id no rule carries", {
   rows$RULE_ID[1] <- "99"
   expect_error(
     neoipcr::read_validation_exceptions(write_exception_csv(rows)),
-    regexp = "99",
+    regexp = "RULE_ID",
     class = "neoipcr_invalid_exception_list")
   rows$RULE_ID[1] <- ""
   expect_error(
@@ -723,11 +857,13 @@ test_that("resolve_validation_exceptions checks the list's shape", {
     class = "neoipcr_invalid_exception_list")
   # A rule id that names no rule, or is not a whole number, is refused as
   # `validate(rules =)` refuses it, rather than exempting nothing in silence.
-  expect_error(
+  # The refusal names the record, not the number, which can be a patient's id.
+  refusal <- conditionMessage(expect_error(
     neoipcr::resolve_validation_exceptions(
-      resolvable_ds(), written_exceptions() |> dplyr::mutate(RULE_ID = c(3L, 99L, 1L))),
-    regexp = "99",
-    class = "neoipcr_invalid_exception_list")
+      resolvable_ds(), written_exceptions() |> dplyr::mutate(RULE_ID = c(3L, 4711L, 4712L))),
+    class = "neoipcr_invalid_exception_list"))
+  expect_match(refusal, "`RULE_ID` names a rule that does not exist, first on record 2", fixed = TRUE)
+  expect_no_match(refusal, "471")
   expect_error(
     neoipcr::resolve_validation_exceptions(
       resolvable_ds(), written_exceptions() |> dplyr::mutate(RULE_ID = c(3, 1.5, 1))),

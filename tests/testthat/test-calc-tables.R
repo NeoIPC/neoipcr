@@ -1004,6 +1004,10 @@ test_that("a stay without a department stands in none of the build's department 
   # enrolment more than the same dataset without the stay.
   expect_identical(ref$n_patients$total, ref_without$n_patients$total + 1L)
   expect_identical(ref$n_enrollments$total, ref_without$n_enrollments$total + 1L)
+  # A dataset of departments of its own counts them alike.
+  own <- calculate_department_data(with, use_cache = FALSE)
+  expect_identical(own$n_departments, 3L)
+  expect_equal(own$n_enrollments$total, ref$n_enrollments$total)
 })
 
 test_that("a procedure on a form not yet completed on a stay without a department stands in none of the build's surgical department counts", {

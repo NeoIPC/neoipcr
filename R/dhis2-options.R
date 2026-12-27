@@ -68,7 +68,9 @@
 #' @param country_filter ISO 3166 country codes	of the countries the enrolling
 #'  departments are located in to include into the dataset.
 #' @param department_filter NeoIPC department codes of the departments to
-#'  include into the dataset.
+#'  include into the dataset. The returned dataset names them in its options
+#'  (`metadata$dataset_options`) at every department tier, `"pseudo"`
+#'  included.
 #' @param trial_filter Codes of the NeoIPC trials whose departments to
 #'  include into the dataset: a department stays when it takes part in at
 #'  least one of them, and with it its patients, enrollments and events.
@@ -298,7 +300,10 @@
 #'  department codes only at the full department tier, so resolving the same
 #'  list on it with [resolve_validation_exceptions()] needs
 #'  `include_patient = "full"`, and `include_department = "full"` when more
-#'  than one department was imported. The import itself resolves a list at
+#'  than one department was imported. For the same reason, the options of the
+#'  returned dataset (`metadata$dataset_options`) keep the list only where both
+#'  tiers are `"full"`, and hold `"exception_list_applied"` in its place
+#'  elsewhere. The import itself resolves a list at
 #'  every tier its validation pass runs at, since it reads for the pass what
 #'  the list matches on; an import that keeps every patient unvalidated
 #'  (`include_invalid_patients = TRUE`) runs no pass and resolves no list. An

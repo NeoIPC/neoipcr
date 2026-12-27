@@ -324,6 +324,80 @@ test_that("the floor counts only departments with a stay that ended", {
     closed, neoipcr:::.reference_editions[["500–999 g"]]))
 })
 
+test_that("a stay without a department counts as none towards the floor", {
+  five <- make_row_test_ds(1:5, birth_weights = rep(700L, 5))
+  four <- without_department(five, 5L)
+  for (bounds in list(NULL, neoipcr:::.reference_editions[["500–999 g"]])) {
+    expect_true(neoipcr:::.edition_is_published(five, bounds))
+    expect_false(neoipcr:::.edition_is_published(four, bounds))
+  }
+})
+
+test_that("a stay without a department stands as none in the rules that withhold", {
+  # In each case department 7 is the third that a rule needs. Known, it lets
+  # both reports print; as stays without a department, it does not, and the
+  # smaller report, 500–999 g, withholds.
+  prints <- c("500–999 g" = FALSE, "1000–1499 g" = FALSE)
+  withholds <- c("500–999 g" = TRUE, "1000–1499 g" = FALSE)
+  expect_third_department <- function(x, decide) {
+    expect_identical(decide(x), prints)
+    expect_identical(decide(without_department(x, 7L)), withholds)
+  }
+
+  # The counts: the rest holds departments 1, 2, and 7.
+  expect_third_department(
+    make_row_test_ds(c(1:5, 1:6, 1L, 2L, 7L),
+                     c(rep(700L, 5), rep(1200L, 6), rep(300L, 3))),
+    \(x) neoipcr:::.counts_withheld_decisions(x, "birth_weight"))
+
+  # A figure: of the 6 departments of 500–999 g, 1, 2, and 7 record a
+  # gestational age.
+  within_part <- c(1:5, 7L, 1:6, 1:3)
+  weights <- c(rep(700L, 6), rep(1200L, 6), rep(300L, 3))
+  figure <- make_row_test_ds(within_part, weights)
+  figure$patients$total_gestation_days[3:5] <- NA_integer_
+  figure$patients$gest_age[3:5] <- NA_character_
+  expect_third_department(
+    figure,
+    \(x) neoipcr:::.figure_withheld_decisions(
+      x, "birth_weight", "gestational_age", prints))
+
+  # A row over patient-days, and a device: there, 1, 2, and 7 hold the days.
+  held <- c(5L, 5L, 0L, 0L, 0L, 5L, rep(5L, 9))
+  expect_third_department(
+    make_row_test_ds(within_part, weights, days = held),
+    \(x) neoipcr:::.row_withheld_decisions(
+      x, "birth_weight", "patient_days", prints))
+  device <- make_row_test_ds(within_part, weights,
+                             end_data_overrides = list(cvc_days = held))
+  for (answer in c("whole", "exposure"))
+    expect_third_department(
+      device,
+      \(x) neoipcr:::.unit_withheld_decisions(
+        x, "birth_weight", "cvc", prints)[[answer]])
+})
+
+test_that("a rest whose days no known department holds draws a further report in", {
+  # The rest's only days are those of the stays without a department: they show
+  # that it holds some, and no department that could stand for them.
+  departments <- c(1:5, 1:6, 1:3, 7L)
+  weights <- c(rep(700L, 5), rep(1200L, 6), rep(300L, 4))
+  held <- c(rep(5L, 11), 0L, 0L, 0L, 5L)
+  prints <- c("500–999 g" = FALSE, "1000–1499 g" = FALSE)
+  withholds <- c("500–999 g" = TRUE, "1000–1499 g" = FALSE)
+  row <- without_department(
+    make_row_test_ds(departments, weights, days = held), 7L)
+  expect_identical(
+    neoipcr:::.row_withheld_decisions(
+      row, "birth_weight", "patient_days", prints), withholds)
+  device <- without_department(
+    make_row_test_ds(departments, weights,
+                     end_data_overrides = list(cvc_days = held)), 7L)
+  expect_identical(
+    neoipcr:::.unit_withheld_decisions(
+      device, "birth_weight", "cvc", prints)$whole, withholds)
+})
+
 # The counts' joint rule of API-DESIGN.md §13.11.2: the overall report's
 # counts less the printed parts' give back the parts that do not print them,
 # the rest always among them, and with an empty rest a withheld report's, so

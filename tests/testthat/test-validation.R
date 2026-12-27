@@ -515,7 +515,7 @@ test_that("validate checks a key-form list as it checks the written form", {
   expect_error(
     neoipcr::validate(ds, rules = 3L,
       exceptions = tibble::tibble(rule_id = 99L, enrollment_key = 1L)),
-    regexp = "99",
+    regexp = "`rule_id` names a rule that does not exist, first on record 1",
     class = "neoipcr_invalid_exception_list")
   expect_error(
     neoipcr::validate(ds, rules = 3L,

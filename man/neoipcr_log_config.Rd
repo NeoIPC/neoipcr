@@ -11,7 +11,10 @@ neoipcr_log_config(verbosity = NULL)
 (mapped to logger thresholds \code{WARN}, \code{INFO}, \code{DEBUG}, \code{TRACE}). When
 \code{NULL} (the default) the level is read from the \code{NEOIPC_LOG_LEVEL}
 environment variable, falling back to \code{"normal"}. neoipcr's per-request
-query trace is emitted at \code{DEBUG}, so \code{"verbose"} or \code{"debug"} reveals it.}
+query trace is emitted at \code{DEBUG}, so \code{"verbose"} or \code{"debug"} reveals it.
+The trace holds the address of every request, but no id of a patient, an
+enrolment, or an event: where a request names enrolments, as with a
+\code{department_filter} or a \code{trial_filter}, it holds their number.}
 }
 \value{
 The applied logger threshold, invisibly.

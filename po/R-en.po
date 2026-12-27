@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-27 11:42+0100\n"
+"POT-Creation-Date: 2026-12-27 18:10+0100\n"
 "PO-Revision-Date: 2025-05-27 16:56+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -22,344 +22,344 @@ msgid ""
 "from the patient records on every run."
 msgstr ""
 
-#: R/calc-api.R:941
+#: R/calc-api.R:940
 msgid "No dataset to benchmark: pass at least one calculated dataset."
 msgstr ""
 
-#: R/calc-api.R:980
+#: R/calc-api.R:979
 msgid "an unnamed dataset"
 msgstr ""
 
-#: R/calc-api.R:983
+#: R/calc-api.R:982
 msgid ""
 "The datasets given to `get_benchmark_data()` were calculated at different "
 "sparse-data thresholds (%s)."
 msgstr ""
 
-#: R/calc-api.R:987
+#: R/calc-api.R:986
 msgid ""
 "Give it datasets calculated at one `sparse_threshold`, so every figure is "
 "flagged against the same one."
 msgstr ""
 
-#: R/calc-api.R:1087
+#: R/calc-api.R:1086
 msgid ""
 "A dataset carrying withheld marks or contributors must be named: the "
 "benchmark carries them under the dataset's name, and the empty name hides "
 "them from every reader."
 msgstr ""
 
-#: R/calc-api.R:2146 R/calc-api.R:2184
+#: R/calc-api.R:2145 R/calc-api.R:2183
 msgid "The benchmark still holds a value for the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:2148
+#: R/calc-api.R:2147
 msgid ""
 "The carried contributors frame still holds a marked count; it must stay "
 "missing."
 msgstr ""
 
-#: R/calc-api.R:2186
+#: R/calc-api.R:2185
 msgid "The join filled a blanked withheld cell; it must stay missing."
 msgstr ""
 
-#: R/calc-api.R:2211
+#: R/calc-api.R:2210
 msgid "Procedure category"
 msgstr ""
 
-#: R/calc-api.R:2211
+#: R/calc-api.R:2210
 msgid "Patients"
 msgstr ""
 
-#: R/calc-api.R:2211
+#: R/calc-api.R:2210
 msgid "Patients operated on"
 msgstr ""
 
-#: R/calc-api.R:2212
+#: R/calc-api.R:2211
 msgid "Operations"
 msgstr ""
 
-#: R/calc-api.R:2212
+#: R/calc-api.R:2211
 msgid "Patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:2213
+#: R/calc-api.R:2212
 msgid "Operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:2214
+#: R/calc-api.R:2213
 msgid "Q1 patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:2214
+#: R/calc-api.R:2213
 msgid "Q2 patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:2215
+#: R/calc-api.R:2214
 msgid "Q3 patients operated on (%)"
 msgstr ""
 
-#: R/calc-api.R:2216
+#: R/calc-api.R:2215
 msgid "Q1 operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:2217
+#: R/calc-api.R:2216
 msgid "Q2 operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:2218
+#: R/calc-api.R:2217
 msgid "Q3 operations per patient operated on"
 msgstr ""
 
-#: R/calc-api.R:2397
+#: R/calc-api.R:2396
 msgid "%s is not a figure, table, or count and cannot be withheld."
 msgstr ""
 
-#: R/calc-api.R:2400
+#: R/calc-api.R:2399
 msgid "The calculated dataset has no slot %s."
 msgstr ""
 
-#: R/calc-api.R:2414
+#: R/calc-api.R:2413
 msgid "%s has no measure %s."
 msgstr ""
 
-#: R/calc-api.R:2420
+#: R/calc-api.R:2419
 msgid "A withheld coordinate of %s must name its row by key columns among %s."
 msgstr ""
 
-#: R/calc-api.R:2445 R/calc-api.R:2451
+#: R/calc-api.R:2444 R/calc-api.R:2450
 msgid "The withheld coordinate of %s names no row of that slot."
 msgstr ""
 
-#: R/calc-api.R:2472
+#: R/calc-api.R:2471
 msgid "%s has no part %s."
 msgstr ""
 
-#: R/calc-api.R:2478
+#: R/calc-api.R:2477
 msgid "A withheld coordinate of %s names its rows by key columns among %s."
 msgstr ""
 
-#: R/calc-api.R:2491
+#: R/calc-api.R:2490
 msgid "The withheld coordinate of %s names no row of that figure."
 msgstr ""
 
-#: R/calc-api.R:2502
+#: R/calc-api.R:2501
 msgid "%s has no rows to key a withheld cell by."
 msgstr ""
 
-#: R/calc-api.R:2507
+#: R/calc-api.R:2506
 msgid "%s holds a single count; it has no part %s."
 msgstr ""
 
-#: R/calc-api.R:2540
+#: R/calc-api.R:2539
 msgid ""
 "The withheld overall SSI cell cannot follow a mark of the infectious-agent "
 "tables."
 msgstr ""
 
-#: R/calc-api.R:2541
+#: R/calc-api.R:2540
 msgid ""
 "Withhold the overall cell first and place the marks of those tables after it."
 msgstr ""
 
-#: R/calc-api.R:3114 R/infectious-agents.R:43
+#: R/calc-api.R:3113 R/infectious-agents.R:43
 msgid "Not in the list: %s."
 msgstr ""
 
-#: R/calc-api.R:3115
+#: R/calc-api.R:3114
 msgid ""
 "The infectious-agent tables count such a code in their Totals only, and no "
 "resistance category applies to it."
 msgstr ""
 
-#: R/calc-api.R:3329
+#: R/calc-api.R:3328
 msgid "the unnamed dataset"
 msgstr ""
 
-#: R/calc-api.R:3332
+#: R/calc-api.R:3331
 msgid "Left empty for %s: %s."
 msgstr ""
 
-#: R/calc-api.R:3340
+#: R/calc-api.R:3339
 msgid ""
 "%s was calculated before calculated datasets carried the versions of their "
 "rate definitions; calculate it again from its raw dataset to compare it."
 msgstr ""
 
-#: R/calc-api.R:3351
+#: R/calc-api.R:3350
 msgid ""
 "Each such table keeps the rows of the datasets joined into it; a figure "
 "takes no rows from a dataset for which it is left empty, and any other such "
 "table leaves that dataset's columns empty."
 msgstr ""
 
-#: R/calc-api.R:3990
+#: R/calc-api.R:3989
 msgid "A withheld coordinate's `%s` must be one string, not nothing."
 msgstr ""
 
-#: R/calc-api.R:3992
+#: R/calc-api.R:3991
 msgid "A withheld coordinate's `%s` must be one string, not a vector."
 msgstr ""
 
-#: R/calc-api.R:4007
+#: R/calc-api.R:4006
 msgid "Every `keys` element must name its key column, or `keys` must be empty."
 msgstr ""
 
-#: R/calc-api.R:4011
+#: R/calc-api.R:4010
 msgid "Each key column may be named once in `keys`."
 msgstr ""
 
-#: R/calc-api.R:4036
+#: R/calc-api.R:4035
 msgid "A withheld key value must be character, not %s."
 msgstr ""
 
-#: R/calc-api.R:4865
+#: R/calc-api.R:4864
 msgid ""
 "The withheld index is malformed: it is not the index the package writes."
 msgstr ""
 
-#: R/calc-api.R:4867 R/calc-api.R:4925
+#: R/calc-api.R:4866 R/calc-api.R:4924
 msgid "It is not a data frame."
 msgstr ""
 
-#: R/calc-api.R:4869 R/calc-api.R:4927
+#: R/calc-api.R:4868 R/calc-api.R:4926
 msgid "It has the columns %s."
 msgstr ""
 
-#: R/calc-api.R:4872
+#: R/calc-api.R:4871
 msgid "Its `table` or `part` column is not character."
 msgstr ""
 
-#: R/calc-api.R:4874
+#: R/calc-api.R:4873
 msgid "Its `key_column` or `key_value` column holds no names."
 msgstr ""
 
-#: R/calc-api.R:4875
+#: R/calc-api.R:4874
 msgid "A withheld index has %s."
 msgstr ""
 
-#: R/calc-api.R:4880
+#: R/calc-api.R:4879
 msgid ""
 "The withheld index is malformed: a marked cell has no coordinate, table, or "
 "part."
 msgstr ""
 
-#: R/calc-api.R:4881
+#: R/calc-api.R:4880
 msgid "A row is missing `cell`, `table`, or `part`."
 msgstr ""
 
-#: R/calc-api.R:4882
+#: R/calc-api.R:4881
 msgid ""
 "`withheld_mark()` records all three, so a stored index that lost one was "
 "edited or damaged after it was written."
 msgstr ""
 
-#: R/calc-api.R:4923
+#: R/calc-api.R:4922
 msgid ""
 "The contributors slot is malformed: it is not the slot the package writes."
 msgstr ""
 
-#: R/calc-api.R:4930
+#: R/calc-api.R:4929
 msgid "Its `table` column is not character."
 msgstr ""
 
-#: R/calc-api.R:4932
+#: R/calc-api.R:4931
 msgid "Its `abr` or `row` column holds no names."
 msgstr ""
 
-#: R/calc-api.R:4933
+#: R/calc-api.R:4932
 msgid "A `table_contributors` slot has %s."
 msgstr ""
 
-#: R/calc-api.R:4938
+#: R/calc-api.R:4937
 msgid "The contributors slot is malformed: an entry names no table."
 msgstr ""
 
-#: R/calc-api.R:4939
+#: R/calc-api.R:4938
 msgid "A row is missing `table`."
 msgstr ""
 
-#: R/calc-api.R:4940
+#: R/calc-api.R:4939
 msgid ""
 "The package writes the table name on every entry, so a stored slot whose row "
 "lost one was edited or damaged after it was written."
 msgstr ""
 
-#: R/calc-api.R:4975
+#: R/calc-api.R:4974
 msgid "The withheld index records a removal of %s under keys."
 msgstr ""
 
-#: R/calc-api.R:4977
+#: R/calc-api.R:4976
 msgid ""
 "A removal's coordinate stands under no keys; keys on one would name the "
 "withheld infectious agents. Drop the coordinate."
 msgstr ""
 
-#: R/calc-api.R:5019
+#: R/calc-api.R:5018
 msgid ""
 "The calculated dataset holds a row of %s whose counts of the other infection "
 "types all stand at 0, under a withheld removal: such a row states a withheld "
 "SSI through its presence."
 msgstr ""
 
-#: R/calc-api.R:5021
+#: R/calc-api.R:5020
 msgid ""
 "Drop the rows of that table whose counts of the other infection types all "
 "stand at 0, or recalculate the dataset with `withhold_cells()`."
 msgstr ""
 
-#: R/calc-api.R:5029
+#: R/calc-api.R:5028
 msgid ""
 "The calculated dataset still holds a row removed under the withheld "
 "coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:5031
+#: R/calc-api.R:5030
 msgid ""
 "Drop the rows the withheld index records as removed from the dataset's "
 "tables, or recalculate the dataset with `withhold_cells()`."
 msgstr ""
 
-#: R/calc-api.R:5059
+#: R/calc-api.R:5058
 msgid ""
 "The calculated dataset still holds a value under the withheld coordinate %s."
 msgstr ""
 
-#: R/calc-api.R:5061
+#: R/calc-api.R:5060
 msgid ""
 "Drop the stale coordinate from the dataset's `withheld` index, or "
 "recalculate the dataset and blank the cell with `withhold_cells()`."
 msgstr ""
 
-#: R/calc-api.R:5070
+#: R/calc-api.R:5069
 msgid "The withheld coordinate of %s leaves %s holding a number."
 msgstr ""
 
-#: R/calc-api.R:5073
+#: R/calc-api.R:5072
 msgid ""
 "The number of patients less this count is the number of records in the "
 "withheld figure. Recalculate the dataset and blank the figure with "
 "`withhold_cells()`, which blanks the count too."
 msgstr ""
 
-#: R/calc-api.R:5101
+#: R/calc-api.R:5100
 msgid ""
 "The withheld coordinate of %s cannot be checked against the dataset's "
 "`table_contributors` entries: the table carries no %s column to name its row."
 msgstr ""
 
-#: R/calc-api.R:5104
+#: R/calc-api.R:5103
 msgid ""
 "Recalculate the dataset, or drop the stale coordinate from the dataset's "
 "`withheld` index."
 msgstr ""
 
-#: R/calc-api.R:5116
+#: R/calc-api.R:5115
 msgid ""
 "The withheld coordinate of %s leaves its contributors entry holding a number."
 msgstr ""
 
-#: R/calc-api.R:5118
+#: R/calc-api.R:5117
 msgid ""
 "A whole-row or whole-table mark reaches the dataset's `table_contributors` "
 "entries; drop the stale coordinate from the dataset's `withheld` index, or "
@@ -505,36 +505,8 @@ msgstr ""
 msgid "%s must be <= %s."
 msgstr ""
 
-#: R/ci.R:227 R/ci.R:1227
+#: R/ci.R:1079
 msgid "%s and %s must have the same length."
-msgstr ""
-
-#: R/ci.R:231
-msgid "%s must be a vector of whole numbers (%s allowed)."
-msgstr ""
-
-#: R/ci.R:235
-msgid "%s must be a numeric vector (%s allowed)."
-msgstr ""
-
-#: R/ci.R:246
-msgid "%s must be non-negative."
-msgstr ""
-
-#: R/ci.R:249
-msgid "%s must be strictly positive."
-msgstr ""
-
-#: R/ci.R:252
-msgid "%s must be <= %s for binomial type."
-msgstr ""
-
-#: R/ci.R:257
-msgid "%s must be whole numbers for binomial type."
-msgstr ""
-
-#: R/ci.R:258
-msgid "%s is the trial count %s; non-integer values would be coerced by %s."
 msgstr ""
 
 #: R/dhis2-connect.R:31
@@ -745,7 +717,7 @@ msgstr ""
 msgid "DHIS2 %s (%s) could not be performed: %s"
 msgstr ""
 
-#: R/dhis2-metadata.R:104 R/import-dhis2.R:448
+#: R/dhis2-metadata.R:104 R/import-dhis2.R:466
 msgid "unknown"
 msgstr ""
 
@@ -753,64 +725,78 @@ msgstr ""
 msgid "DHIS2 %s (%s) returned HTTP %s."
 msgstr ""
 
-#: R/dhis2-metadata.R:150
+#: R/dhis2-metadata.R:120
+msgid "DHIS2 %s returned an empty response (HTTP %d)."
+msgstr ""
+
+#: R/dhis2-metadata.R:127
+msgid ""
+"DHIS2 %s returned a response that is not JSON (HTTP %d, content type %s)."
+msgstr ""
+
+#: R/dhis2-metadata.R:133
+msgid ""
+"DHIS2 %s returned a JSON response that does not parse (HTTP %d, %d bytes)."
+msgstr ""
+
+#: R/dhis2-metadata.R:178
 msgid "the %s test-unit lookup for capture unit %s"
 msgstr ""
 
-#: R/dhis2-metadata.R:556
+#: R/dhis2-metadata.R:585
 msgid "Invalid DHIS2 metadata. The %s tracked-entity type is missing."
 msgstr ""
 
-#: R/dhis2-options.R:461
+#: R/dhis2-options.R:466
 msgid "`%s` must be a whole number or `NULL`, not a character `NA`."
 msgstr ""
 
-#: R/dhis2-options.R:469
+#: R/dhis2-options.R:474
 msgid "`%s` must be a whole number or `NULL`, not the string \"%s\"."
 msgstr ""
 
-#: R/dhis2-options.R:498
+#: R/dhis2-options.R:503
 msgid "`birth_weight_from` must not be above `birth_weight_to`."
 msgstr ""
 
-#: R/dhis2-options.R:502
+#: R/dhis2-options.R:507
 msgid "`gestational_age_from` must not be above `gestational_age_to`."
 msgstr ""
 
-#: R/dhis2-options.R:534
+#: R/dhis2-options.R:539
 msgid ""
 "`patient_columns` cannot select \"id\" at the pseudonymized patient tier."
 msgstr ""
 
-#: R/dhis2-options.R:535
+#: R/dhis2-options.R:540
 msgid ""
 "`include_patient` is \"pseudo\"; \"id\" names the patient's DHIS2 id, which "
 "only the \"full\" tier carries."
 msgstr ""
 
-#: R/dhis2-options.R:536
+#: R/dhis2-options.R:541
 msgid "Set %s, or drop \"id\" from %s."
 msgstr ""
 
-#: R/dhis2-options.R:573
+#: R/dhis2-options.R:578
 msgid "`%s` must be a date, a string written as YYYY-MM-DD, or `NULL`."
 msgstr ""
 
-#: R/dhis2-options.R:585
+#: R/dhis2-options.R:590
 msgid "`surveillance_end_from` must not be after `surveillance_end_to`."
 msgstr ""
 
-#: R/dhis2-options.R:596 R/dhis2-options.R:600 R/dhis2-options.R:604
+#: R/dhis2-options.R:601 R/dhis2-options.R:605 R/dhis2-options.R:609
 msgid ""
 "`%s` is \"pseudo\"; only the full tier carries its `deleted` flag, so a "
 "deleted record would stand as a live one."
 msgstr ""
 
-#: R/dhis2-options.R:608
+#: R/dhis2-options.R:613
 msgid "`include_deleted` is not available below the full tier."
 msgstr ""
 
-#: R/dhis2-options.R:611
+#: R/dhis2-options.R:616
 msgid "Set %s, or import every entity you keep at %s."
 msgstr ""
 
@@ -891,13 +877,13 @@ msgstr ""
 msgid "%s must be %s, %s, or a data frame of exception records."
 msgstr ""
 
-#: R/import-dhis2.R:221 R/validation-exceptions.R:287
+#: R/import-dhis2.R:221 R/validation-exceptions.R:363
 msgid ""
 "An exception list needs a department tier: its records are matched within "
 "their department."
 msgstr ""
 
-#: R/import-dhis2.R:222 R/import-dhis2.R:239 R/validation-exceptions.R:45
+#: R/import-dhis2.R:222 R/import-dhis2.R:239 R/validation-exceptions.R:47
 msgid "%s is \"%s\"."
 msgstr ""
 
@@ -911,11 +897,11 @@ msgid ""
 "record's department with its stay's."
 msgstr ""
 
-#: R/import-dhis2.R:262 R/validation-exceptions.R:296
+#: R/import-dhis2.R:262 R/validation-exceptions.R:372
 msgid "The exception list needs %s when more than one department is imported."
 msgstr ""
 
-#: R/import-dhis2.R:268 R/validation-exceptions.R:302
+#: R/import-dhis2.R:268 R/validation-exceptions.R:378
 msgid "Add the column, or narrow the import to one department with %s."
 msgstr ""
 
@@ -941,88 +927,88 @@ msgid ""
 "see."
 msgstr ""
 
-#: R/import-dhis2.R:450
+#: R/import-dhis2.R:468
 msgid ""
 "DHIS2 %s returned HTTP %s.\n"
 "Response body:\n"
 "%s"
 msgstr ""
 
-#: R/import-dhis2.R:1437
+#: R/import-dhis2.R:1444
 msgid "DHIS2 version %s is outside neoipcr's supported range."
 msgstr ""
 
-#: R/import-dhis2.R:1439
+#: R/import-dhis2.R:1446
 msgid "Supported DHIS2 lines: %s."
 msgstr ""
 
-#: R/import-dhis2.R:1442
+#: R/import-dhis2.R:1449
 msgid ""
 "Reading an unsupported server is unverified: it may fail outright, or return "
 "incomplete data without reporting an error."
 msgstr ""
 
-#: R/import-dhis2.R:1634 R/import-dhis2.R:1654
+#: R/import-dhis2.R:1641 R/import-dhis2.R:1661
 msgid "The import could not read the DHIS2 tracked-entity read limit."
 msgstr ""
 
-#: R/import-dhis2.R:1635
+#: R/import-dhis2.R:1642
 msgid ""
 "The read of the %s setting met HTTP 403, which DHIS2 itself does not answer "
 "for this setting; a proxy in front of it or a future build might answer it."
 msgstr ""
 
-#: R/import-dhis2.R:1637
+#: R/import-dhis2.R:1644
 msgid ""
 "An unpaged tracked-entity read cut off at the server's limit would go "
 "unnoticed."
 msgstr ""
 
-#: R/import-dhis2.R:1656
+#: R/import-dhis2.R:1663
 msgid "The read of the %s setting met %s."
 msgstr ""
 
-#: R/import-dhis2.R:1659
+#: R/import-dhis2.R:1666
 msgid "The answer to the %s setting held no whole number."
 msgstr ""
 
-#: R/import-dhis2.R:1661 R/import-dhis2.R:1692 R/import-dhis2.R:1701
+#: R/import-dhis2.R:1668 R/import-dhis2.R:1699 R/import-dhis2.R:1708
 msgid ""
 "The import cannot tell whether its tracked-entity read was cut off at the "
 "server's limit, and never imports one that may be truncated. Retry the "
 "import."
 msgstr ""
 
-#: R/import-dhis2.R:1689
+#: R/import-dhis2.R:1696
 msgid ""
 "The tracked-entity read returned exactly the server's limit of %s rows, and "
 "the verification read met %s."
 msgstr ""
 
-#: R/import-dhis2.R:1699
+#: R/import-dhis2.R:1706
 msgid ""
 "The tracked-entity read returned exactly the server's limit of %s rows, and "
 "the verification read answered with a body the check could not read."
 msgstr ""
 
-#: R/import-dhis2.R:1717
+#: R/import-dhis2.R:1724
 msgid ""
 "The DHIS2 answer to the tracked-entity limit probe carried no usable total."
 msgstr ""
 
-#: R/import-dhis2.R:1718
+#: R/import-dhis2.R:1725
 msgid ""
 "The check whether an unpaged tracked-entity read was cut off at the server's "
 "limit is skipped."
 msgstr ""
 
-#: R/import-dhis2.R:1724
+#: R/import-dhis2.R:1731
 msgid ""
 "The tracked-entity read returned exactly the server's limit of %s rows, but "
 "the server counts %s in the import's scope: the read is truncated."
 msgstr ""
 
-#: R/import-dhis2.R:1727
+#: R/import-dhis2.R:1734
 msgid ""
 "Raise the server's %s setting, or narrow the import, for instance with %s, "
 "and import again."
@@ -1324,172 +1310,176 @@ msgid ""
 "the dataset."
 msgstr ""
 
-#: R/validation-exceptions.R:44
+#: R/validation-exceptions.R:46
 msgid "The validation exception file does not exist."
 msgstr ""
 
-#: R/validation-exceptions.R:48
+#: R/validation-exceptions.R:50
 msgid "The validation exception file \"%s\" does not hold exception records."
 msgstr ""
 
-#: R/validation-exceptions.R:57
+#: R/validation-exceptions.R:59
 msgid "The file is not UTF-8 text."
 msgstr ""
 
-#: R/validation-exceptions.R:58
+#: R/validation-exceptions.R:60
 msgid "Save it as CSV in the UTF-8 encoding."
 msgstr ""
 
-#: R/validation-exceptions.R:81
+#: R/validation-exceptions.R:100
+msgid "Record %d, not counting the header, has %s where the header has %s."
+msgstr ""
+
+#: R/validation-exceptions.R:103
 msgid "Line %d has %s where the header has %s."
 msgstr ""
 
-#: R/validation-exceptions.R:89 R/validation-exceptions.R:355
+#: R/validation-exceptions.R:111 R/validation-exceptions.R:431
 msgid "Missing column: %s."
 msgstr ""
 
-#: R/validation-exceptions.R:91 R/validation-exceptions.R:357
+#: R/validation-exceptions.R:113 R/validation-exceptions.R:433
 msgid "Missing columns: %s."
 msgstr ""
 
-#: R/validation-exceptions.R:92 R/validation-exceptions.R:358
+#: R/validation-exceptions.R:114 R/validation-exceptions.R:434
 msgid ""
 "An exception record carries %s (and %s when more than one department is "
 "imported)."
 msgstr ""
 
-#: R/validation-exceptions.R:208
+#: R/validation-exceptions.R:284
 msgid ""
 "An exception list with department codes is narrowed to the dataset's "
 "departments by their codes, which this dataset does not carry."
 msgstr ""
 
-#: R/validation-exceptions.R:209 R/validation-exceptions.R:309
+#: R/validation-exceptions.R:285 R/validation-exceptions.R:385
 msgid "Import with %s."
 msgstr ""
 
-#: R/validation-exceptions.R:257 R/validation.R:566
+#: R/validation-exceptions.R:333 R/validation.R:566
 msgid "%s must be a data frame of exception records."
 msgstr ""
 
-#: R/validation-exceptions.R:271
+#: R/validation-exceptions.R:347
 msgid ""
 "An exception list is matched by patient id, which this dataset does not "
 "carry."
 msgstr ""
 
-#: R/validation-exceptions.R:272
+#: R/validation-exceptions.R:348
 msgid "Import with %s and %s in %s, or pass the list to the import as %s."
 msgstr ""
 
-#: R/validation-exceptions.R:288
+#: R/validation-exceptions.R:364
 msgid "This dataset carries no departments."
 msgstr ""
 
-#: R/validation-exceptions.R:289
+#: R/validation-exceptions.R:365
 msgid "Import with %s (one department) or %s."
 msgstr ""
 
-#: R/validation-exceptions.R:308
+#: R/validation-exceptions.R:384
 msgid ""
 "An exception list for more than one department is matched by department "
 "code, which this dataset does not carry."
 msgstr ""
 
-#: R/validation-exceptions.R:353 R/validation.R:732
+#: R/validation-exceptions.R:429 R/validation.R:732
 msgid "Got %s."
 msgstr ""
 
-#: R/validation-exceptions.R:365 R/validation-exceptions.R:367
+#: R/validation-exceptions.R:441 R/validation-exceptions.R:443
 msgid "%s is not a %s"
 msgstr ""
 
-#: R/validation-exceptions.R:370 R/validation-exceptions.R:374
+#: R/validation-exceptions.R:446 R/validation-exceptions.R:450
 msgid "%s is not %s"
 msgstr ""
 
-#: R/validation-exceptions.R:372
+#: R/validation-exceptions.R:448
 msgid "%s is empty on some record"
 msgstr ""
 
-#: R/validation-exceptions.R:377
+#: R/validation-exceptions.R:453
 msgid ""
 "%s is empty on some record (fill it on every record, or leave it empty "
 "throughout for a single-department list)"
 msgstr ""
 
-#: R/validation-exceptions.R:380
+#: R/validation-exceptions.R:456
 msgid "%s outside %s or %s"
 msgstr ""
 
-#: R/validation-exceptions.R:383
+#: R/validation-exceptions.R:459
 msgid ""
 "%s and %s not both set or both %s (an enrolment-level record has neither)"
 msgstr ""
 
-#: R/validation-exceptions.R:387
+#: R/validation-exceptions.R:463
 msgid "An exception list's columns must be of the types the records join on."
 msgstr ""
 
-#: R/validation-exceptions.R:394
+#: R/validation-exceptions.R:470
 msgid "An exception record is written at the level of the rule it names."
 msgstr ""
 
-#: R/validation-exceptions.R:396
+#: R/validation-exceptions.R:472
 msgid "The %s section of %s lists each rule's level and event types."
 msgstr ""
 
-#: R/validation-exceptions.R:436
+#: R/validation-exceptions.R:514
 msgid "`%s` is not %s"
 msgstr ""
 
-#: R/validation-exceptions.R:438
+#: R/validation-exceptions.R:516
 msgid "`%s` is empty or not a whole number on some record"
 msgstr ""
 
-#: R/validation-exceptions.R:440
-msgid "`%s` names rules that do not exist: %s"
+#: R/validation-exceptions.R:518
+msgid "`%s` names a rule that does not exist, first on record %d"
 msgstr ""
 
-#: R/validation-exceptions.R:474
+#: R/validation-exceptions.R:552
 msgid "rule %s concerns the patient alone: its records leave %s empty"
 msgstr ""
 
-#: R/validation-exceptions.R:476
+#: R/validation-exceptions.R:554
 msgid "rules %s concern the patient alone: their records leave %s empty"
 msgstr ""
 
-#: R/validation-exceptions.R:482
+#: R/validation-exceptions.R:560
 msgid "rule %s is recorded on the enrolment or an event: its records name %s"
 msgstr ""
 
-#: R/validation-exceptions.R:485
+#: R/validation-exceptions.R:563
 msgid ""
 "rules %s are recorded on the enrolment or an event: their records name %s"
 msgstr ""
 
-#: R/validation-exceptions.R:491
+#: R/validation-exceptions.R:569
 msgid "rule %s is not recorded on an event: its records leave %s and %s empty"
 msgstr ""
 
-#: R/validation-exceptions.R:494
+#: R/validation-exceptions.R:572
 msgid ""
 "rules %s are not recorded on an event: their records leave %s and %s empty"
 msgstr ""
 
-#: R/validation-exceptions.R:500
+#: R/validation-exceptions.R:578
 msgid "rule %s is recorded on an event: its records name %s and %s"
 msgstr ""
 
-#: R/validation-exceptions.R:503
+#: R/validation-exceptions.R:581
 msgid "rules %s are recorded on an event: their records name %s and %s"
 msgstr ""
 
-#: R/validation-exceptions.R:509
+#: R/validation-exceptions.R:587
 msgid "rule %s does not concern the %s its records name"
 msgstr ""
 
-#: R/validation-exceptions.R:511
+#: R/validation-exceptions.R:589
 msgid "rules %s do not concern the %s their records name"
 msgstr ""
 
@@ -1645,13 +1635,28 @@ msgid_plural "%d columns"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "`%s` holds %d value that cannot be read as a whole number: %s."
-msgid_plural "`%s` holds %d values that cannot be read as a whole number: %s."
+msgid "`%s` holds %d value that cannot be read as a whole number."
+msgid_plural "`%s` holds %d values that cannot be read as a whole number."
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "`%s` holds %d value that cannot be read as a date: %s."
-msgid_plural "`%s` holds %d values that cannot be read as a date: %s."
+msgid "`%s` holds %d value that cannot be read as a date."
+msgid_plural "`%s` holds %d values that cannot be read as a date."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "`%s` holds %d rule id that does not exist."
+msgid_plural "`%s` holds %d rule ids that do not exist."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "See record %d of the file, not counting the header."
+msgid_plural "The first is record %d of the file, not counting the header."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "See line %d of the file."
+msgid_plural "The first is on line %d of the file."
 msgstr[0] ""
 msgstr[1] ""
 

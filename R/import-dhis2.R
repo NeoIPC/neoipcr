@@ -427,35 +427,8 @@ import_dhis2 <- function(
     enrollments = get_enrollments_request(
       te_enrl_req, read_options, metadata$programId))
 
-  # Issue one parallel batch, trace each response (URL + status only) before
-  # the error check so a failed sibling request is still logged, and abort on
-  # any HTTP error with the response body. With on_error = "continue", failed
-  # requests come back as error objects (class httr2_error), not responses.
-  perform_batch <- function(reqs, endpoints) {
-    if (length(reqs) == 0L) return(list())
-    resps <- reqs |>
-      httr2::req_perform_parallel(progress = FALSE, on_error = "continue")
-    for (i in seq_along(resps)) log_dhis2_request(resps[[i]], endpoints[[i]])
-    for (i in seq_along(resps)) {
-      if (rlang::is_error(resps[[i]])) {
-        err <- resps[[i]]
-        resp <- err$resp
-        body <- tryCatch(
-          httr2::resp_body_string(resp),
-          error = \(e) conditionMessage(err))
-        status <- tryCatch(
-          httr2::resp_status(resp),
-          error = \(e) gettext("unknown"))
-        rlang::abort(gettextf(
-          "DHIS2 %s returned HTTP %s.\nResponse body:\n%s",
-          paste0("tracker/", endpoints[i]), status, body))
-      }
-    }
-    resps
-  }
-
-  parse_resp <- \(resp) {
-    tbl <- httr2::resp_body_json(resp) |>
+  parse_resp <- \(resp, endpoint) {
+    tbl <- .dhis2_json(resp, paste0("tracker/", endpoint)) |>
       tibble::tibble() |>
       tidyr::unnest_longer(1)
     if (nrow(tbl) == 0 || ncol(tbl) == 0)
@@ -469,14 +442,47 @@ import_dhis2 <- function(
     tbl
   }
 
+  # Issue one parallel batch and give the table of each answer. Each response
+  # is traced (URL + status only) before the error check so a failed sibling
+  # request is still logged, and any HTTP error aborts with the response body.
+  # With on_error = "continue", failed requests come back as error objects
+  # (class httr2_error), not responses.
+  perform_batch <- function(reqs, endpoints) {
+    if (length(reqs) == 0L) return(list())
+    resps <- reqs |>
+      httr2::req_perform_parallel(progress = FALSE, on_error = "continue")
+    for (i in seq_along(resps))
+      log_dhis2_request(resps[[i]], endpoints[[i]], req = reqs[[i]])
+    for (i in seq_along(resps)) {
+      if (rlang::is_error(resps[[i]])) {
+        err <- resps[[i]]
+        resp <- err$resp
+        body <- tryCatch(
+          httr2::resp_body_string(resp),
+          error = \(e) conditionMessage(err)) |>
+          .without_url_enrolments(err$request$url)
+        status <- tryCatch(
+          httr2::resp_status(resp),
+          error = \(e) gettext("unknown"))
+        rlang::abort(gettextf(
+          "DHIS2 %s returned HTTP %s.\nResponse body:\n%s",
+          paste0("tracker/", endpoints[i]), status, body))
+      }
+    }
+    lapply(seq_along(resps), \(i) parse_resp(resps[[i]], endpoints[[i]]))
+  }
+
   if (by_enrolments) {
     # The events cannot be asked for beside the patients and stays: they ride
     # on the enrolments this first batch reads.
-    resps <- perform_batch(te_enrl_reqs, names(te_enrl_reqs))
-    trackedEntities_raw <- parse_resp(resps[[1]])
-    enrollments_raw <- parse_resp(resps[[2]])
+    answers <- perform_batch(te_enrl_reqs, names(te_enrl_reqs))
+    trackedEntities_raw <- answers[[1]]
+    enrollments_raw <- answers[[2]]
 
-    enrollment_uids <- unique(enrollments_raw$enrollment)
+    # An answer without any enrolment has no columns. It then leaves no chunk
+    # and so no event request, since one that names no enrolment would ask
+    # for every event the account reaches.
+    enrollment_uids <- as.character(unique(enrollments_raw[["enrollment"]]))
     chunks <- .enrolment_chunks(enrollment_uids)
     logger::log_debug(
       "DHIS2 tracker: issuing {length(chunks)} event requests over {length(enrollment_uids)} enrolment(s)",
@@ -487,7 +493,6 @@ import_dhis2 <- function(
       read_options, metadata$programId))
     events_raw <- perform_batch(
       event_reqs, rep("events", length(event_reqs))) |>
-      purrr::map(parse_resp) |>
       purrr::list_rbind()
   } else {
     reqs <- c(
@@ -497,14 +502,13 @@ import_dhis2 <- function(
     logger::log_debug(
       "DHIS2 tracker: issuing {length(reqs)} requests ({length(reqs) - 2L} event org-unit splits)",
       namespace = "neoipcr")
-    resps <- perform_batch(
+    answers <- perform_batch(
       reqs,
       c("trackedEntities", "enrollments",
         rep("events", length(reqs) - 2L)))
-    trackedEntities_raw <- parse_resp(resps[[1]])
-    enrollments_raw <- parse_resp(resps[[2]])
-    events_raw <- resps[-(1:2)] |>
-      purrr::map(parse_resp) |>
+    trackedEntities_raw <- answers[[1]]
+    enrollments_raw <- answers[[2]]
+    events_raw <- answers[-(1:2)] |>
       purrr::list_rbind()
   }
 
@@ -638,17 +642,20 @@ import_dhis2 <- function(
   admissionData <- read_event_data(
     events_raw, metadata$.events_internal_map, metadata, dataset_options, "adm")
 
-  # A dataset below the full patient tier is shareable without the patient id,
-  # so the exception list it echoes back is the marker, not the patient ids the
-  # list holds: the schema reads those only to resolve the list to record keys,
-  # and neither the pseudonymized nor the no-patient tier returns those ids, so
-  # the options must not carry them back. Only the full tier keeps the list. The
-  # department filter is the caller's own input and echoes unchanged.
+  # An exception list names patients by their id and departments by their code.
+  # The import reads both to resolve the list, at every tier, but a dataset
+  # returns the ids at the full patient tier alone, whatever `patient_columns`
+  # selects, and the codes at the full department tier alone. So the options it
+  # carries keep the list only where both tiers are full, and the marker
+  # elsewhere: a code beside the pseudonymized key of its department would
+  # undo that tier. The department filter is the caller's own input and echoes
+  # unchanged.
   metadata$dataset_options <-
-    if (dataset_options$include_patient != "full")
-      serializable_dataset_options(dataset_options, keep_department_filter = TRUE)
-    else
+    if (dataset_options$include_patient == "full" &&
+        dataset_options$include_department == "full")
       dataset_options
+    else
+      serializable_dataset_options(dataset_options, keep_department_filter = TRUE)
 
   # The notes are matched to their enrolment on the DHIS2 enrolment id,
   # which the internal map always carries and the public enrolments only

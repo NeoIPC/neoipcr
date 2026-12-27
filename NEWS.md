@@ -31,6 +31,7 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   `neoipcr_tbl_iarr`, and the slot `organism_resistance_rate_table` becomes `infectious_agent_resistance_rate_table`.
   `get_pathogen_taxonomy()` is removed. The new `get_infectious_agents()` gives the name and the concept of each code; no
   function gives the taxonomic ranks any more.
+* `bootstrap_quantile_ci()` is removed, since no table takes an interval from it any more.
 * The events table no longer holds the plain `department_key` and the hospital, country, and World Bank class keys above
   it. It holds a pair of each: `enrollment_department_key` and its counterparts for the department of the stay, and
   `event_department_key` and its counterparts for the unit at which the record was entered. The form tables take them
@@ -104,6 +105,12 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   (`neoipcr_metadata_double_group_placement`).
 * The `token` argument of `dhis2_connection_options()` and `NEOIPC_DHIS2_TOKEN` accept DHIS2 personal access tokens of
   version 2 (`d2p_`), which DHIS2 issues from 2.41 on, beside version 1 (`d2pat_`), and check their whole shape.
+* The options of a returned dataset keep an exception list only where `include_patient` and `include_department` are both
+  `"full"`, since the list names patients by their id and departments by their code. Elsewhere they hold
+  `"exception_list_applied"` in its place. A `department_filter` stays in the options at every tier, as the help of
+  `dhis2_dataset_options()` now says.
+* The error of an answer that is no valid JSON gives the endpoint, the status, and the size, no longer the text around the
+  fault, which can hold patients' records.
 * The help on `include_user` says what the `storedBy` columns hold: from DHIS2 2.41.9, 2.42.6, and 2.43.1, the name of the
   authenticated user for a record written through the tracker API, and the value that the client sent for one written
   through the older interfaces, which Tracker Capture uses.
@@ -141,6 +148,9 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   too, on a dataset imported with `include_cancelled_enrollments = TRUE`. Rules 19 and 49 read only completed forms.
 * A record of an exception list that matches nothing in the dataset exempts nothing. On a dataset with missing record keys,
   it exempted every finding without a key.
+* `read_validation_exceptions()` names a value that it cannot read by its column and line, no longer by the value, which can
+  be a patient's id. It also refuses a last row with too few fields in a file that does not end its last line; it left
+  such a row out without a word, so that the exception exempted nothing.
 
 ## Rates, Intervals, and Flags
 
@@ -169,9 +179,9 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
 * The departments' quartiles are shown only where at least 15 departments enter a row, 5 before, and, as before, their
   median denominator is large enough to expect 1 event. All tables use the same departments: those with at
   least 50 days, or 5 of a counted denominator, at a rate of 0 where they had no event; several tables left these out.
-  `quartile_departments` gives their number. The intervals of the quartiles run between two departments' rates in place of the bootstrap; a side that would rest on the
-  lowest or highest department alone is open, its limit `NA` and its flag (`q1_ci_lower_open` and its siblings) `TRUE`
-  (§13.1.4). `entering_departments` and `zero_departments` give the departments behind these intervals and those of them at
+  `quartile_departments` gives their number. The intervals of the quartiles run between two departments' rates in place of
+  the bootstrap; a side that would rest on the lowest or highest department alone is open, its limit `NA` and its flag
+  (`q1_ci_lower_open` and its siblings) `TRUE` (§13.1.4). `entering_departments` and `zero_departments` give the departments behind these intervals and those of them at
   0, and `q1_zero_note` marks a first quartile whose interval they leave at [0, 0].
 * The incidence densities (`get_incidence_density_rate_table()`) divide primary sepsis/BSI into `bsi_recognized`,
   `bsi_commensal`, and `bsi_clinical`, and NEC into `nec_surgical` and `nec_medical`. Both calculated datasets give
@@ -257,6 +267,8 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
 * The counts of patients, admissions, patient-days, infections, and surgical procedures are totals alone. Their mean and
   quartiles over the departments, which told single departments' sizes, are gone, and `get_benchmark_data()` drops them from
   an older reference.
+* A stay without a department no longer counts as a department of its own in `n_departments`. No import returns such a
+  stay, so this concerns only datasets assembled otherwise.
 * Both calculated datasets give `n_patients_without_birth_weight`, the number of patient records without a recorded birth
   weight, but not over a birth-weight class or a gestational-age range. `withhold_cells()` withholds it with the figure of
   birth weights, whose number of records it would give back (§13.2).

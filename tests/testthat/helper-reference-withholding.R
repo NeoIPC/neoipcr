@@ -79,3 +79,12 @@ make_row_test_ds <- function(departments,
         end_data_overrides)),
     eventNotes = make_test_event_notes(all_events$event_key[1:2]))
 }
+
+# `x` with the stays of `department` recorded under none. It lacks the table of
+# departments too, by which the filter of every build drops such a stay.
+without_department <- function(x, department) {
+  x$enrollments$department_key[
+    x$enrollments$department_key %in% department] <- NA_integer_
+  x$metadata$departments <- NULL
+  neoipcr:::new_cache(x)
+}

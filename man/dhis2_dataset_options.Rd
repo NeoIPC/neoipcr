@@ -97,7 +97,9 @@ whole completed week: \code{31} keeps 31+0 through 31+6.}
 departments are located in to include into the dataset.}
 
 \item{department_filter}{NeoIPC department codes of the departments to
-include into the dataset.}
+include into the dataset. The returned dataset names them in its options
+(\code{metadata$dataset_options}) at every department tier, \code{"pseudo"}
+included.}
 
 \item{trial_filter}{Codes of the NeoIPC trials whose departments to
 include into the dataset: a department stays when it takes part in at
@@ -347,7 +349,10 @@ returned dataset carries that id only at the full patient tier and the
 department codes only at the full department tier, so resolving the same
 list on it with \code{\link[=resolve_validation_exceptions]{resolve_validation_exceptions()}} needs
 \code{include_patient = "full"}, and \code{include_department = "full"} when more
-than one department was imported. The import itself resolves a list at
+than one department was imported. For the same reason, the options of the
+returned dataset (\code{metadata$dataset_options}) keep the list only where both
+tiers are \code{"full"}, and hold \code{"exception_list_applied"} in its place
+elsewhere. The import itself resolves a list at
 every tier its validation pass runs at, since it reads for the pass what
 the list matches on; an import that keeps every patient unvalidated
 (\code{include_invalid_patients = TRUE}) runs no pass and resolves no list. An

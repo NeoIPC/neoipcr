@@ -13,7 +13,7 @@ with_captured_neoipcr_logs <- function(expr, threshold = logger::TRACE) {
     logger::log_threshold(prev_threshold, namespace = "neoipcr"),
     add = TRUE)
   logger::log_threshold(threshold, namespace = "neoipcr")
-  utils::capture.output(force(expr), type = "message")
+  utils::capture.output(invisible(force(expr)), type = "message")
 }
 
 # A minimal offline httr2 response carrying a recognizable body token that must
@@ -44,6 +44,63 @@ test_that("log_dhis2_request omits the row count when not supplied", {
 
   expect_match(lines, "status=200")
   expect_no_match(lines, "rows=")
+})
+
+test_that("log_dhis2_request writes the number of the enrolments an address names, not their ids", {
+  address <- "https://example.org/api/tracker/events?paging=false&enrollments=ENR_1&enrollments=ENR_2&program=P1"
+  lines <- with_captured_neoipcr_logs(
+    neoipcr:::log_dhis2_request(fake_response(url = address), "events"))
+
+  expect_length(lines, 1L)
+  expect_match(lines, "enrolments=2", fixed = TRUE)
+  expect_no_match(lines, "ENR_", fixed = TRUE)
+  # The rest of the address stands as it was requested.
+  expect_match(lines, "https://example.org/api/tracker/events?paging=false&program=P1",
+               fixed = TRUE)
+})
+
+# The log lines of a filtered import whose requests `mock` answers.
+filtered_import_lines <- function(mock)
+  with_captured_neoipcr_logs(
+    httr2::with_mocked_responses(mock, import_dhis2(
+      dhis2_connection_options(session_id = "test", hostname = "dhis2.example.org"),
+      tier_opts("full", department_filter = "DEPT_02"))))
+
+test_that("the trace of a filtered import names no patient, enrolment, or event", {
+  m <- new_dhis2_mock(tier_fixtures(), honour_fields = TRUE)
+  lines <- filtered_import_lines(m$mock)
+
+  expect_true(any(grepl("enrollments=ENR_", m$urls(), fixed = TRUE)))
+  expect_match(lines, "DHIS2 events: status=200", fixed = TRUE, all = FALSE)
+  expect_no_match(lines, "\\b(ENR|TE|EVT|PAT)_")
+})
+
+test_that("the trace names no enrolment where another address answers", {
+  # A login service that a request is sent on to can carry the address of the
+  # request in its own, in a parameter that the package does not know or in
+  # the path.
+  for (carries in c("check?back=", "back/")) {
+    m <- new_dhis2_mock(tier_fixtures(), honour_fields = TRUE)
+    sent_on <- function(req) {
+      resp <- m$mock(req)
+      if (grepl("/tracker/events", req$url, fixed = TRUE))
+        resp$url <- paste0("https://login.example.org/sso/", carries,
+                           utils::URLencode(req$url, reserved = TRUE, repeated = TRUE))
+      resp
+    }
+    lines <- filtered_import_lines(sent_on)
+
+    line <- grep("DHIS2 events: status=200", lines, fixed = TRUE, value = TRUE)
+    expect_length(line, 1L)
+    # The request's own address, the number of its enrolments, and of the
+    # address that answered the host and the path.
+    expect_match(line, "https://dhis2.example.org/api/tracker/events?", fixed = TRUE)
+    expect_match(line, " enrolments=[0-9]+")
+    expect_match(line, paste0(" answered by https://login.example.org/sso/",
+                              sub("?back=", "", carries, fixed = TRUE)), fixed = TRUE)
+    expect_no_match(line, "?back=", fixed = TRUE)
+    expect_no_match(lines, "ENR_", fixed = TRUE)
+  }
 })
 
 test_that("log_dhis2_request accepts an httr2 error object (failed request)", {
