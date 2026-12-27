@@ -183,9 +183,9 @@ calculate_reference_data <- function(x, edition = NULL, use_cache = TRUE,
 #' for published output — the `get_*_table()` accessors that take a reference,
 #' [calculate_department_data()] reading it as its `ref`, and
 #' [get_benchmark_data()] — refuse it (`neoipcr_unwithheld_reference`); the
-#' `get_*_table()` accessors that take a dataset alone run
-#' `check_neoipcr_ds()` first and refuse every reference dataset with a plain
-#' type error, so the mark never reaches their published output.
+#' `get_*_table()` accessors that take a dataset alone refuse every reference
+#' dataset with a plain type error, so the mark never reaches their published
+#' output.
 #'
 #' @inheritParams calculate_reference_data
 #' @returns A NeoIPC reference data set with the cells of its edition's

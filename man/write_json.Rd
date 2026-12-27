@@ -24,18 +24,18 @@ descriptor and only round-trips through \code{\link[jsonlite:unserializeJSON]{js
 the output is a normal JSON document.
 }
 \details{
-This is a deliberately narrow first cut. It handles plain lists,
-scalars, character vectors, and Date/POSIXct values well, which
-covers the \code{metadata} block produced by \code{\link[=calculate_reference_data]{calculate_reference_data()}}
-(the consumer driving this addition).
+The document does not hold everything that the R object does. A list becomes
+an object, a tibble an array with one object per row, a factor its labels, a
+date or a time an ISO 8601 string, and a vector of length 1 a single value.
+Numbers keep at most 4 decimals, \code{NULL} and missing values become \code{null},
+and classes and other attributes are left out. neoipcr has no function that
+turns the document back into its objects.
 
-Round-tripping the full output of \code{\link[=calculate_reference_data]{calculate_reference_data()}} (with
-tibbles, factors, and class metadata) is tracked separately. A
-\code{read_json()} companion will land alongside that work.
-
-This is a low-level serialiser: it performs no redaction. Callers are
+This is a low-level serialiser: it removes nothing. Callers are
 responsible for passing only data they intend to expose to the
 consumer. For partner-facing reports, use the \verb{include_*} options on
-\code{\link[=dhis2_dataset_options]{dhis2_dataset_options()}} upstream of the calc pipeline rather than
-relying on this layer to filter sensitive columns.
+\code{\link[=dhis2_dataset_options]{dhis2_dataset_options()}} at the import rather than relying on this
+function to leave out sensitive columns. It does refuse a calculated dataset
+in which a cell that the slot \code{withheld} names still holds a value (class
+\code{neoipcr_withheld_value}).
 }

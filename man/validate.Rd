@@ -450,9 +450,11 @@ Rules 70 to 72 report what the attribution of the surgical site infections
 could not settle, and are warnings that remove nothing: the SSI form names
 neither a procedure nor a site, so an SSI is attributed by date to the most
 recent surgical procedure of the patient's record, in any of its stays,
-whose follow-up window of 30 or 90 days holds it (its windows, endings by a
-revision and voidings by codes no group takes or by codeless forms in
-\code{.ssi_attribution()}). Rule 70 flags an SSI an earlier procedure's window
+whose follow-up window of 30 or 90 days holds it. A procedure recorded as a
+revision ends the windows of the procedures before it. A procedure of the
+same or a later date that has no code, or only codes that no procedure group
+takes, voids the attribution where its own window would hold the SSI.
+Rule 70 flags an SSI an earlier procedure's window
 holds beside the one it is attributed to: the record cannot tell which
 procedure opened the infected site, which an organ/space infection's
 definition asks of it (\code{procedure_description}, \code{procedure_code}, one

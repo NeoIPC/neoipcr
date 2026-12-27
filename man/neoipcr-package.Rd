@@ -8,6 +8,12 @@
 \description{
 Tools for working with NeoIPC Surveillance data.
 }
+\details{
+Where a help page names \code{API-DESIGN.md}, or a section as "design §13.2", it
+means the package's design reference, which defines the rates and is no part
+of the installed package:
+\url{https://github.com/NeoIPC/neoipcr/blob/main/API-DESIGN.md}.
+}
 \seealso{
 Useful links:
 \itemize{

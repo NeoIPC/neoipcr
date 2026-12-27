@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: neoipcr 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/NeoIPC/neoipcr/issues\n"
-"POT-Creation-Date: 2026-12-27 09:31+0100\n"
+"POT-Creation-Date: 2026-12-27 11:42+0100\n"
 "PO-Revision-Date: 2025-05-27 16:56+0200\n"
 "Last-Translator: Brar Piening <brar.piening@charite.de>\n"
 "Language-Team: NeoIPC-Support <NeoIPC-Support@charite.de>\n"
@@ -1554,33 +1554,33 @@ msgstr ""
 msgid "It carries no %s attribute."
 msgstr ""
 
-#: R/validation.R:1350
+#: R/validation.R:1352
 msgid ""
 "`validate()` reads deleted records from the patient table, which the "
 "pseudonymized patient tier does not carry."
 msgstr ""
 
-#: R/validation.R:1352
+#: R/validation.R:1354
 msgid "Re-import via %s with %s at %s, or with %s unset."
 msgstr ""
 
-#: R/validation.R:1372
+#: R/validation.R:1374
 msgid "%s must be a vector of whole numbers naming validation rules."
 msgstr ""
 
-#: R/validation.R:1378
+#: R/validation.R:1380
 msgid "%s names validation rules that do not exist."
 msgstr ""
 
-#: R/validation.R:1380
+#: R/validation.R:1382
 msgid "Unknown rule id: %s."
 msgstr ""
 
-#: R/validation.R:1382
+#: R/validation.R:1384
 msgid "Unknown rule ids: %s."
 msgstr ""
 
-#: R/validation.R:1383
+#: R/validation.R:1385
 msgid "The rules are numbered %d to %d; see %s."
 msgstr ""
 

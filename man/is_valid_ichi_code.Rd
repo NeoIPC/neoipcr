@@ -17,11 +17,8 @@ codes, \code{FALSE} for malformed codes, \code{NA} for \code{NA} inputs.
 \description{
 Checks whether a character vector of codes conforms to the syntactic
 grammar defined in the ICHI Reference Guide (WHO 2023). The check is
-purely structural: it does not verify that a code exists in the
-classification, only that it is well-formed. A complete classification
-membership check requires the full ICHI ontology, which cannot currently
-be bundled with neoipcr (see \code{tasks/ichi-classification-bundling.md} in
-the workspace repo).
+purely structural: neoipcr does not hold the classification itself, so a
+well-formed code that does not exist in it is \code{TRUE} as well.
 }
 \details{
 Accepts:

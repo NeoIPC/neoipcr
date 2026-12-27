@@ -6,20 +6,20 @@
 #' descriptor and only round-trips through [jsonlite::unserializeJSON()] —
 #' the output is a normal JSON document.
 #'
-#' This is a deliberately narrow first cut. It handles plain lists,
-#' scalars, character vectors, and Date/POSIXct values well, which
-#' covers the `metadata` block produced by [calculate_reference_data()]
-#' (the consumer driving this addition).
+#' The document does not hold everything that the R object does. A list becomes
+#' an object, a tibble an array with one object per row, a factor its labels, a
+#' date or a time an ISO 8601 string, and a vector of length 1 a single value.
+#' Numbers keep at most 4 decimals, `NULL` and missing values become `null`,
+#' and classes and other attributes are left out. neoipcr has no function that
+#' turns the document back into its objects.
 #'
-#' Round-tripping the full output of [calculate_reference_data()] (with
-#' tibbles, factors, and class metadata) is tracked separately. A
-#' `read_json()` companion will land alongside that work.
-#'
-#' This is a low-level serialiser: it performs no redaction. Callers are
+#' This is a low-level serialiser: it removes nothing. Callers are
 #' responsible for passing only data they intend to expose to the
 #' consumer. For partner-facing reports, use the `include_*` options on
-#' [dhis2_dataset_options()] upstream of the calc pipeline rather than
-#' relying on this layer to filter sensitive columns.
+#' [dhis2_dataset_options()] at the import rather than relying on this
+#' function to leave out sensitive columns. It does refuse a calculated dataset
+#' in which a cell that the slot `withheld` names still holds a value (class
+#' `neoipcr_withheld_value`).
 #'
 #' @param x The object to serialise.
 #' @param file Output file path. If `NULL`, returns the JSON string.

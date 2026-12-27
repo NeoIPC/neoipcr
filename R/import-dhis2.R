@@ -101,8 +101,8 @@
 #'  and keys, and to the records the returned dataset holds. The class values
 #'  hold only the columns the returned patients table carries, shadowing the
 #'  caller's selection rather than keeping an attribute the dataset dropped;
-#'  `assert_data_protection()` guards all
-#'  three slots against carrying more than these columns. Each is present
+#'  the import refuses to return a dataset in which one of
+#'  the three slots carries more than these columns. Each is present
 #'  exactly where the summary it feeds is populated; they ride on the raw
 #'  dataset, and the reference- and department-report datasets, which carry
 #'  the summaries, hold none of them.

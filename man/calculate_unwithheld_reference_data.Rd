@@ -103,7 +103,7 @@ file, since the audit works from it, while the routes that read a reference
 for published output — the \verb{get_*_table()} accessors that take a reference,
 \code{\link[=calculate_department_data]{calculate_department_data()}} reading it as its \code{ref}, and
 \code{\link[=get_benchmark_data]{get_benchmark_data()}} — refuse it (\code{neoipcr_unwithheld_reference}); the
-\verb{get_*_table()} accessors that take a dataset alone run
-\code{check_neoipcr_ds()} first and refuse every reference dataset with a plain
-type error, so the mark never reaches their published output.
+\verb{get_*_table()} accessors that take a dataset alone refuse every reference
+dataset with a plain type error, so the mark never reaches their published
+output.
 }
