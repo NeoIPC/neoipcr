@@ -195,7 +195,8 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
 * A reference's figure over SSIs alone needs more for its interval, so that single departments' counts stay protected: a
   row of the SSI rate at least 8 departments and 100 procedures, and any other such figure these in the overall rate and
   at least 20 infections of its own. A figure below keeps its counts and its value, shows no quartiles, and is marked in
-  `below_interval_minimum`. `metadata$ssi_rate_interval_minimum` gives the three numbers.
+  `below_interval_minimum`, or in `few_departments` where fewer than 5 departments contribute.
+  `metadata$ssi_rate_interval_minimum` gives the three numbers.
 * A reference stores the departments' quartiles and the limits of all intervals at one decimal, the limits rounded
   outwards, and those of a share flagged as sparse in whole per cent. The upper limit of a rate or ratio has at most two
   digits from 10 on where fewer than 8 departments contribute or the row is flagged as sparse.
