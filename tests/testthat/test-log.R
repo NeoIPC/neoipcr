@@ -67,7 +67,7 @@ filtered_import_lines <- function(mock)
       tier_opts("full", department_filter = "DEPT_02"))))
 
 test_that("the trace of a filtered import names no patient, enrolment, or event", {
-  m <- new_dhis2_mock(tier_fixtures(), honour_fields = TRUE)
+  m <- new_dhis2_mock(tier_fixtures())
   lines <- filtered_import_lines(m$mock)
 
   expect_true(any(grepl("enrollments=ENR_", m$urls(), fixed = TRUE)))
@@ -80,7 +80,7 @@ test_that("the trace names no enrolment where another address answers", {
   # request in its own, in a parameter that the package does not know or in
   # the path.
   for (carries in c("check?back=", "back/")) {
-    m <- new_dhis2_mock(tier_fixtures(), honour_fields = TRUE)
+    m <- new_dhis2_mock(tier_fixtures())
     sent_on <- function(req) {
       resp <- m$mock(req)
       if (grepl("/tracker/events", req$url, fixed = TRUE))

@@ -413,6 +413,12 @@ test_that("assert_data_protection aborts when a slot beside the public tables ca
     context = list(tibble::tibble(gest_age = "30+7")))
   expect_error(guard_with(leaked), "validationExempted")
 
+  # How many records of a patient the pass took out, and none of their keys.
+  leaked <- base_ds
+  leaked$validationRemovals <- tibble::tibble(
+    patient_key = 1L, n_enrollments = 2L, n_events = 5L, enrollment_key = 1L)
+  expect_error(guard_with(leaked), "validationRemovals")
+
   leaked <- base_ds
   leaked$reconciliationLog <- tibble::tibble(
     reconciliation_id = 3L, action = "repair", patient_key = 1L,
@@ -436,6 +442,8 @@ test_that("assert_data_protection aborts when a slot beside the public tables ca
   trimmed$validationExempted <- tibble::tibble(
     rule_id = 58L, patient_key = 1L, enrollment_key = NA_integer_,
     event_key = NA_integer_)
+  trimmed$validationRemovals <- tibble::tibble(
+    patient_key = 1L, n_enrollments = 2L, n_events = 5L)
   trimmed$reconciliationLog <- tibble::tibble(
     reconciliation_id = 3L, action = "repair", patient_key = 1L,
     enrollment_key = NA_integer_, event_key = NA_integer_)

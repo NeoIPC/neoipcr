@@ -143,10 +143,14 @@ of neoipcr can hold, is placed as a top-level row of the tree. Siblings
 keep the order the reference gives them, and a row the reference lacks
 follows its siblings, in its order in the joined table, but precedes a
 residual "n.o.s." (not otherwise specified) row, which stays last among
-its node's children. A dataset has a row wherever it records an
+its node's children, before the row that stands for the infectious agents a
+reference does not show. A reference has a row only where at least 3
+departments found an infectious agent of it (API design §13.8.2), so its side
+of a row that it lacks stays empty. A department's dataset has a row wherever
+it records an
 infectious agent at or beneath the row's node, and in a resistance
 category's block one to which the list applies the category or with a
-result for it, so a dataset without a row has none of its events, and the
+result for it, so one without a row has none of its events, and the
 row gives it 0 events, with their interval, over its own denominator of
 the row: its infections with an infectious agent in the tree (in total and
 of each type) for the infectious agents detected; its patient-days for the

@@ -735,46 +735,46 @@ validation_summary <- function(findings)
   run
 }
 
-# The summary of a validation pass: one row per rule that flagged or
+# The kinds of record that the rules are recorded on, by the level that the
+# registry declares for a rule.
+.record_kinds <- c(
+  patient = "patients", enrollment = "enrollments", event = "events")
+
+# Findings with the kind and the key of the record that each was made on. A
+# rule's kind is the level the registry declares for it, so an enrolment-level
+# rule that names the form it compared is still recorded on the enrolment.
+.with_finding_record <- function(findings)
+{
+  level <- unname(.rule_levels()[as.character(findings$rule_id)])
+  findings$record_kind <- unname(.record_kinds[level])
+  findings$record_key <- .level_record_key(findings)
+  findings
+}
+
+# The distinct patients, enrolments, and events that `findings`, with their
+# records, concern: every finding concerns its patient, a finding of an
+# enrolment- or event-level rule also its enrolment, and a finding of an
+# event-level rule also its event.
+.concerned_records <- function(findings)
+  c(dplyr::n_distinct(findings$patient_key, na.rm = TRUE),
+    dplyr::n_distinct(
+      findings$enrollment_key[findings$record_kind != "patients"], na.rm = TRUE),
+    dplyr::n_distinct(
+      findings$event_key[findings$record_kind == "events"], na.rm = TRUE))
+
+# The counts of a run's findings: one row per rule that flagged or
 # exempted a record, with the rule's record kind and the distinct records
 # it removed, the exception list exempted from it, and it warned of — a
 # record a rule flags twice, as rule 20 does an event with two unknown
 # pathogen names, is one record — and one row per record kind (`rule_id`
-# `NA`) with the distinct records of that kind the findings concern: every
-# finding concerns its patient, a finding of an enrolment- or event-level
-# rule also concerns its enrolment, and a finding of an event-level rule
-# also concerns its event. The import passes the findings of the error rules
-# as `removed` and those of the warnings as `warned`. The `patients` and
-# `enrollments` totals count only findings of the rules `patient_rules` names
-# — those whose error removes the patient record — since a rule that flags
-# an infection keeps the patient and every stay of theirs, so it adds no
-# patient or enrolment to the pass's removals or exemptions; the row's
-# `n_removed` is then the number of patients the pass removes, and the
-# orphan removal that follows the pass is not the pass's doing and may drop
-# more. `patient_rules = NULL` counts every finding's patient. A rule's
-# record kind is the level the registry declares for it, so an
-# enrolment-level rule that names the form it compared still counts
-# enrolments, and its event is not among the events
-# concerned. An exception keeps a record from the rule it names, not from
-# the others, so a record exempted from one rule and flagged under another
-# counts in both columns, and a warning keeps nothing another rule removes.
-# Every record kind has its totals row, at zero when nothing of that kind
-# was concerned.
-.validation_summary <- function(removed, exempted, warned = removed[0L, ],
-                                patient_rules = NULL)
+# `NA`) with the distinct records of that kind the findings concern, at zero
+# when nothing of that kind was concerned. An exception keeps a record from
+# the rule it names, not from the others, so a record exempted from one rule
+# and flagged under another counts in both columns.
+.validation_summary <- function(removed, exempted, warned = removed[0L, ])
 {
-  kinds   <- c(patient = "patients", enrollment = "enrollments",
-               event = "events")
-  kind_of <- rlang::set_names(
-    unname(kinds[.rule_levels()]), as.character(validation_rule_ids()))
-
   counts <- function(findings, name) {
-    f <- findings |>
-      dplyr::mutate(
-        record_kind = unname(kind_of[as.character(.data$rule_id)]))
-    f$record_key <- .level_record_key(f)
-    patient_rows <- if (is.null(patient_rules))
-      rep(TRUE, nrow(f)) else f$rule_id %in% patient_rules
+    f <- .with_finding_record(findings)
     dplyr::bind_rows(
       f |>
         dplyr::group_by(.data$rule_id, .data$record_kind) |>
@@ -783,14 +783,8 @@ validation_summary <- function(findings)
           .groups = "drop"),
       tibble::tibble(
         rule_id     = NA_integer_,
-        record_kind = unname(kinds),
-        !!name := c(
-          dplyr::n_distinct(f$patient_key[patient_rows], na.rm = TRUE),
-          dplyr::n_distinct(
-            f$enrollment_key[
-              f$record_kind != "patients" & patient_rows], na.rm = TRUE),
-          dplyr::n_distinct(
-            f$event_key[f$record_kind == "events"], na.rm = TRUE))))
+        record_kind = unname(.record_kinds),
+        !!name := .concerned_records(f)))
   }
 
   by <- dplyr::join_by("rule_id", "record_kind")
@@ -798,12 +792,115 @@ validation_summary <- function(findings)
     dplyr::full_join(counts(exempted, "n_exempted"), by) |>
     dplyr::full_join(counts(warned, "n_warned"), by) |>
     dplyr::mutate(
-      record_kind = factor(.data$record_kind, levels = unname(kinds)),
+      record_kind = factor(.data$record_kind, levels = unname(.record_kinds)),
       n_removed   = tidyr::replace_na(.data$n_removed, 0L),
       n_exempted  = tidyr::replace_na(.data$n_exempted, 0L),
       n_warned    = tidyr::replace_na(.data$n_warned, 0L)) |>
     dplyr::arrange(.data$record_kind, .data$rule_id) |>
     dplyr::select("rule_id", "record_kind", "n_removed", "n_exempted", "n_warned")
+}
+
+# The version of what the import's `validationSummary` counts, which it writes
+# to `metadata$validation_summary_version`. From version 2 on, the rows without
+# a rule say what became of the dataset (`.pass_summary()`). A dataset without
+# the number counts in them the records that the findings concern.
+validation_summary_version <- 2L
+
+# The version that the summary of the imported dataset `x` was counted by, as an
+# element for a calculated dataset's metadata, whose `validationSummary` is that
+# summary; no element where `x` has no number.
+#
+# NEOIPC-PERMANENT(dataset-format): never give such a dataset the number. It was
+# imported before the summary had versions, and a reader tells its count by the
+# number's absence.
+.validation_summary_stamp <- function(x)
+{
+  version <- x$metadata$validation_summary_version
+  if (is.null(version)) list() else list(validation_summary_version = version)
+}
+
+# The summary of the import's validation pass, or of its part in an edition:
+# the counts of its `findings` and `exempted` findings for each rule, and in
+# the rows without a rule what became of the dataset `ds`, which holds what the
+# removals and the orphan removal after them left:
+#   1. `n_removed` counts the patients that an error removed, and the
+#      enrolments and events that `removals` (`.validation_removals()`) counts.
+#   2. `n_exempted` and `n_warned` count the records that the findings concern,
+#      each finding while the record that it was made on is in `ds`. An
+#      infection exempted from a rule that would have removed it alone counts
+#      by its event and not by its enrolment and patient, which that rule keeps
+#      either way.
+.pass_summary <- function(findings, exempted, removals, ds)
+{
+  warned <- findings$rule_id %in% .warning_rule_ids()
+  errors <- findings[!warned, ]
+  kept_with <- function(f) {
+    f <- .with_finding_record(f)
+    f[(f$record_kind == "patients" &
+         f$record_key %in% ds$patients$patient_key) |
+        (f$record_kind == "enrollments" &
+           f$record_key %in% ds$enrollments$enrollment_key) |
+        (f$record_kind == "events" &
+           f$record_key %in% ds$events$event_key), ]
+  }
+  still_exempted <- kept_with(exempted)
+  of_infection <- still_exempted$rule_id %in% .infection_removal_rules
+  exempted_total <- .concerned_records(still_exempted)
+  exempted_total[1:2] <- .concerned_records(
+    still_exempted[!of_infection, ])[1:2]
+
+  .validation_summary(errors, exempted, findings[warned, ]) |>
+    dplyr::filter(!is.na(.data$rule_id)) |>
+    dplyr::bind_rows(tibble::tibble(
+      rule_id     = NA_integer_,
+      record_kind = factor(.record_kinds, levels = unname(.record_kinds)),
+      n_removed   = c(
+        dplyr::n_distinct(errors$patient_key[
+          !(errors$rule_id %in% .infection_removal_rules)], na.rm = TRUE),
+        sum(removals$n_enrollments), sum(removals$n_events)),
+      n_exempted  = exempted_total,
+      n_warned    = .concerned_records(kept_with(findings[warned, ])))) |>
+    dplyr::arrange(.data$record_kind, .data$rule_id)
+}
+
+# How many enrolments and events the pass takes out of the dataset by its
+# `errors`, for each patient that one of them names. `judged` is what the pass
+# judged: the records inside the reporting period and the filters, none
+# cancelled or deleted. Counted are
+#   1. of a patient that an error removes, the enrolments and events that the
+#      dataset would hold had it kept the patient, so none that would have left
+#      with the orphan removal;
+#   2. every enrolment and event that an error was made on, those of a removed
+#      infection included, whether the dataset would have held it or not, so
+#      that no rule has removed more records than all rules together.
+# The number of each patient is what an edition's recount needs, since no table
+# holds these records any more.
+.validation_removals <- function(judged, errors)
+{
+  errors <- .with_finding_record(errors)
+  of_infection <- errors$rule_id %in% .infection_removal_rules
+  held <- new_cache(judged)
+  held$patients <- held$patients |>
+    dplyr::semi_join(errors[!of_infection, ], dplyr::join_by("patient_key"))
+  held <- apply_postfilter(held)
+
+  patients <- sort(unique(errors$patient_key))
+  # The distinct records of a kind that `kept` and `named` hold of each patient.
+  count_records <- function(kept, named, key) {
+    records <- dplyr::bind_rows(
+      dplyr::select(kept, tidyselect::all_of(c("patient_key", key))),
+      dplyr::select(named, tidyselect::all_of(c("patient_key", key)))) |>
+      dplyr::distinct()
+    tabulate(match(records$patient_key, patients), nbins = length(patients))
+  }
+  tibble::tibble(
+    patient_key   = patients,
+    n_enrollments = count_records(
+      held$enrollments,
+      errors[!of_infection & errors$record_kind != "patients", ],
+      "enrollment_key"),
+    n_events      = count_records(
+      held$events, errors[errors$record_kind == "events", ], "event_key"))
 }
 
 #' Validate a NeoIPC dataset against the protocol's validation rules

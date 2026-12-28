@@ -355,7 +355,8 @@ test_that("read_metadata_wb_classes returns empty shape when WB group set exists
 
 test_that("read_metadata_wb_classes country_map exposes the WB-class-to-country mapping", {
   # Country-map is the internal lookup consumed by read_metadata_countries().
-  # It must carry world_bank_class_key + organisationUnits (list column).
+  # It must carry world_bank_class_key, the code of the class's group, and
+  # organisationUnits (list column).
   opts <- dhis2_dataset_options(include_world_bank_class = "full")
   result <- neoipcr:::read_metadata_wb_classes(
     build_wb_class_metadata(), opts)
@@ -363,7 +364,7 @@ test_that("read_metadata_wb_classes country_map exposes the WB-class-to-country 
   expect_false(is.null(result$country_map))
   expect_identical(
     names(result$country_map),
-    c("world_bank_class_key", "organisationUnits"))
+    c("world_bank_class_key", "group", "organisationUnits"))
   expect_equal(nrow(result$country_map), 2L)
 })
 
@@ -513,23 +514,127 @@ test_that("read_metadata_countries produces full schema under include_country='f
     c("CH", "DE"))
 })
 
-test_that("read_metadata_countries returns empty shape when COUNTRY group absent", {
-  # Metadata without the COUNTRY organisationUnitGroup — reader must
-  # still return a schema-conformant empty tibble (never NULL).
-  for (mode in c("no", "pseudo", "full")) {
-    opts <- dhis2_dataset_options(include_country = mode)
-    metadata <- read_test_metadata(
-      exclude         = "countries",
-      dataset_options = opts)
+test_that("metadata without the group COUNTRY give an empty table where no option needs a country", {
+  opts <- dhis2_dataset_options()
+  metadata <- read_test_metadata(
+    exclude = "countries", dataset_options = opts)
+  expect_equal(nrow(metadata$countries), 0L)
+  expect_schema_matches(
+    metadata$countries, neoipcr:::get_countries_schema(opts))
+})
 
-    expect_false(is.null(metadata$countries),
-      info = sprintf("mode = '%s'", mode))
-    expect_equal(nrow(metadata$countries), 0L,
-      info = sprintf("mode = '%s'", mode))
-    expect_schema_matches(
-      metadata$countries,
-      neoipcr:::get_countries_schema(opts))
+test_that("metadata without the group COUNTRY are refused by the options that need a country or a class", {
+  needing <- list(
+    include_country = list(include_country = "pseudo"),
+    include_country = list(include_country = "full"),
+    include_world_bank_class = list(include_world_bank_class = "pseudo"),
+    include_world_bank_class = list(include_world_bank_class = "full"),
+    country_filter = list(country_filter = "DE"))
+  for (i in seq_along(needing)) {
+    error <- expect_error(
+      read_test_metadata(
+        exclude = "countries",
+        dataset_options = rlang::exec(dhis2_dataset_options, !!!needing[[i]])),
+      class = "neoipcr_metadata_countries_missing")
+    message <- conditionMessage(error)
+    expect_match(message, "organisation unit group COUNTRY", fixed = TRUE)
+    # The error names the option that needs the group, and no other.
+    named <- vapply(unique(names(needing)), \(option)
+      grepl(paste0("`", option, "`"), message, fixed = TRUE), logical(1))
+    expect_identical(names(which(named)), names(needing)[[i]])
   }
+
+  # The options that need it are named together.
+  error <- expect_error(
+    read_test_metadata(
+      exclude = "countries",
+      dataset_options = dhis2_dataset_options(
+        country_filter = "DE", include_country = "full",
+        include_world_bank_class = "full")),
+    class = "neoipcr_metadata_countries_missing")
+  expect_match(
+    conditionMessage(error),
+    "`country_filter`, `include_country`, `include_world_bank_class`",
+    fixed = TRUE)
+})
+
+test_that("a group COUNTRY without a country is refused as a missing one", {
+  # An empty list of members, and an answer without the list.
+  for (group in list(list(code = "COUNTRY", organisationUnits = list()),
+                     list(code = "COUNTRY")))
+    expect_error(
+      neoipcr:::read_metadata_countries(
+        list(organisationUnitGroups = list(
+          list(code = "TEST_UNITS",
+               organisationUnits = list(list(id = "OU_TEST"))),
+          group)),
+        dhis2_dataset_options(include_country = "full"),
+        wb_country_map = NULL),
+      class = "neoipcr_metadata_countries_missing")
+})
+
+test_that("a country in two World Bank classes of one fiscal year is refused by name", {
+  metadata_with <- function(low, high, year = 2025L,
+                            codes = c("CH", "DE", "EE")) {
+    group <- function(class, countries, year) list(
+      code = sprintf("WORLD_BANK_CLASS_%s_FY_%d", class, year),
+      organisationUnits = lapply(countries, \(id) list(id = id)))
+    list(
+      organisationUnitGroups = list(list(
+        code = "COUNTRY",
+        organisationUnits = lapply(1:3, \(i) c(
+          list(id = paste0("CID_", i)),
+          if (!is.na(codes[i])) list(code = codes[i]))))),
+      organisationUnitGroupSets = list(list(
+        code = "WORLD_BANK_CLASSES",
+        organisationUnitGroups = list(
+          group("LM", low, year), group("H", high, 2025L)))))
+  }
+  opts <- dhis2_dataset_options(include_world_bank_class = "pseudo")
+  read_countries <- function(metadata)
+    neoipcr:::read_metadata_countries(
+      metadata, opts,
+      neoipcr:::read_metadata_wb_classes(metadata, opts)$country_map)
+
+  # The country, and every department in it, would stand twice.
+  error <- expect_error(
+    read_countries(metadata_with("CID_2", c("CID_1", "CID_2", "CID_3"))),
+    class = "neoipcr_metadata_double_world_bank_class")
+  expect_match(conditionMessage(error), "One country stands in more than one",
+               fixed = TRUE)
+  expect_match(
+    conditionMessage(error),
+    "DE stands in 2 groups: WORLD_BANK_CLASS_H_FY_2025, WORLD_BANK_CLASS_LM_FY_2025.",
+    fixed = TRUE)
+  expect_no_match(conditionMessage(error), "CH stands", fixed = TRUE)
+
+  # Every such country is named.
+  error <- expect_error(
+    read_countries(metadata_with(c("CID_2", "CID_3"), c("CID_2", "CID_3"))),
+    class = "neoipcr_metadata_double_world_bank_class")
+  expect_match(conditionMessage(error), "Some countries stand in more than one",
+               fixed = TRUE)
+  expect_match(conditionMessage(error), "DE stands in 2 groups", fixed = TRUE)
+  expect_match(conditionMessage(error), "EE stands in 2 groups", fixed = TRUE)
+
+  # A country without a code goes by its id, beside others with one or none.
+  for (codes in list(c("CH", NA, "EE"), c(NA, NA, NA)))
+    expect_error(
+      read_countries(metadata_with("CID_2", c("CID_1", "CID_2"), codes = codes)),
+      "CID_2 stands in 2 groups", fixed = TRUE,
+      class = "neoipcr_metadata_double_world_bank_class")
+  expect_no_error(
+    read_countries(metadata_with("CID_2", "CID_1", codes = c(NA, NA, NA))))
+
+  # Two classes in two fiscal years contradict nothing: the latest year holds.
+  countries <- read_countries(
+    metadata_with("CID_2", c("CID_1", "CID_2", "CID_3"), year = 2024L))
+  expect_equal(nrow(countries$internal_map), 3L)
+  expect_false(anyNA(countries$internal_map$world_bank_class_key))
+  # A unit in two classes that is no country of the group is no one's country.
+  countries <- read_countries(
+    metadata_with(c("CID_1", "OU_X"), c("CID_2", "OU_X")))
+  expect_equal(nrow(countries$internal_map), 3L)
 })
 
 test_that("read_metadata_countries internal_map carries country/code/country_key", {

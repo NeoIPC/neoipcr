@@ -23,7 +23,10 @@ a \code{neoipcr_ref_ds} object.}
 \value{
 A table with the rows, counts, and figures of
 \code{\link[=get_surgery_rate_table]{get_surgery_rate_table()}}, \code{pooled_share} and \code{pooled_operations}, each with
-its interval, its flags, and the departments' quartiles under its suffix.
+its interval, its flags, and the departments' quartiles under its suffix, and
+last \code{joined_groups}, which names the groups of the row \code{"joined"} by their
+keys, comma-separated, and is \code{NA} in every other row. These groups have no row
+of their own.
 }
 \description{
 The dataset table of \code{\link[=get_surgery_rate_table]{get_surgery_rate_table()}} with the reference's
@@ -43,6 +46,17 @@ exceeds the denominator in which the pooled figure gives 1 event; the
 quartiles' intervals are the order-statistic ones (§13.1.4 item 1), and
 no lower limit of the operations quartiles prints below one operation.
 }
+\details{
+So that single departments' numbers stay protected, the procedure groups in
+which only 1 or 2 departments operate go together into one row, \code{"joined"},
+last in the table, with the group of the fewest operations of the others until
+the row holds at least 2 groups and the operations of at least 3 departments.
+It counts a patient operated on in several of its groups once, and its
+\code{quartile_departments_operations} is \code{NA}. Where only 1 or
+2 departments operate at all, the table has the overall row alone, every
+column \code{NA}, which \code{calculate_reference_data()} records as withheld together
+with the dataset's three surgical totals.
+}
 \section{The interval, its flags, and the quartiles}{
 
 Beside a figure \code{pooled} the table holds:
@@ -52,14 +66,30 @@ clustering within the patients of a department's own table and within the
 departments of a reference (API design §13.1.4). A reference stores the
 limits at 1 decimal, the lower one rounded down and the upper one up, and
 those of a share flagged sparse in whole percents. A share is a figure in
-percent whose flag tests its denominator, no share of patient-days.
+percent whose flag tests its denominator, no share of patient-days. The upper
+limit of a rate or ratio has 1 decimal below 10 and at most 2 digits from
+there on where fewer than 8 departments contribute and where the row is
+flagged sparse, and that of the infectious agents per 100 surgical site
+infections in every row. A sparse rate of these infections has a lower limit
+of at most 2 digits, too.
 \item \code{no_interval}, \code{TRUE} where the figure has none: a row without a
 denominator, a share whose days exceed their denominator, and in a
 reference also a pooled 0, a share of 100\%, a figure to which fewer than 5
-departments contribute, and one whose clustering cannot be estimated.
+departments contribute, one over surgical site infections alone below the
+minimum of its interval, and one whose clustering cannot be estimated.
 \item \code{few_departments}, \code{TRUE} where fewer than 5 contributing departments leave
 a reference's figure without an interval, which would give the departments'
 counts back; \code{FALSE} in a department's own table.
+\item Beside a figure over surgical site infections alone, \code{below_interval_minimum},
+\code{TRUE} where at least 5 departments contribute to a reference's figure and it
+still lies below the minimum of its interval, so that it has none; \code{FALSE} in
+a department's own table. A rate of these infections needs 8 departments and
+100 procedures. Any other figure needs that the overall rate has both, and 20
+infections in its own denominator. The tables of the secondary BSIs and of the
+testing by infection type hold the column for every type, \code{FALSE} for the
+others, and those of the infectious agents detected hold it for the SSI
+columns. The \code{ssi_rate_interval_minimum} of a reference dataset's \code{metadata}
+states the 3 numbers.
 \item \code{sparse_data}, \code{TRUE} below the dataset's sparse-data threshold and for a
 figure without an interval; \code{df_low}, \code{TRUE} below 8 degrees of freedom of
 the design effect; and \code{few_patients}, \code{TRUE} where fewer than 9 patients

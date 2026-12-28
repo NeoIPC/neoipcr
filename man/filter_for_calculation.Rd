@@ -13,8 +13,9 @@ filter_for_calculation(x)
 \value{
 A \code{neoipcr_ds} with every cancelled stay, every deleted record its
 \code{deleted} column marks, every patient without a stay, and the records keyed
-to them removed, on a fresh cache and, where the import left a
-\code{reconciliationLog}, with \code{reconciliationSummary} recounted from it.
+to them removed, on a fresh cache and, where the import left what they are
+counted from, with \code{reconciliationSummary} and \code{validationSummary}
+recounted.
 }
 \description{
 A dataset imported with \code{include_cancelled_enrollments = TRUE},
@@ -43,8 +44,10 @@ any patient and department the removal leaves with no record, leaving a dataset
 the calculations accept — as if those records had
 never been imported. It recounts \code{reconciliationSummary} from the
 \code{reconciliationLog} the import kept beside the public tables, so that slot
-counts only the records that remain; a dataset stored without that log keeps
-the summary as it came. It removes what a \code{status} or \code{deleted} column marks and
+counts only the records that remain, and likewise the exempted and warned
+records in the rows of \code{validationSummary} for all rules; a dataset stored
+without the content that a summary is counted from keeps it as it came. It
+removes what a \code{status} or \code{deleted} column marks and
 what the enrolment link tells: the
 import options and those columns are carried unchanged, so a table that came
 with one of them keeps it as it was, one that came without it gains none, and

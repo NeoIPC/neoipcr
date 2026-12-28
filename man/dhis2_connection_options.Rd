@@ -15,9 +15,12 @@ dhis2_connection_options(
 )
 }
 \arguments{
-\item{token}{The personal access token to use for authentication}
+\item{token}{The personal access token to use for authentication, or the path
+of a file that holds one}
 
-\item{username}{The username to use for authentication}
+\item{username}{The username to use for authentication. The password comes
+from the environment variable \code{NEOIPC_DHIS2_PASSWORD}, or neoipcr asks for it
+where somebody can answer.}
 
 \item{session_id}{The session id to use for authentication}
 
@@ -38,3 +41,43 @@ explicitly.}
 \description{
 Configures the connection to a NeoIPC DHIS2 server
 }
+\section{Credentials}{
+
+Without \code{token}, \code{username}, and \code{session_id}, the credentials come from the
+first of these that is set:
+\enumerate{
+\item the environment variable \code{NEOIPC_DHIS2_SESSION_ID}, a session id;
+\item \code{NEOIPC_DHIS2_TOKEN}, a personal access token or the path of a file that
+holds one;
+\item \code{NEOIPC_DHIS2_USER} with \code{NEOIPC_DHIS2_PASSWORD}, an account;
+\item a username and a password that somebody types. \code{NEOIPC_DHIS2_PASSWORD} is
+not used with a typed username.
+}
+
+neoipcr asks for a username and a password only where somebody can answer: in
+an interactive session, and in a script that \code{Rscript} runs in a terminal.
+Elsewhere, as in a service, on a build server (where the variable \code{CI} is
+set), and while knitr runs, missing credentials are an error. The options
+\code{rlib_interactive = FALSE} and \code{rlang_interactive = FALSE} turn the questions
+off as well.
+
+A terminal can be there that nobody sees. In a script on Linux and macOS, a
+question waits 5 minutes for its answer, and the call then ends as where nobody
+can answer. On Windows, it waits without an end, also in the hidden console of
+a script that another program starts without a window in a signed-in session.
+For such a job, set the environment variable \code{CI} to \code{true} or the option
+\code{rlib_interactive} to \code{FALSE}.
+
+Where somebody can answer, a token that does not work does not end the call:
+one that is no token and names no file with one, and one that the server
+refuses, because it has expired or been deleted, say. A message then says
+what is wrong with it, for a refused one as far as the server gives a reason,
+which DHIS2 2.40 does not. The credentials after it in the list above take
+its place, or, for the argument \code{token}, the username and the password that
+somebody types. For this check the function sends the server one request.
+Where nobody can answer, it sends none, and a token that the server refuses
+ends the import instead.
+
+What somebody types stands in the returned options alone.
+}
+

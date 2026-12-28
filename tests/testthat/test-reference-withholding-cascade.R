@@ -623,6 +623,69 @@ test_that("withheld counts carry both case-mix figures with them", {
   expect_equal(unname(as.logical(decisions)), c(FALSE, TRUE))
 })
 
+# Thirteen departments of one patient each, 1 to 5 in 500–999 g, 6 to 10 in
+# 1000–1499 g, and 11 to 13, which `rest` keeps, outside both classes. `operations`
+# names the department of each surgical procedure.
+make_operating_classes_ds <- function(operations, rest = TRUE) {
+  departments <- if (rest) 1:13 else 1:10
+  x <- make_clustered_calc_test_ds(
+    tibble::tibble(patient_key = departments, department_key = departments,
+                   patient_days = 20L),
+    forms = tibble::tibble(event_type_key = "pro", stay = operations))
+  x$surgeryData <- make_test_surgery_data(
+    x$events$event_key[x$events$event_type_key == "pro"],
+    main_procedure_code = rep("PAM.MK.AA", length(operations)))
+  x$patients$birth_weight <-
+    rep(c(700L, 1200L, 300L), c(5L, 5L, 3L))[x$patients$patient_key]
+  x
+}
+
+test_that("a report withholds its surgical totals where few departments operate in it or in the parts that print none", {
+  withheld <- function(operations, counts = c(FALSE, FALSE)) {
+    names(counts) <- c("500–999 g", "1000–1499 g")
+    unname(as.logical(neoipcr:::.surgical_withheld_decisions(
+      make_operating_classes_ds(operations), "birth_weight", counts)))
+  }
+  # Every department operates.
+  expect_identical(withheld(1:13), c(FALSE, FALSE))
+  # Two of the first class, whose totals the rest's 3 departments join.
+  expect_identical(withheld(c(1:2, 6:13)), c(TRUE, FALSE))
+  # The same without an operation in the rest: the other class joins them.
+  expect_identical(withheld(c(1:2, 6:10)), c(TRUE, TRUE))
+  # One department of the rest: the class with fewer operations joins it.
+  expect_identical(withheld(c(1:5, 6:10, 10L, 11L)), c(TRUE, FALSE))
+  expect_identical(withheld(c(1:5, 5L, 6:10, 11L)), c(FALSE, TRUE))
+  # No operation in the rest shows no department's.
+  expect_identical(withheld(1:10), c(FALSE, FALSE))
+  # A class without an operation has nothing to withhold and joins no other.
+  expect_identical(withheld(c(6:10, 11L)), c(FALSE, TRUE))
+  # The totals leave with the overview's counts.
+  expect_identical(withheld(1:13, counts = c(TRUE, FALSE)), c(TRUE, FALSE))
+})
+
+test_that("a class report marks its surgical totals by the joint rule and with its counts, and its unwithheld twin keeps them", {
+  totals <- c("n_surgical_departments", "n_surgical_patients",
+              "n_surgical_procedures")
+  overview <- c("n_patients", "n_enrollments", "n_patient_days")
+  marked <- function(ds)
+    intersect(c(overview, totals), as.character(ds$withheld$table))
+  # One department outside the classes operates, so 1 class withholds its totals.
+  x <- make_operating_classes_ds(c(1:5, 6:10, 10L, 11L))
+  ref <- calculate_reference_data(x, edition = "500–999 g", use_cache = FALSE)
+  expect_identical(marked(ref), totals)
+  expect_true(is.na(ref$n_surgical_departments))
+  twin <- calculate_unwithheld_reference_data(x, edition = "500–999 g",
+                                              use_cache = FALSE)
+  expect_identical(marked(twin), character())
+  expect_equal(as.integer(twin$n_surgical_departments), 5L)
+  expect_equal(twin$n_surgical_procedures$total, 5L)
+  # Without a patient outside the classes, 1 class withholds its counts.
+  ref <- calculate_reference_data(
+    make_operating_classes_ds(c(1:5, 6:10, 10L), rest = FALSE),
+    edition = "500–999 g", use_cache = FALSE)
+  expect_identical(marked(ref), c(overview, totals))
+})
+
 test_that("a report prints a figure only from 3 departments of its records", {
   # 5 departments in each class and a rest of 3, but 1000–1499 g holds the
   # gestational age of only 2: that figure fails the 3 departments of the

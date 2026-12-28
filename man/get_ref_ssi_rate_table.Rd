@@ -64,27 +64,29 @@ the rate table's own class sees this edition too.
 The reference edition of \code{\link[=get_ssi_rate_table]{get_ssi_rate_table()}}: the same rows and measures
 of the whole network, every row intervalled as a pooled figure on the CR2
 design effect of its counts' clustering in the departments, with no
-interval where fewer than five departments contribute to the row or none can
-be estimated (§13.1.4 item 2); such a row without an interval is flagged
-(§13.1.2). It adds, after the dataset edition's columns, the CR2 design
-effect of the row's SSIs clustering in the network's patients (§13.1.4
-item 4), which a department's own figure takes — a row
-of few SSIs, of SSIs in few departments, or of SSIs mostly in 1 and one the
-disclosure control below blanks hold none, the substitute item 4 gives in its
-place resolving in the department edition — and
+interval where fewer than 8 departments or 100 procedures contribute to the
+row or none can be estimated (§13.1.4 item 2); such a row without an
+interval is flagged (§13.1.2). It adds, after the dataset edition's
+columns, the CR2 design effect of the row's SSIs clustering in the
+network's patients (§13.1.4 item 4), which a department's own figure
+takes — a row of few SSIs, of SSIs in few departments, or of SSIs mostly in
+1 and one the disclosure control below blanks hold none, the substitute
+item 4 gives in its place resolving in the department edition — and
 after them the overall row's quartiles of the departments' own overall rates
 (§13.10.3): the departments that reach the five-procedure minimum enter,
-the overall row shows its quartiles where at least 15 of them enter and
-§13.1.1's display test over its pooled figure stands, and every other row
-carries none. The disclosure
-control of §13.10.4 stands carried here: a cell below the minimum is
+the overall row shows its quartiles where at least 15 of them enter,
+§13.1.1's display test over its pooled figure stands, and the row has the 100
+procedures that its interval needs, and every other row carries none.
+The disclosure control of §13.10.4 stands carried here: a cell below the
+minimum is
 suppressed — its row stands blanked, every measure \code{NA}, its coordinates
 recorded in the calculated dataset's withheld index — and the groups below
 the minimum gain one row of their own, \code{row_kind} \code{"pooled"}, standing
 ahead of the earliest of them, holding the union of their counts and
 naming them in the order of §13.9.2 in \code{pooled_groups}; its interval is
 the pooled figure's over the departments contributing to those counts.
-A suppressed overall row withholds every row beneath it; a pool that would
+A suppressed overall row withholds every row beneath it, and where only 1 or 2
+departments operate, it is the table's only row; a pool that would
 hold every group with procedures forms no row, its members standing
 withheld. A dataset counting procedures on stays that carry no department is
 refused (\code{neoipcr_unmapped_departments}), since every cell is judged by
@@ -99,14 +101,30 @@ clustering within the patients of a department's own table and within the
 departments of a reference (API design §13.1.4). A reference stores the
 limits at 1 decimal, the lower one rounded down and the upper one up, and
 those of a share flagged sparse in whole percents. A share is a figure in
-percent whose flag tests its denominator, no share of patient-days.
+percent whose flag tests its denominator, no share of patient-days. The upper
+limit of a rate or ratio has 1 decimal below 10 and at most 2 digits from
+there on where fewer than 8 departments contribute and where the row is
+flagged sparse, and that of the infectious agents per 100 surgical site
+infections in every row. A sparse rate of these infections has a lower limit
+of at most 2 digits, too.
 \item \code{no_interval}, \code{TRUE} where the figure has none: a row without a
 denominator, a share whose days exceed their denominator, and in a
 reference also a pooled 0, a share of 100\%, a figure to which fewer than 5
-departments contribute, and one whose clustering cannot be estimated.
+departments contribute, one over surgical site infections alone below the
+minimum of its interval, and one whose clustering cannot be estimated.
 \item \code{few_departments}, \code{TRUE} where fewer than 5 contributing departments leave
 a reference's figure without an interval, which would give the departments'
 counts back; \code{FALSE} in a department's own table.
+\item Beside a figure over surgical site infections alone, \code{below_interval_minimum},
+\code{TRUE} where at least 5 departments contribute to a reference's figure and it
+still lies below the minimum of its interval, so that it has none; \code{FALSE} in
+a department's own table. A rate of these infections needs 8 departments and
+100 procedures. Any other figure needs that the overall rate has both, and 20
+infections in its own denominator. The tables of the secondary BSIs and of the
+testing by infection type hold the column for every type, \code{FALSE} for the
+others, and those of the infectious agents detected hold it for the SSI
+columns. The \code{ssi_rate_interval_minimum} of a reference dataset's \code{metadata}
+states the 3 numbers.
 \item \code{sparse_data}, \code{TRUE} below the dataset's sparse-data threshold and for a
 figure without an interval; \code{df_low}, \code{TRUE} below 8 degrees of freedom of
 the design effect; and \code{few_patients}, \code{TRUE} where fewer than 9 patients

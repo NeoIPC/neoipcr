@@ -446,9 +446,10 @@ test_that("import_dhis2 keeps an enrolment without an admission form only when i
   rule_26 <- ds$validationSummary[ds$validationSummary$rule_id %in% 26L, ]
   expect_equal(rule_26$n_removed, 0L)
   expect_equal(rule_26$n_exempted, 1L)
+  # The rows for all rules count the records that are still in the dataset.
   totals <- ds$validationSummary[is.na(ds$validationSummary$rule_id), ]
   expect_equal(totals$n_removed, c(0L, 0L, 0L))
-  expect_equal(totals$n_exempted, c(2L, 2L, 0L))
+  expect_equal(totals$n_exempted, c(1L, 1L, 0L))
 })
 
 # ---------------------------------------------------------------------------
@@ -524,6 +525,26 @@ for (v in c(matrix_supported_versions, matrix_unsupported_versions)) {
       expect_equal(nrow(ds$admissionData), 2L)
       expect_setequal(
         as.character(ds$patients$patient_id), c("PAT_1", "PAT_2"))
+    })
+
+    # NEOIPC-COMPAT(dhis2-240-event-follow-up): see get_events_request(); the
+    # 2.40 case goes with it. A server leaves a field that it does not know out
+    # of its answer without an error, so that a mark asked for under the wrong
+    # name is missing on every event.
+    test_that(sprintf("an event keeps its follow-up mark at DHIS2 %s", version), {
+      fx <- import_test_fixtures(version, me_fixture_for(version))
+      ev <- jsonlite::fromJSON(fx$events, simplifyVector = FALSE)
+      ev$events[[1L]]$followup <- TRUE
+      fx$events <- as.character(jsonlite::toJSON(ev, auto_unbox = TRUE, null = "null"))
+      m <- new_dhis2_mock(fx)
+      httr2::local_mocked_responses(m$mock)
+      ds <- without_unsupported_warning(
+        import_dhis2(test_conn(), import_test_opts()))
+
+      marks <- ds$events[order(ds$events$occurredAt), ]
+      expect_identical(marks$occurredAt, as.Date(c("2024-01-02", "2024-01-06")))
+      expect_identical(marks$followup, c(TRUE, FALSE))
+      expect_false("followUp" %in% names(ds$events))
     })
   })
 }
@@ -1713,9 +1734,8 @@ test_that("import_dhis2 keeps the records an exception list names", {
   expect_equal(nrow(removed$patients), 0L)
   expect_setequal(removed$validationResults$rule_id, c(3L, 25L))
   # The summary: both enrolment-level rules flagged both enrolments, which
-  # count once in the totals row of their kind, and the two patients the
-  # import removed count in theirs; the admission forms the rules compared
-  # are not events concerned.
+  # count once in the row for all rules of their kind, and the two patients
+  # the import removed count in theirs with the admission form of each.
   per_rule <- removed$validationSummary[!is.na(removed$validationSummary$rule_id), ]
   expect_equal(per_rule$rule_id, c(3L, 25L))
   expect_equal(as.character(per_rule$record_kind), c("enrollments", "enrollments"))
@@ -1723,7 +1743,7 @@ test_that("import_dhis2 keeps the records an exception list names", {
   expect_equal(per_rule$n_exempted, c(0L, 0L))
   totals <- removed$validationSummary[is.na(removed$validationSummary$rule_id), ]
   expect_equal(as.character(totals$record_kind), c("patients", "enrollments", "events"))
-  expect_equal(totals$n_removed, c(2L, 2L, 0L))
+  expect_equal(totals$n_removed, c(2L, 2L, 2L))
   expect_equal(totals$n_exempted, c(0L, 0L, 0L))
 
   kept <- import_dhis2(test_conn(), import_test_opts(
@@ -1755,12 +1775,13 @@ test_that("import_dhis2 keeps the records an exception list names", {
   expect_equal(per_rule$n_removed, c(1L, 1L))
   expect_equal(per_rule$n_exempted, c(1L, 1L))
   totals <- partial$validationSummary[is.na(partial$validationSummary$rule_id), ]
-  expect_equal(totals$n_removed, c(1L, 1L, 0L))
+  expect_equal(totals$n_removed, c(1L, 1L, 1L))
   expect_equal(totals$n_exempted, c(1L, 1L, 0L))
 
   # An exception keeps a record from the rule it names, not from the
   # others: exempted under rule 3 and still flagged under rule 25, both
-  # enrolments are removed and count in both columns.
+  # enrolments are removed, so that they count in the row of each rule, and
+  # in the rows for all rules as removed alone.
   one_rule <- import_dhis2(test_conn(), import_test_opts(
     include_department       = "full",
     include_invalid_patients = flagged[flagged$RULE_ID == 3L, ]))
@@ -1770,8 +1791,8 @@ test_that("import_dhis2 keeps the records an exception list names", {
   expect_equal(per_rule$n_removed, c(0L, 2L))
   expect_equal(per_rule$n_exempted, c(2L, 0L))
   totals <- one_rule$validationSummary[is.na(one_rule$validationSummary$rule_id), ]
-  expect_equal(totals$n_removed, c(2L, 2L, 0L))
-  expect_equal(totals$n_exempted, c(2L, 2L, 0L))
+  expect_equal(totals$n_removed, c(2L, 2L, 2L))
+  expect_equal(totals$n_exempted, c(0L, 0L, 0L))
 
   # With a second department in the import the records join on the
   # department code as well.
@@ -1879,8 +1900,9 @@ test_that("import_dhis2 runs the open-enrolment rules on the active enrolments i
   expect_equal(per_rule$n_removed, c(2L, 1L, 0L))
   expect_equal(per_rule$n_warned, c(0L, 0L, 1L))
   totals <- removed$validationSummary[is.na(removed$validationSummary$rule_id), ]
-  expect_equal(totals$n_removed, c(2L, 2L, 0L))
-  expect_equal(totals$n_warned, c(1L, 1L, 0L))
+  expect_equal(totals$n_removed, c(2L, 2L, 2L))
+  # The warned enrolment left with its patient.
+  expect_equal(totals$n_warned, c(0L, 0L, 0L))
   finding <- removed$validationResults[removed$validationResults$rule_id == 43L, ]
   expect_equal(nrow(finding), 1L)
   expect_equal(finding$context[[1L]]$days_open,
@@ -1906,7 +1928,7 @@ test_that("import_dhis2 runs the open-enrolment rules on the active enrolments i
   expect_equal(per_rule$n_exempted, c(1L, 0L, 0L))
   expect_equal(per_rule$n_warned, c(0L, 0L, 1L))
   totals <- kept$validationSummary[is.na(kept$validationSummary$rule_id), ]
-  expect_equal(totals$n_removed, c(1L, 1L, 0L))
+  expect_equal(totals$n_removed, c(1L, 1L, 1L))
   expect_equal(totals$n_warned, c(1L, 1L, 0L))
 
   # Requested with the active enrolments but only the completed events, the
@@ -2138,7 +2160,7 @@ test_that("import_dhis2 keeps an admission without a day of life for its pass, w
   expect_equal(as.character(per_rule$record_kind), "enrollments")
   expect_equal(per_rule$n_removed, 1L)
   totals <- ds$validationSummary[is.na(ds$validationSummary$rule_id), ]
-  expect_equal(totals$n_removed, c(1L, 1L, 0L))
+  expect_equal(totals$n_removed, c(1L, 1L, 1L))
 })
 
 test_that("import_dhis2 keeps a patient with neither birth weight nor gestational age for its pass, which reports it under rule 57", {
@@ -2350,7 +2372,8 @@ test_that("import_dhis2 narrows a reporting period to the enrolments that ended 
   expect_equal(per_rule$rule_id, c(1L, 3L))
   expect_equal(per_rule$n_removed, c(1L, 1L))
   totals <- removed$validationSummary[is.na(removed$validationSummary$rule_id), ]
-  expect_equal(totals$n_removed, c(2L, 1L, 0L))
+  # The second patient's admission left with its 2 forms.
+  expect_equal(totals$n_removed, c(2L, 1L, 2L))
   # Under the March period the first patient is outside it, not invalid:
   # the pass counts the same two findings and no more.
   removed <- import_dhis2(test_conn(), import_test_opts(
@@ -2532,7 +2555,7 @@ audit_fixtures <- function(version = "2.40.12.0") {
 utc <- function(x) as.POSIXct(x, tz = "UTC")
 
 test_that("import_dhis2 parses the event and data-value timestamps under include_timestamps", {
-  m <- new_dhis2_mock(audit_fixtures(), honour_fields = TRUE)
+  m <- new_dhis2_mock(audit_fixtures())
   httr2::local_mocked_responses(m$mock)
 
   ds <- import_dhis2(test_conn(), import_test_opts(include_timestamps = TRUE))
@@ -2586,7 +2609,7 @@ test_that("import_dhis2 reads a declared event instant no event carries as NA", 
     event
   })
   fx$events <- as.character(jsonlite::toJSON(body, auto_unbox = TRUE, null = "null"))
-  m <- new_dhis2_mock(fx, honour_fields = TRUE)
+  m <- new_dhis2_mock(fx)
   httr2::local_mocked_responses(m$mock)
 
   ds <- import_dhis2(test_conn(), import_test_opts(include_timestamps = TRUE))
@@ -2600,7 +2623,7 @@ for (mode in c("pseudo", "full")) {
   local({
     include_user <- mode
     test_that(sprintf("import_dhis2 resolves the data-value users under include_user = \"%s\"", include_user), {
-      m <- new_dhis2_mock(audit_fixtures(), honour_fields = TRUE)
+      m <- new_dhis2_mock(audit_fixtures())
       httr2::local_mocked_responses(m$mock)
 
       ds <- import_dhis2(test_conn(), import_test_opts(include_user = include_user))
@@ -2650,7 +2673,7 @@ for (mode in c("pseudo", "full")) {
 
     test_that(sprintf("import_dhis2 reads records without a stored creator under include_user = \"%s\"", include_user), {
       m <- new_dhis2_mock(
-        audit_fixtures_without(c("createdBy", "updatedBy")), honour_fields = TRUE)
+        audit_fixtures_without(c("createdBy", "updatedBy")))
       httr2::local_mocked_responses(m$mock)
 
       ds <- import_dhis2(test_conn(), import_test_opts(include_user = include_user))
@@ -2668,7 +2691,7 @@ for (mode in c("pseudo", "full")) {
     })
 
     test_that(sprintf("import_dhis2 reads records without storedBy under include_user = \"%s\"", include_user), {
-      m <- new_dhis2_mock(audit_fixtures_without("storedBy"), honour_fields = TRUE)
+      m <- new_dhis2_mock(audit_fixtures_without("storedBy"))
       httr2::local_mocked_responses(m$mock)
 
       ds <- import_dhis2(test_conn(), import_test_opts(include_user = include_user))
@@ -2690,7 +2713,7 @@ for (mode in c("pseudo", "full")) {
         note = "NOTE_1", value = "A note", storedBy = "neoipc_user",
         storedAt = "2024-01-02T12:10:00.000"))
       fx$events <- as.character(jsonlite::toJSON(body, auto_unbox = TRUE, null = "null"))
-      m <- new_dhis2_mock(fx, honour_fields = TRUE)
+      m <- new_dhis2_mock(fx)
       httr2::local_mocked_responses(m$mock)
 
       ds <- import_dhis2(test_conn(), import_test_opts(
@@ -2714,7 +2737,7 @@ for (mode in c("pseudo", "full")) {
           uid = "meUser0001", username = "not_in_the_map", firstName = "Test",
           surname = "User", displayName = "Test User")))
       fx$events <- as.character(jsonlite::toJSON(body, auto_unbox = TRUE, null = "null"))
-      m <- new_dhis2_mock(fx, honour_fields = TRUE)
+      m <- new_dhis2_mock(fx)
       httr2::local_mocked_responses(m$mock)
 
       ds <- import_dhis2(test_conn(), import_test_opts(
@@ -2753,7 +2776,7 @@ with_enrollment_notes <- function(fx, author = list(
 }
 
 test_that("import_dhis2 reads the enrolment notes without the DHIS2 enrolment ids", {
-  m <- new_dhis2_mock(with_enrollment_notes(audit_fixtures()), honour_fields = TRUE)
+  m <- new_dhis2_mock(with_enrollment_notes(audit_fixtures()))
   httr2::local_mocked_responses(m$mock)
 
   ds <- import_dhis2(test_conn(), import_test_opts(include_notes = "enrollments"))
@@ -2779,7 +2802,7 @@ for (mode in c("pseudo", "full")) {
   local({
     include_user <- mode
     test_that(sprintf("import_dhis2 resolves the enrolment notes' authors under include_user = \"%s\"", include_user), {
-      m <- new_dhis2_mock(with_enrollment_notes(audit_fixtures()), honour_fields = TRUE)
+      m <- new_dhis2_mock(with_enrollment_notes(audit_fixtures()))
       httr2::local_mocked_responses(m$mock)
 
       ds <- import_dhis2(test_conn(), import_test_opts(
@@ -2799,7 +2822,7 @@ for (mode in c("pseudo", "full")) {
 
       # A response in which no note names an author.
       m <- new_dhis2_mock(
-        with_enrollment_notes(audit_fixtures(), author = NULL), honour_fields = TRUE)
+        with_enrollment_notes(audit_fixtures(), author = NULL))
       httr2::local_mocked_responses(m$mock)
       ds <- import_dhis2(test_conn(), import_test_opts(
         include_user = include_user, include_notes = "enrollments"))
@@ -2810,7 +2833,7 @@ for (mode in c("pseudo", "full")) {
 }
 
 test_that("import_dhis2 keeps the notes of the enrolments it keeps and no others", {
-  m <- new_dhis2_mock(with_enrollment_notes(audit_fixtures()), honour_fields = TRUE)
+  m <- new_dhis2_mock(with_enrollment_notes(audit_fixtures()))
   httr2::local_mocked_responses(m$mock)
 
   # A reporting period from February holds the second enrolment only.
@@ -3958,8 +3981,7 @@ test_that("import_dhis2 judges rule 49 by an infection of a stay outside the per
   expect_equal(as.character(totals$record_kind),
                c("patients", "enrollments", "events"))
   # The rule removed the infection, not the patient or the stay: only the
-  # event row counts a removal; the finding still concerns its patient and
-  # its enrolment, but neither of those totals counts a rule that keeps them.
+  # event row counts a removal.
   expect_equal(totals$n_removed, c(0L, 0L, 1L))
 })
 

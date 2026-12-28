@@ -1231,8 +1231,10 @@ test_that("a share row takes the binomial design effect and its Clopper-Pearson 
     family = "binomial", basis = "count")
   ci <- neoipcr:::.clopper_pearson_ci(sum(y) / de_b$effect,
                                       sum(w) / de_b$effect, scale = 100)
+  pooled <- neoipcr:::.pooled_limits(sum(y), sum(w), de_b$effect, "binomial",
+                                     multiplier = 100)
   # The reference stores the limits at 1 decimal, rounded outwards.
-  expect_equal(row$ci_lower, floor(ci$lower * 10) / 10)
+  expect_equal(row$ci_lower, floor(pooled$lower * 10) / 10)
   expect_equal(row$ci_upper, ceiling(ci$upper * 10) / 10)
   expect_lte(row$ci_upper, 100)
   # The same clusters as a department's patients store them in full, with the
@@ -1243,6 +1245,98 @@ test_that("a share row takes the binomial design effect and its Clopper-Pearson 
   expect_equal(own$ci_lower, ci$lower)
   expect_equal(own$ci_upper, ci$upper)
   expect_equal(own$effective_value, sum(y) / de_b$effect)
+})
+
+test_that("a pooled rate's upper limit takes the design effect of the rate it stands at", {
+  # Ten departments of 1,000 days with 3 to 27 events, 10 per 1,000 days in
+  # all: rates that differ this much spread wider still around a higher rate.
+  y <- c(3, 4, 5, 6, 7, 8, 10, 12, 18, 27)
+  w <- rep(1000, 10)
+  effect <- neoipcr:::.design_effect(y, w, "poisson")$effect
+  at_estimate <- neoipcr:::.gamma_rate_ci(100 / effect, 1e4 / effect,
+                                          multiplier = 1000)
+  expect_lt(at_estimate$upper, 20)
+  at_limit <- 1 + (effect - 1) * at_estimate$upper / 10
+  upper <- stats::qgamma(0.975, 100 / at_limit + 1) / (1e4 / at_limit) * 1000
+  expect_gt(upper, at_estimate$upper + 1)
+
+  row <- neoipcr:::.wired_rate_figure(y, w, multiplier = 1000,
+                                      role = "reference", basis = "count")
+  # The row is sparse, so its upper limit has 2 digits.
+  expect_true(row$sparse_data)
+  expect_equal(row$ci_upper, ceiling(upper))
+  expect_gt(row$ci_upper, ceiling(at_estimate$upper))
+  # Below the figure the spread is narrower; no limit moves towards the figure.
+  expect_equal(row$ci_lower, floor(at_estimate$lower * 10) / 10)
+
+  # A department's own figure, its patients the clusters, keeps the effect of
+  # its figure at both limits.
+  own <- neoipcr:::.wired_rate_figure(y, w, multiplier = 1000, role = "own",
+                                      basis = "count")
+  expect_equal(own$ci_lower, at_estimate$lower)
+  expect_equal(own$ci_upper, at_estimate$upper)
+})
+
+test_that("the part of a pooled design effect above 1 at most doubles at a limit", {
+  # Two events in 26 departments of 100 days: the first upper limit lies more
+  # than 3 times above the rate, for want of events and not for a spread.
+  y <- c(1, 1, rep(0, 24))
+  w <- rep(100, 26)
+  effect <- neoipcr:::.design_effect(y, w, "poisson")$effect
+  first <- stats::qgamma(0.975, 2 / effect + 1) / (2600 / effect)
+  expect_gt(first, 3 * 2 / 2600)
+  at_limit <- 1 + (effect - 1) * 2
+  row <- neoipcr:::.wired_rate_figure(y, w, multiplier = 1000,
+                                      role = "reference", basis = "count")
+  expect_equal(
+    row$ci_upper,
+    ceiling(stats::qgamma(0.975, 2 / at_limit + 1) / (2600 / at_limit) * 1e4) / 10)
+})
+
+test_that("a pooled share's limit towards 50% takes the design effect of the share it stands at", {
+  # Ten departments of 50, 16% of them in all.
+  y <- c(1, 2, 3, 4, 5, 6, 8, 10, 14, 27)
+  w <- rep(50, 10)
+  row <- function(y) neoipcr:::.wired_rate_figure(
+    y, w, multiplier = 100, role = "reference", family = "binomial",
+    basis = "count")
+  effect <- neoipcr:::.design_effect(y, w, "binomial")$effect
+  at_estimate <- neoipcr:::.clopper_pearson_ci(80 / effect, 500 / effect)
+  p <- at_estimate$upper
+  at_limit <- 1 + (effect - 1) * p * (1 - p) / (0.16 * 0.84)
+  upper <- neoipcr:::.clopper_pearson_ci(80 / at_limit, 500 / at_limit,
+                                         scale = 100)$upper
+  expect_gt(upper, p * 100 + 1)
+
+  low <- row(y)
+  expect_equal(low$ci_upper, ceiling(upper * 10) / 10)
+  expect_equal(low$ci_lower, floor(at_estimate$lower * 1000) / 10)
+  # The share of the others is the same table read the other way round.
+  high <- row(w - y)
+  expect_equal(high$ci_lower, 100 - low$ci_upper)
+  expect_equal(high$ci_upper, 100 - low$ci_lower)
+
+  # At 50%, where the spread of a share is widest, neither limit moves.
+  half <- c(5, 10, 15, 20, 25, 25, 30, 35, 40, 45)
+  effect <- neoipcr:::.design_effect(half, w, "binomial")$effect
+  ci <- neoipcr:::.clopper_pearson_ci(250 / effect, 500 / effect, scale = 100)
+  expect_equal(row(half)$ci_lower, floor(ci$lower * 10) / 10)
+  expect_equal(row(half)$ci_upper, ceiling(ci$upper * 10) / 10)
+})
+
+test_that("a pooled rate's interval holds the true rate in 95 of 100 networks, whose departments differ strongly too", {
+  # 26 departments of 2,700 days, their rates log-normal around 7 per 1,000
+  # with a standard deviation of 1. The design effect of the figure at both
+  # limits holds the true rate in about 91 of 100 such networks.
+  withr::local_seed(20261228)
+  days <- rep(2700, 26)
+  holds <- vapply(seq_len(1500), function(i) {
+    events <- stats::rpois(26, 0.007 * exp(stats::rnorm(26) - 0.5) * days)
+    row <- neoipcr:::.wired_rate_figure(events, days, multiplier = 1000,
+                                        role = "reference", basis = "count")
+    row$ci_lower <= 7 && 7 <= row$ci_upper
+  }, logical(1))
+  expect_gt(mean(holds), 0.93)
 })
 
 test_that("a stored design effect is rounded up to 1 decimal, and one that has 1 decimal stands", {
@@ -1260,27 +1354,97 @@ test_that("a reference's limits are rounded outwards, one that has their precisi
                c(0, 5.3, 5.4, NA), tolerance = 1e-12)
   expect_equal(neoipcr:::.stored_upper_limit(c(0.0463, 70.91, 0.1 + 0.2, NA)),
                c(0.1, 71, 0.3, NA), tolerance = 1e-12)
-  expect_equal(neoipcr:::.stored_lower_limit(c(5.9, 0.57 * 100, 0), whole = TRUE),
+  expect_equal(neoipcr:::.stored_lower_limit(c(5.9, 0.57 * 100, 0), "whole"),
                c(5, 57, 0), tolerance = 1e-12)
-  expect_equal(neoipcr:::.stored_upper_limit(c(70.1, 100), whole = TRUE),
+  expect_equal(neoipcr:::.stored_upper_limit(c(70.1, 100), "whole"),
                c(71, 100), tolerance = 1e-12)
+  # At most 2 digits: 1 decimal below 10, and whole tens from 100 on.
+  expect_equal(neoipcr:::.stored_lower_limit(c(0, 0.19, 5.39, 12.9, 57, 157, NA), "digits"),
+               c(0, 0.1, 5.3, 12, 57, 150, NA), tolerance = 1e-12)
+  expect_equal(neoipcr:::.stored_upper_limit(c(0, 0.11, 9.91, 9.97, 10.1, 99.2, 131, NA), "digits"),
+               c(0, 0.2, 10, 10, 11, 100, 140, NA), tolerance = 1e-12)
 })
 
-test_that("a sparse share's limits stand in whole percents, a rate's and a share's of days at 1 decimal", {
+test_that("the upper limit of a pooled rate has at most 2 digits from fewer than 8 departments and in a sparse row", {
+  # `events` of each of `n` departments, alike but for the first two, over 100
+  # each: the limits before the rounding come from the gamma quantiles, the upper
+  # one on the design effect that it has there.
+  limits <- function(n, events, multiplier = 100, ...) {
+    y <- rep(events, n) + c(1, -1, rep(0, n - 2L))
+    w <- rep(100, n)
+    d <- neoipcr:::.design_effect(y, w)$effect
+    upper <- \(d) stats::qgamma(0.975, sum(y) / d + 1) / (sum(w) / d)
+    there <- 1 + (d - 1) * upper(d) / (sum(y) / sum(w))
+    raw <- c(stats::qgamma(0.025, sum(y) / d) / (sum(w) / d), upper(there)) *
+      multiplier
+    row <- neoipcr:::.wired_rate_figure(
+      y, w, multiplier = multiplier, role = "reference", basis = "count", ...)
+    list(raw = raw, stored = c(row$ci_lower, row$ci_upper), sparse = row$sparse_data)
+  }
+  tenths <- \(x) c(floor(x[[1L]] * 10), ceiling(x[[2L]] * 10)) / 10
+
+  # 7 departments: whole numbers from 10 on, tens from 100 on. The lower limit
+  # keeps its decimal.
+  few <- limits(7L, 30)
+  expect_false(few$sparse)
+  expect_gt(few$raw[[1L]], 10)
+  expect_equal(few$stored, c(tenths(few$raw)[[1L]], ceiling(few$raw[[2L]])))
+  expect_false(isTRUE(all.equal(few$stored, tenths(few$raw))))
+  hundreds <- limits(7L, 30, multiplier = 1000)
+  expect_equal(hundreds$stored[[2L]], ceiling(hundreds$raw[[2L]] / 10) * 10)
+  # Below 10, 1 decimal says no more than 2 digits.
+  small <- limits(7L, 30, multiplier = 10)
+  expect_equal(small$stored, tenths(small$raw))
+  # 8 departments: 1 decimal, but in a sparse row.
+  enough <- limits(8L, 33)
+  expect_false(enough$sparse)
+  expect_equal(enough$stored, tenths(enough$raw))
+  expect_false(enough$stored[[2L]] == round(enough$stored[[2L]]))
+  sparse <- limits(8L, 33, threshold = 1e6)
+  expect_true(sparse$sparse)
+  expect_equal(sparse$stored, c(tenths(sparse$raw)[[1L]], ceiling(sparse$raw[[2L]])))
+  # A figure whose table asks for it has the 2 digits whatever its row.
+  coarse <- limits(8L, 33, minimum = list(departments = 0, denominator = 0,
+                                          coarse_ratio = TRUE))
+  expect_equal(coarse$stored, c(tenths(coarse$raw)[[1L]], ceiling(coarse$raw[[2L]])))
+  # A department's own limits stand in full, and a share's keep 1 decimal.
+  own <- neoipcr:::.wired_rate_figure(rep(30, 7), rep(100, 7), multiplier = 100,
+                                      role = "own", basis = "count")
+  expect_false(own$ci_upper == round(own$ci_upper, 1))
+  for (basis in c("count", "denominator")) {
+    share <- neoipcr:::.wired_rate_figure(
+      c(31, 29, rep(30, 5)), rep(100, 7), multiplier = 100, role = "reference",
+      family = "binomial", basis = basis)
+    expect_false(share$sparse_data)
+    expect_equal(share$ci_upper, round(share$ci_upper, 1))
+    expect_false(share$ci_upper == round(share$ci_upper))
+  }
+})
+
+test_that("a sparse share's limits stand in whole percents, a share's of days at 1 decimal, and a rate's upper one with 2 digits", {
   # Seven events over 26 of the denominator in 5 departments. The limits before
   # the rounding come from the beta and gamma quantiles on the counts over the
   # design effect.
   y <- c(1, 2, 0, 3, 1)
   w <- c(4, 6, 5, 7, 4)
-  limits <- function(family) {
+  limits <- function(family, pooled = TRUE) {
     d <- neoipcr:::.design_effect(y, w, family = family)$effect
-    events <- sum(y) / d
-    exposure <- sum(w) / d
-    100 * if (family == "binomial")
-      c(stats::qbeta(0.025, events, exposure - events + 1),
-        stats::qbeta(0.975, events + 1, exposure - events))
-    else
-      c(stats::qgamma(0.025, events), stats::qgamma(0.975, events + 1)) / exposure
+    on <- function(d) {
+      events <- sum(y) / d
+      exposure <- sum(w) / d
+      if (family == "binomial")
+        c(stats::qbeta(0.025, events, exposure - events + 1),
+          stats::qbeta(0.975, events + 1, exposure - events))
+      else
+        c(stats::qgamma(0.025, events), stats::qgamma(0.975, events + 1)) / exposure
+    }
+    first <- on(d)
+    if (!pooled) return(100 * first)
+    # Above the figure of 7 in 26, the upper limit of a pooled one stands on
+    # the design effect there.
+    unit <- function(x) if (family == "binomial") x * (1 - x) else x
+    there <- 1 + (d - 1) * min(2, unit(first[[2L]]) / unit(7 / 26))
+    100 * c(first[[1L]], on(there)[[2L]])
   }
   stored <- function(family, basis, threshold, role = "reference") {
     row <- neoipcr:::.wired_rate_figure(
@@ -1295,10 +1459,12 @@ test_that("a sparse share's limits stand in whole percents, a rate's and a share
   expect_equal(stored("binomial", "denominator", 1000), at(share, 1))
   expect_equal(stored("binomial", "denominator", 1), at(share, 10))
   expect_equal(stored("binomial", "count", 1000), at(share, 10))
-  expect_equal(stored("poisson", "count", 1000), at(rate, 10))
-  expect_equal(stored("poisson", "denominator", 1000), at(rate, 10))
+  coarser <- c(at(rate, 10)[[1L]], at(rate, 1)[[2L]])
+  expect_equal(stored("poisson", "count", 1000), coarser)
+  expect_equal(stored("poisson", "denominator", 1000), coarser)
   # A department's own limits are not rounded.
-  expect_equal(stored("binomial", "denominator", 1000, role = "own"), share)
+  expect_equal(stored("binomial", "denominator", 1000, role = "own"),
+               limits("binomial", pooled = FALSE))
 })
 
 test_that("a day-count row keeps the Poisson design effect and the gamma interval", {
@@ -1311,7 +1477,10 @@ test_that("a day-count row keeps the Poisson design effect and the gamma interva
   ci <- neoipcr:::.gamma_rate_ci(sum(y) / de$effect, sum(w) / de$effect,
                                  multiplier = 1000)
   expect_equal(row$ci_lower, floor(ci$lower * 10) / 10)
-  expect_equal(row$ci_upper, ceiling(ci$upper * 10) / 10)
+  pooled <- neoipcr:::.pooled_limits(sum(y), sum(w), de$effect, "poisson",
+                                     multiplier = 1000)
+  # Above 10, with 2 digits from 6 departments.
+  expect_equal(row$ci_upper, ceiling(pooled$upper))
   # 7.1 effective counts: the flag tests them though the reference stores
   # neither them nor the degrees of freedom.
   expect_lt(sum(y) / de$effect, 16)
@@ -1412,7 +1581,10 @@ test_that("the events of a cluster at a denominator of 0 count in the figure and
   ref <- neoipcr:::.wired_rate_figure(y, w, multiplier = 1000,
                                       role = "reference", basis = "count")
   expect_equal(ref$pooled, 3 / 110 * 1000)
-  expect_equal(ref$ci_upper, ceiling(own$ci_upper * 10) / 10)
+  expect_equal(ref$ci_lower, floor(own$ci_lower * 10) / 10)
+  expect_equal(
+    ref$ci_upper,
+    ceiling(neoipcr:::.pooled_limits(3, 110, de$effect, "poisson", 1000)$upper / 10) * 10)
 
   # An infection only a patient without a device-day has is no 0: the figure
   # stands at 1 over the ten's days, on the fallback of an effect of 1.

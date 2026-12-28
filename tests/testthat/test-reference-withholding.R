@@ -206,7 +206,8 @@ test_that("a trimmed reference dataset serializes its unprinted tables as null a
   parsed <- jsonlite::fromJSON(as.character(write_json(trimmed)),
                                simplifyVector = FALSE)
   null_slots <- names(parsed)[vapply(parsed, is.null, logical(1))]
-  expect_setequal(null_slots, unprinted)
+  # Fewer than 3 departments operate, so the dataset withholds their number.
+  expect_setequal(null_slots, c(unprinted, "n_surgical_departments"))
   expect_false("n_infections" %in% names(parsed))
   expect_true(all(c("birth_weight_figure", "gestational_age_figure") %in%
                     names(parsed)))
@@ -1161,7 +1162,8 @@ test_that("a dataset without usable kept recount content is refused for an editi
   # names the slot it misses; re-importing at the whole range is the way to
   # an edition over such a dataset, and the message says so.
   x <- make_calc_test_ds()
-  slots <- c("validationExempted", "editionClassValues", "reconciliationLog")
+  slots <- c("validationExempted", "validationRemovals", "editionClassValues",
+             "reconciliationLog")
   for (slot in slots) {
     stale <- x
     stale[[slot]] <- NULL
@@ -1178,7 +1180,8 @@ test_that("a dataset without usable kept recount content is refused for an editi
   # word. Each of these drops one of the columns the import keeps.
   narrowed_shapes <- list(
     validationExempted  = c("rule_id", "patient_key", "enrollment_key"),
-    editionClassValues  = c("patient_key", "birth_weight",
+    validationRemovals  = c("patient_key", "n_enrollments"),
+    editionClassValues = c("patient_key", "birth_weight",
                             "total_gestation_days"),
     reconciliationLog   = c("reconciliation_id", "patient_key",
                             "enrollment_key", "event_key"))
@@ -1191,7 +1194,7 @@ test_that("a dataset without usable kept recount content is refused for an editi
       class = "neoipcr_edition_needs_kept_slots")
     expect_match(conditionMessage(err), slot, fixed = TRUE)
   }
-  # The same dataset without any of the three reads as before for a run
+  # The same dataset without any of the four reads as before for a run
   # without an edition: the refusal guards the recount alone.
   stale <- x
   for (slot in slots) stale[[slot]] <- NULL
@@ -1215,9 +1218,10 @@ test_that("the reference dataset carries the recounted summaries and none of the
   whole <- edition_recount_import()
   bounds <- list(birth_weight_from = 1000L, birth_weight_to = 1499L)
   via_edition <- calculate_reference_data(whole, edition = bounds, use_cache = FALSE)
-  expect_null(via_edition$validationExempted)
-  expect_null(via_edition$editionClassValues)
-  expect_null(via_edition$reconciliationLog)
+  kept <- c("validationExempted", "validationRemovals", "editionClassValues",
+            "reconciliationLog")
+  expect_true(all(kept %in% names(whole)))
+  expect_false(any(kept %in% names(via_edition)))
   bounded <- do.call(edition_recount_import, bounds)
   # The import that carries its own bound runs the unwithheld route: the
   # published route refuses it, and the summaries the two routes build are
@@ -1231,14 +1235,21 @@ test_that("the reference dataset carries the recounted summaries and none of the
   # JSON carries them without one of the kept slots.
   json <- as.character(write_json(via_edition))
   expect_match(json, "\"validationSummary\"", fixed = TRUE)
-  for (slot in c("validationExempted", "editionClassValues", "reconciliationLog"))
+  for (slot in kept)
     expect_false(grepl(slot, json, fixed = TRUE))
-  # The department-report dataset, the other published shape carrying the
-  # summaries, sheds the kept content the same way.
-  report <- calculate_department_data(make_calc_test_ds(), use_cache = FALSE)
-  expect_null(report$validationExempted)
-  expect_null(report$editionClassValues)
-  expect_null(report$reconciliationLog)
+  # The other calculated datasets that carry the summaries, the department
+  # report's, the reference over the whole range, the unwithheld one, and the
+  # benchmark's of both, shed the kept content the same way.
+  report <- calculate_department_data(whole, use_cache = FALSE)
+  reference <- calculate_reference_data(whole, use_cache = FALSE)
+  unwithheld <- calculate_unwithheld_reference_data(whole, use_cache = FALSE)
+  benchmark <- get_benchmark_data(own = report, ref = reference)
+  for (calculated in list(report, reference, unwithheld, benchmark)) {
+    expect_false(any(kept %in% names(calculated)))
+    json <- as.character(write_json(calculated))
+    for (slot in kept)
+      expect_false(grepl(slot, json, fixed = TRUE))
+  }
 })
 
 test_that("the recount judges an unreconciled infant with no stored total by its text", {
@@ -1421,10 +1432,9 @@ test_that("the unwithheld route keeps the §13.10.4 suppressed SSI cells blank a
   # route over a
   # dataset whose SSI cells fall below the minimum keeps those cells blank and
   # their coordinates in the index. A whole-range run marks no §13.11.2 cell, so
-  # every entry the route records is a §13.10.4 mark and no edition slot stands
-  # among them.
+  # no edition slot stands among the entries.
   ds <- make_ssi_min_ds(
-    code = rep("PAK.FC.AA", 5L), department = rep(1L, 5L),
+    code = rep("PAK.FC.AA", 5L), department = c(1L, 1L, 2L, 2L, 3L),
     ssi_cases = c(1L, 2L))
   twin <- calculate_unwithheld_reference_data(ds, use_cache = FALSE)
   # The suppressed cells stand in the index by their coordinates, six of them:
@@ -1463,10 +1473,10 @@ test_that("the unwithheld route keeps the §13.10.4 suppressed SSI cells blank a
   # §13.10.4 marks the cascade reaches, so the twin's index stands identical to
   # the published route's: the two share the build, and the whole-range
   # `.apply_reference_withholding()` step marks no edition cell. The written set
-  # of marked tables names the cascade's reach and rules out every §13.11.2 slot.
+  # of marked tables rules out every §13.11.2 slot.
   published <- calculate_reference_data(ds, use_cache = FALSE)
   expect_identical(twin$withheld, published$withheld)
-  expect_setequal(unique(twin$withheld$table), c(
+  cascade <- c(
     "ssi_rate_table", "n_infections", "secondary_bsi_rate_table",
     "infectious_agent_detection_rate_per_inf_type_table",
     "infectious_agent_detection_rate_per_agent_table",
@@ -1474,7 +1484,23 @@ test_that("the unwithheld route keeps the §13.10.4 suppressed SSI cells blank a
     "infectious_agent_resistance_rate_table",
     "infectious_agent_resistance_rate_ontology_table",
     "abr_infection_rate_table", "abr_infection_rate_ontology_table",
-    "resistance_test_rate_table", "table_contributors"))
+    "resistance_test_rate_table", "table_contributors")
+  expect_setequal(unique(twin$withheld$table), cascade)
+
+  # Where fewer than 3 departments operate, the twin keeps withheld as well the
+  # overall row of the operations and the 3 surgical totals (§13.9.4), and the
+  # table of the surgical site infections has its withheld overall row alone.
+  one <- make_ssi_min_ds(
+    code = rep("PAK.FC.AA", 5L), department = rep(1L, 5L),
+    ssi_cases = c(1L, 2L))
+  twin <- calculate_unwithheld_reference_data(one, use_cache = FALSE)
+  published <- calculate_reference_data(one, use_cache = FALSE)
+  expect_identical(twin$withheld, published$withheld)
+  expect_setequal(unique(twin$withheld$table), c(
+    "surgery_rate_table", "n_surgical_departments", "n_surgical_patients",
+    "n_surgical_procedures", cascade))
+  expect_identical(as.character(twin$ssi_rate_table$row_kind), "overall")
+  expect_identical(twin$ssi_rate_table$n_procedures, NA_integer_)
 })
 
 test_that("a class report marks what §13.11.2 withholds, and its unwithheld twin keeps every cell", {
@@ -1491,8 +1517,12 @@ test_that("a class report marks what §13.11.2 withholds, and its unwithheld twi
   twin <- calculate_unwithheld_reference_data(
     x, edition = class_bounds, use_cache = FALSE)
 
-  # The twin carries no mark and keeps every overview figure.
-  expect_identical(twin$withheld, neoipcr:::withheld_index())
+  # The twin keeps every overview figure and carries no mark but those of the
+  # surgical totals, which any reference of fewer than 3 operating departments
+  # withholds (§13.9.4).
+  surgical <- c("n_surgical_departments", "n_surgical_patients",
+                "n_surgical_procedures")
+  expect_identical(as.character(twin$withheld$table), surgical)
   expect_false(is.na(twin$n_patients$total))
   expect_false(is.na(twin$n_enrollments$total))
   expect_false(is.na(twin$n_patient_days$total))
@@ -1509,22 +1539,14 @@ test_that("a class report marks what §13.11.2 withholds, and its unwithheld twi
   expect_true(is.na(marked$n_surgical_patients$total))
   expect_true(is.na(marked$n_surgical_procedures$total))
   expect_true(is.na(marked$n_surgical_departments))
-  expect_false(is.na(twin$n_surgical_patients$total))
-  expect_false(is.na(twin$n_surgical_procedures$total))
-  expect_false(is.na(twin$n_surgical_departments))
-  for (slot in c("n_patients", "n_enrollments", "n_patient_days",
-                 "n_surgical_patients", "n_surgical_procedures",
-                 "n_surgical_departments",
-                 "birth_weight_figure", "gestational_age_figure"))
+  slots <- c("n_patients", "n_enrollments", "n_patient_days", surgical,
+             "birth_weight_figure", "gestational_age_figure")
+  for (slot in slots)
     expect_true(any(marked$withheld$table == slot), label = slot)
 
   # Each withheld cell is a whole-table coordinate: it names no measure part and
   # no row key, so it blanks the slot's every figure.
-  cells <- marked$withheld[marked$withheld$table %in%
-                             c("n_patients", "n_enrollments", "n_patient_days",
-                               "n_surgical_patients", "n_surgical_procedures",
-                               "n_surgical_departments",
-                               "birth_weight_figure", "gestational_age_figure"), ]
+  cells <- marked$withheld[marked$withheld$table %in% slots, ]
   expect_gt(nrow(cells), 0L)
   expect_true(all(cells$part == ""))
   expect_true(all(is.na(cells$key_column)))
@@ -1539,8 +1561,8 @@ test_that("a class report marks what §13.11.2 withholds, and its unwithheld twi
 test_that("a class report that withholds its figure of birth weights holds none of its bars", {
   # Every patient lies in one of the two classes, so the smaller one withholds
   # its counts and its figures, which the overall report's less the other's
-  # would give. The twin keeps the bars and the curve over the class's 2 records
-  # of 700 and 750 g, which lie between three of either end.
+  # would give. The twin keeps the bars and the curve over the class's records:
+  # those of 700 and 750 g, and at either bound three infants of 3 departments.
   weights <- c(505L, 510L, 515L, 700L, 750L, 980L, 985L, 990L,
                1005L, 1010L, 1015L, 1200L, 1250L, 1300L, 1480L, 1485L, 1490L)
   x <- make_clustered_calc_test_ds(tibble::tibble(
@@ -1553,7 +1575,8 @@ test_that("a class report that withholds its figure of birth weights holds none 
     x, edition = "500–999 g", use_cache = FALSE)
   figure <- twin$birth_weight_figure
   expect_identical(figure$frequency,
-                   tibble::tibble(birth_weight_cat = c(700, 750), n = c(1L, 1L)))
+                   tibble::tibble(birth_weight_cat = c(500, 700, 750, 1000),
+                                  n = c(3L, 1L, 1L, 3L)))
   expect_gt(nrow(figure$density), 0L)
   expect_true(neoipcr:::withheld_is_withheld(marked$withheld, "birth_weight_figure"))
   for (piece in c("density", "frequency"))
@@ -1584,8 +1607,9 @@ test_that("a class report withholds the rows of §13.3, §13.4, and §13.6 with 
   tables <- c("incidence_density_rate_table", "usage_density_rate_table",
               "patients_exposed_table", "dev_ass_incidence_density_rate_table")
 
-  # The twin carries no mark and keeps the measures of every printed table.
-  expect_identical(twin$withheld, neoipcr:::withheld_index())
+  # The twin carries no mark on the printed tables and keeps their measures.
+  expect_false(any(twin$withheld$table %in%
+                     c(tables, "n_patients_with_severe_infection")))
   for (slot in tables)
     expect_false(all(is.na(twin[[slot]]$n)), label = slot)
 
@@ -1714,8 +1738,8 @@ test_that("each unit's rule marks its own rows, and a printed row keeps its figu
 
   # The units standing everywhere print everywhere: the fixture decides no
   # counts, so §13.2, §13.3, the figures, the surgical totals, the
-  # ventilatory support, the antibiotics and their categories, and the Access
-  # share keep their figures in both classes.
+  # ventilatory support, the antibiotics and their categories, and the AWaRe
+  # shares keep their figures in both classes.
   for (ds in list(a, b)) {
     expect_false(is.na(ds$n_patients$total))
     expect_false(is.na(ds$n_enrollments$total))
@@ -1728,7 +1752,7 @@ test_that("each unit's rule marks its own rows, and a printed row keeps its figu
     expect_false(is.null(ds$gestational_age_figure))
     expect_false(all(is.na(ds$incidence_density_rate_table$n)))
     for (u in c("cvc", "vs", "inv", "niv", "ab", "a", "w", "r", "nc",
-                "access_share"))
+                "access_share", "watch_share", "reserve_share"))
       expect_false(is.na(usage_n(ds, u)), label = u)
     expect_false(any(is.na(exposed_ns(ds, "cvc"))))
     expect_false(is.na(dev_n(ds, "cvc")))

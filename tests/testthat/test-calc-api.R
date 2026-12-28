@@ -224,26 +224,25 @@ test_that("the benchmark keeps the unclassified count NA on the rows other than 
   expect_true(all(is.na(joined$n_agent_unclassified_ref[joined$inf != "bsi"])))
 })
 
-test_that("the incidence-density table is stamped at rate definitions version 1", {
-  # The table's rate definitions stand at version 1; a later bump must be
-  # decided here. The fixture names code 999999, which the list lacks, so
-  # the calculation warns of it, as it must.
-  ds <- make_infection_kinds_test_ds()
-  own <- NULL
-  expect_warning(
-    own <- calculate_department_data(ds, use_cache = FALSE),
-    class = "neoipcr_unknown_infectious_agent_code")
-  expect_identical(own$metadata$rate_definitions$version[
-    own$metadata$rate_definitions$table == "incidence_density_rate_table"], 1L)
+test_that("every result table is stamped at the version of its rate definitions", {
+  # A later bump must be decided here.
+  own <- calculate_department_data(make_calc_test_ds(), use_cache = FALSE)
+  stamps <- own$metadata$rate_definitions
+  tables <- grep("_table$", stamps$table, value = TRUE)
+  expect_length(tables, 16L)
+  version <- stats::setNames(stamps$version, stamps$table)[tables]
+  expect_identical(version[["ssi_rate_table"]], 2L)
+  expect_true(all(version[tables != "ssi_rate_table"] == 1L))
 })
 
 test_that("both case-mix figures are stamped at rate definitions version 3", {
   # The figures' definitions stand at version 3: the counts are in
   # `location_parameters`, the reference's bars and curve are over the records
-  # between its trim points, and both curves stand on the mass of their grid
-  # points; a dataset calculated on either side of these must not join for a
-  # report to draw the two curves side by side. Any further change to the
-  # figures' definitions changes this test with it.
+  # between its trim points and those of the bins that a class or range keeps at
+  # its own bounds, and both curves stand on the mass of their grid points; a
+  # dataset calculated on either side of these must not join for a report to
+  # draw the two curves side by side. Any further change to the figures'
+  # definitions changes this test with it.
   ds <- make_calc_test_ds()
   own <- calculate_department_data(ds, use_cache = FALSE)
   for (figure in c("birth_weight_figure", "gestational_age_figure"))
@@ -252,9 +251,13 @@ test_that("both case-mix figures are stamped at rate definitions version 3", {
 })
 
 test_that("both calculation functions carry both versions of the table of the infectious agents detected", {
-  ds <- make_calc_test_ds()
+  ds <- make_sepsis_findings_test_ds(tibble::tibble(
+    form = 1:2, pathogen_key = c(1L, 503L)))
   own <- calculate_department_data(ds, use_cache = FALSE)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  # The reference shows what 3 departments found, here one that stands three
+  # times over. It withholds no overall SSI rate, with which its table over the
+  # full ontology would go (§13.10.4).
+  ref <- calculate_reference_data(repeat_departments(ds), use_cache = FALSE)
   for (calculated in list(own, ref)) {
     groups <- calculated$infectious_agent_detection_rate_per_agent_table
     ontology <- calculated$infectious_agent_detection_rate_per_agent_ontology_table
@@ -285,7 +288,8 @@ test_that("both calculation functions carry both versions of the resistance tabl
   ds <- make_resistance_calc_test_ds()
   expect_warning(own <- calculate_department_data(ds, use_cache = FALSE),
                  class = "neoipcr_unknown_infectious_agent_code")
-  expect_warning(ref <- calculate_reference_data(ds, use_cache = FALSE),
+  expect_warning(ref <- calculate_reference_data(repeat_departments(ds),
+                                                 use_cache = FALSE),
                  class = "neoipcr_unknown_infectious_agent_code")
   slots <- c("abr_infection_rate_table", "abr_infection_rate_ontology_table",
              "infectious_agent_resistance_rate_table",
@@ -300,12 +304,23 @@ test_that("both calculation functions carry both versions of the resistance tabl
                 own$abr_infection_rate_ontology_table$node_id)
   expect_false("organism_resistance_rate_table" %in% names(own))
 
+  # The department's infections with Acinetobacter baumannii recorded resistant to
+  # 3GCR count in the rows above it, though the list applies this category to no
+  # infectious agent of the order: the reference has no such rows, and their
+  # cells stay empty.
+  lacking <- list(
+    groups = c("oxygen_requirement|aerobic", "gram-negative-bacilli",
+               "non-fermenting-gram-negative-bacilli"),
+    ontology = "LPSN|order/pseudomonadales")
   benchmark <- get_benchmark_data(own = own, ref = ref)
   for (slot in slots) {
     joined <- benchmark[[slot]]
-    expect_equal(paste(joined$abr, joined$node_id),
-                 paste(own[[slot]]$abr, own[[slot]]$node_id))
-    expect_equal(joined$n_ref, ref[[slot]]$n)
+    key <- \(table) paste(table$abr, table$node_id)
+    expect_equal(key(joined), key(own[[slot]]))
+    expect_equal(joined$n_ref, ref[[slot]]$n[match(key(joined), key(ref[[slot]]))])
+    expect_setequal(
+      key(joined)[is.na(joined$n_ref)],
+      paste("3gcr", lacking[[if (grepl("ontology", slot)) "ontology" else "groups"]]))
     expect_equal(joined$pooled_own, own[[slot]]$pooled)
   }
 })
@@ -351,9 +366,11 @@ test_that("calculate_department_data usage_density_rate_table has expected struc
   expect_true("factor" %in% names(udr))
   expect_true("days" %in% names(udr))
   expect_true("rate" %in% names(udr))
-  # The table holds fourteen factors: cvc, pvc, vs, inv, niv, ab, a, w, r,
-  # nc, access_share, human_milk, probiotic, kangaroo_care.
-  expect_equal(nrow(udr), 14L)
+  expect_equal(
+    as.character(udr$factor),
+    c("cvc", "pvc", "vs", "inv", "niv", "ab", "a", "w", "r", "nc",
+      "access_share", "watch_share", "reserve_share", "human_milk", "probiotic",
+      "kangaroo_care"))
 })
 
 
@@ -427,11 +444,6 @@ test_that("the department's usage density table gives the Access share with its 
     ds, use_cache = FALSE)$usage_density_rate_table
   row <- udr[udr$factor == "access_share", ]
   expect_equal(nrow(row), 1L)
-  # The row stands after Not classified, beside the categories whose days
-  # it divides, as in the reference table.
-  expect_equal(
-    as.character(udr$factor)[udr$factor %in% c("nc", "access_share")],
-    c("nc", "access_share"))
   expect_equal(row$days, 20L)
   expect_equal(row$rate, 20)
   expect_equal(udr$days[udr$factor == "nc"], 40L)
@@ -461,6 +473,20 @@ test_that("the department's usage density table gives the Access share with its 
   expect_true(row$df_low)
   expect_true(row$sparse_data)
   expect_true(row$few_patients)
+
+  # The Watch share, 40 of the same 100 substance-days, by the same rule, and the
+  # Reserve share at 0.
+  watch <- udr[udr$factor == "watch_share", ]
+  expect_equal(watch$days, 40L)
+  expect_equal(watch$rate, 40)
+  watch_own <- neoipcr:::.design_effect(c(0, 0, 0, 0, 40), substance_days,
+                                        family = "binomial")
+  expect_true(neoipcr:::.df_below8(watch_own$df))
+  expect_equal(watch$effective_value,
+               sum(substance_days) / max(watch_own$effect, fallback))
+  reserve <- udr[udr$factor == "reserve_share", ]
+  expect_equal(reserve$days, 0L)
+  expect_equal(reserve$rate, 0)
 })
 
 test_that("the department's Access share shows 0 and 100 per cent with their Kish bounds and no substance-days without a rate", {
@@ -1443,7 +1469,7 @@ test_that("the benchmark's reference side carries the reference builder's own en
       reft[, c(key, engine_cols), drop = FALSE], by = key)
     expect_equal(nrow(m), nrow(bmt))
     # Non-vacuous: the builder stored a real flag on every row, and limits on
-    # one, but for the mean days, which have none.
+    # one.
     expect_false(anyNA(m$no_interval))
     expect_true(any(!is.na(m$ci_lower)))
     for (col in engine_cols) {

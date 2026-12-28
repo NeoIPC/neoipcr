@@ -490,6 +490,10 @@ test_that("each row tells of the departments of the row above it, and this one o
   relations <- list(
     of_rows("usage_density_rate_table",
             tibble::tibble(factor = c("access_share", "a"))),
+    of_rows("usage_density_rate_table",
+            tibble::tibble(factor = c("watch_share", "w"))),
+    of_rows("usage_density_rate_table",
+            tibble::tibble(factor = c("reserve_share", "r"))),
     of_rows("antibiotic_utilization_table", drugs),
     of_rows("surgery_rate_table", operations, suffix = "_operations"),
     infections("nec", "nec_medical"), infections("bsi", "bsi_clinical"),
@@ -573,13 +577,25 @@ test_that("each table tells of the departments of the rows of another one that c
           !!devices := tibble::tibble(dev = "cvc", n = 1, pooled = 1,
                                       few_departments = !outer)),
         inner_told = 5)),
-    # The days of the other categories are none of the Access category's.
-    purrr::map(c("w", "r", "nc"), \(category) relation(
-      set(usage, category), set(usage, "access_share", "rest"),
+    # The days of the other categories are none of a share's own.
+    purrr::imap(
+      list(access_share = c("w", "r", "nc", "watch_share", "reserve_share"),
+           watch_share = c("a", "r", "nc", "access_share", "reserve_share"),
+           reserve_share = c("a", "w", "nc", "access_share", "watch_share")),
+      \(others, share) purrr::map(others, \(other) relation(
+        set(usage, other), set(usage, share, "rest"),
+        \(inner, outer) named(!!usage := tibble::tibble(
+          factor = c(share, other), n = 90,
+          design_effect = effect(c(outer, inner)))),
+        inner_told = 0))) |>
+      purrr::list_flatten(name_spec = "{outer}"),
+    # All substance-days are the denominator of each share.
+    purrr::map(c("watch_share", "reserve_share"), \(share) relation(
+      set(usage, share, "units"), set(usage, "access_share", "units"),
       \(inner, outer) named(!!usage := tibble::tibble(
-        factor = c("access_share", category), n = 90,
-        design_effect = effect(c(outer, inner)))),
-      inner_told = 0)),
+        factor = c("access_share", share), n = 90, pooled = 10,
+        few_departments = !c(outer, inner))),
+      inner_told = 5)),
     # The infections of a type: in the density, those of a device, followed up,
     # tested, and after surgery.
     purrr::map(c("bsi", "hap"), \(type) relation(

@@ -6,7 +6,21 @@
 # The overall row of the SSI rate table, named by its full key.
 .ssi_overall_key <- c(row_kind = "overall", level = NA, parent_group = NA)
 
-# The infectious-agent tables' figures over all infection types, which hold the
+# The table of the infectious agents detected over the reporting groups, whose
+# columns by infection type print on, and the tables that leave the edition
+# whole: the same table over the full ontology, which has the figures over all
+# infection types alone, the resistance rates, the infections with resistant
+# infectious agents, and the completeness of the testing.
+.groups_slot <- "infectious_agent_detection_rate_per_agent_table"
+.species_slot <- "infectious_agent_detection_rate_per_agent_ontology_table"
+.whole_slots <- c(.species_slot,
+                  "infectious_agent_resistance_rate_table",
+                  "infectious_agent_resistance_rate_ontology_table",
+                  "abr_infection_rate_table",
+                  "abr_infection_rate_ontology_table",
+                  "resistance_test_rate_table")
+
+# The infectious-agent table's figures over all infection types, which hold the
 # SSIs: the measure block with its interval and flags, the quartiles with their
 # intervals and the count of departments entering them, and the agents counted
 # in the Total only. Withheld with the SSI overall cell: the still-printing
@@ -22,22 +36,19 @@
   "q2_ci_upper_open", "q3_ci_lower_open", "q3_ci_upper_open",
   "q1_zero_note", "zero_departments", "entering_departments",
   "quartile_departments", "n_total_only")
-# The all-types columns that hold a figure on the Total in this two-department
-# fixture. Two departments are too few for a pooled interval and for quartiles,
-# so the blanking of their limits is shown by the mark, not the value; the
-# flags and the zero note beside those empty limits do hold their statement.
-# `n_contributing_patients` is missing on a pooled figure by design and may not
-# join the premise.
+# The all-types columns that hold a figure on the Total in these fixtures of six
+# departments. Six are too few for quartiles, so the blanking of these is shown
+# by the mark, not the value; the flags and the zero note beside those empty
+# limits do hold their statement. `n_contributing_patients` is missing on a
+# pooled figure by design and may not join the premise.
 .ssi_alltypes_valued <- c(
-  "n", "total", "pooled",
+  "n", "total", "pooled", "ci_lower", "ci_upper",
   "no_interval", "few_departments", "sparse_data", "df_low",
   "few_patients",
   "q1_ci_lower_open", "q1_ci_upper_open", "q2_ci_lower_open",
   "q2_ci_upper_open", "q3_ci_lower_open", "q3_ci_upper_open",
   "q1_zero_note",
   "quartile_departments", "n_total_only")
-# The limits two departments leave empty.
-.limits <- c("ci_lower", "ci_upper", "tested_ci_lower", "tested_ci_upper")
 # The Tested share of the resistance-rate tables (§13.8.6) and the columns of
 # the table of the completeness of antimicrobial susceptibility testing
 # (§13.8.7): their denominators count the infections or the detections of every
@@ -45,16 +56,15 @@
 # SSIs back from. The share has no quartiles (§13.8.6).
 .tested_share_columns <- c("tested_n", "tested_total", "tested_pooled",
                            "tested_ci_lower", "tested_ci_upper")
-# The measures of the completeness table that hold values in the two-department
-# fixture; its interval, which needs 5 departments, and its quartile block,
-# which needs 15, stand empty, so their blanking rests on the marks alone.
-.completeness_valued <- c("n", "total", "pooled", "quartile_departments")
+# The measures of the completeness table that hold values in these fixtures; its
+# quartile block, which needs 15 departments, stands empty.
+.completeness_valued <- c("n", "total", "pooled", "ci_lower", "ci_upper",
+                          "quartile_departments")
 # The rate block of the resistance-rate tables (§13.8.6): the denominator, the
 # rate, and its interval. Withheld with the SSI overall cell (§13.10.4): on a
 # node whose tested detections in the category are all SSI detections, the
 # still-printing counts of the other infection types give the denominator back,
-# and the rate beside it with the numerator that prints is the SSI rate. The
-# numerator counts, the quartiles, and the department count print.
+# and the rate over it is the SSI rate.
 .ssi_rate_columns <- c("total", "pooled", "ci_lower", "ci_upper")
 
 # The tables with their rows read by row key rather than by position: two
@@ -69,29 +79,30 @@
   tbl[order(key, method = "radix"), , drop = FALSE]
 }
 
-.ssi_cascade_ds <- function() {
-  calculate_reference_data(make_ssi_cascade_calc_ds(), use_cache = FALSE)
+# The reference of a fixture, named by its function, calculated once for all
+# tests.
+.ssi_cascade_references <- new.env()
+.ssi_cascade_reference <- function(fixture) {
+  if (is.null(.ssi_cascade_references[[fixture]]))
+    .ssi_cascade_references[[fixture]] <- calculate_reference_data(
+      do.call(fixture, list()), use_cache = FALSE)
+  .ssi_cascade_references[[fixture]]
 }
 
-.ssi_cascade_ssi_agent_ds <- function() {
-  calculate_reference_data(make_ssi_cascade_ssi_agent_calc_ds(),
-                           use_cache = FALSE)
-}
+.ssi_cascade_ds <- function()
+  .ssi_cascade_reference("make_ssi_cascade_calc_ds")
 
-.ssi_cascade_ssi_agent_alt_ds <- function() {
-  calculate_reference_data(make_ssi_cascade_ssi_agent_alt_calc_ds(),
-                           use_cache = FALSE)
-}
+.ssi_cascade_ssi_agent_ds <- function()
+  .ssi_cascade_reference("make_ssi_cascade_ssi_agent_calc_ds")
 
-.ssi_cascade_kept_agent_ds <- function() {
-  calculate_reference_data(make_ssi_cascade_kept_agent_calc_ds(),
-                           use_cache = FALSE)
-}
+.ssi_cascade_ssi_agent_alt_ds <- function()
+  .ssi_cascade_reference("make_ssi_cascade_ssi_agent_alt_calc_ds")
 
-.ssi_cascade_residual_ds <- function() {
-  calculate_reference_data(make_ssi_cascade_residual_calc_ds(),
-                           use_cache = FALSE)
-}
+.ssi_cascade_kept_agent_ds <- function()
+  .ssi_cascade_reference("make_ssi_cascade_kept_agent_calc_ds")
+
+.ssi_cascade_residual_ds <- function()
+  .ssi_cascade_reference("make_ssi_cascade_residual_calc_ds")
 
 # The rows of the tree within `tbl`: not the Total row (no key), and not a
 # summary row of the reporting-groups table — those are keyed by the
@@ -145,16 +156,16 @@ test_that("withholding the SSI overall cell withholds the figures that count SSI
   per_inf_type <- ref$infectious_agent_detection_rate_per_inf_type_table
   secondary <- ref$secondary_bsi_rate_table
   counts <- ref$n_infections
-  agents <- ref$infectious_agent_detection_rate_per_agent_table
-  agents_ontology <- ref$infectious_agent_detection_rate_per_agent_ontology_table
+  agents <- ref[[.groups_slot]]
   ssi_columns <- c("n_ssi", "total_ssi", "pooled_ssi",
                    "ci_lower_ssi", "ci_upper_ssi", "no_interval_ssi",
-                   "few_departments_ssi", "sparse_data_ssi", "df_low_ssi",
-                   "few_patients_ssi")
+                   "few_departments_ssi", "below_interval_minimum_ssi",
+                   "sparse_data_ssi", "df_low_ssi", "few_patients_ssi")
 
   # The cells the cascade must blank hold values before, or the NA below
   # proves nothing: a green run on empty fixture cells would not show blanking.
-  # The limits alone stand empty, on the fixture's two departments.
+  # The limits alone stand empty, since the fixture has no operation, and an
+  # interval over SSIs needs these (§13.1.4 item 2).
   inf_ssi <- which(as.character(per_inf_type$inf) == "ssi")
   sec_ssi <- which(as.character(secondary$event_type_key) == "ssi")
   cnt_ssi <- which(as.character(counts$inf_type) == "ssi")
@@ -167,16 +178,13 @@ test_that("withholding the SSI overall cell withholds the figures that count SSI
   expect_false(is.na(secondary$pooled[sec_ssi]))
   expect_gte(counts$total[cnt_ssi], 1L)
   expect_true(all(ssi_columns %in% names(agents)))
-  expect_true(all(ssi_columns %in% names(agents_ontology)))
-  for (tbl in list(agents, agents_ontology)) {
-    t <- which(tbl$level == 0L)
-    expect_identical(length(t), 1L)
-    for (column in setdiff(ssi_columns, paste0(.limits, "_ssi")))
-      expect_false(
-        is.na(tbl[[column]][t]),
-        label = paste0("`", column, "` holds a value on the Total, ",
-                       "so its blanking is not vacuous"))
-  }
+  t <- which(agents$level == 0L)
+  expect_identical(length(t), 1L)
+  for (column in setdiff(ssi_columns, c("ci_lower_ssi", "ci_upper_ssi")))
+    expect_false(
+      is.na(agents[[column]][t]),
+      label = paste0("`", column, "` holds a value on the Total, ",
+                     "so its blanking is not vacuous"))
 
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
   index <- withheld$withheld
@@ -190,13 +198,10 @@ test_that("withholding the SSI overall cell withholds the figures that count SSI
     index, "secondary_bsi_rate_table", keys = c(event_type_key = "ssi")))
   expect_true(neoipcr:::withheld_is_withheld(
     index, "n_infections", keys = c(inf_type = "ssi")))
-  for (slot in c("infectious_agent_detection_rate_per_agent_table",
-                 "infectious_agent_detection_rate_per_agent_ontology_table"))
-    for (column in ssi_columns)
-      expect_true(
-        neoipcr:::withheld_is_withheld(index, slot, part = column),
-        label = paste0("the withheld index marks `", slot, "` column `",
-                       column, "`"))
+  for (column in ssi_columns)
+    expect_true(
+      neoipcr:::withheld_is_withheld(index, .groups_slot, part = column),
+      label = paste0("the withheld index marks `", column, "`"))
 
   # The blanking reaches the marked cells and only them: every figure the
   # edition keeps stands as it printed.
@@ -222,66 +227,63 @@ test_that("withholding the SSI overall cell withholds the figures that count SSI
   o <- which(as.character(after_counts$inf_type) == "overall")
   expect_equal(after_counts$total[-c(i, o)], counts$total[-c(i, o)])
 
-  for (slot in c("infectious_agent_detection_rate_per_agent_table",
-                 "infectious_agent_detection_rate_per_agent_ontology_table")) {
-    after <- withheld[[slot]]
-    expect_true(all(vapply(
-      after[ssi_columns], function(column) all(is.na(column)), logical(1))),
-      label = paste0("`", slot, "` withholds its every SSI column"))
-    kept <- setdiff(names(after), c(ssi_columns, .ssi_alltypes_columns))
-    # Read by row key: the cascade blanked the tables' all-types rates, and
-    # their rows re-read their order by what stands, so the kept figures align
-    # by row, not by position.
-    expect_equal(as.data.frame(.by_row_key(after[kept])),
-                 as.data.frame(.by_row_key(ref[[slot]][kept])))
-  }
+  after <- withheld[[.groups_slot]]
+  expect_true(all(vapply(
+    after[ssi_columns], function(column) all(is.na(column)), logical(1))),
+    label = "the table over the reporting groups withholds its every SSI column")
+  kept <- setdiff(names(after), c(ssi_columns, .ssi_alltypes_columns,
+                                  "design_effect"))
+  # Read by row key: the cascade blanked the table's all-types rates, and its
+  # rows re-read their order by what stands, so the kept figures align by row,
+  # not by position.
+  expect_equal(as.data.frame(.by_row_key(after[kept])),
+               as.data.frame(.by_row_key(agents[kept])))
+  # The table over the full ontology has no column of one infection type to
+  # keep, and leaves the edition whole.
+  expect_false(any(grepl("_(bsi|hap|nec|ssi)$", names(ref[[.species_slot]]))))
+  expect_gt(nrow(ref[[.species_slot]]), 0L)
+  expect_identical(nrow(withheld[[.species_slot]]), 0L)
 })
 
 test_that("withholding the SSI overall cell withholds the figures over all infection types", {
   ref <- .ssi_cascade_ds()
   counts <- ref$n_infections
-  agent_slots <- c("infectious_agent_detection_rate_per_agent_table",
-                   "infectious_agent_detection_rate_per_agent_ontology_table")
   other_columns <- function(tbl)
     grep("_bsi$|_hap$|_nec$", names(tbl), value = TRUE)
 
   # The figures the cascade must withhold hold values before, on the Total or
   # somewhere else, or their blanking proves nothing: the all-types quartiles
-  # stand empty in this fixture, whose two departments fall below the 15 that
+  # stand empty in this fixture, whose six departments fall below the 15 that
   # quartiles need, so the mark, not the value, shows them withheld.
   cnt_overall <- which(as.character(counts$inf_type) == "overall")
   expect_identical(length(cnt_overall), 1L)
   expect_gte(counts$total[cnt_overall], 1L)
-  for (slot in agent_slots) {
-    tbl <- ref[[slot]]
-    expect_true(all(.ssi_alltypes_columns %in% names(tbl)),
-                label = paste0("`", slot, "` carries the all-types columns"))
-    t <- which(tbl$level == 0L)
-    expect_identical(length(t), 1L)
-    for (column in .ssi_alltypes_valued)
-      expect_false(
-        is.na(tbl[[column]][t]),
-        label = paste0("`", column, "` holds a value on the Total, ",
-                       "so its blanking is not vacuous"))
-    expect_gt(length(other_columns(tbl)), 0L)
-    # BSI and HAP hold figures on the Total, so the unchanged print of the
-    # other types' columns below is not vacuous; NEC is empty, which the
-    # cascade leaves as it is.
-    expect_false(any(is.na(unlist(
-      tbl[t, c("n_bsi", "total_bsi", "n_hap", "total_hap")]))))
-  }
+  tbl <- ref[[.groups_slot]]
+  expect_true(all(.ssi_alltypes_columns %in% names(tbl)),
+              label = "the table carries the all-types columns")
+  t <- which(tbl$level == 0L)
+  expect_identical(length(t), 1L)
+  for (column in .ssi_alltypes_valued)
+    expect_false(
+      is.na(tbl[[column]][t]),
+      label = paste0("`", column, "` holds a value on the Total, ",
+                     "so its blanking is not vacuous"))
+  expect_gt(length(other_columns(tbl)), 0L)
+  # BSI and HAP hold figures on the Total, so the unchanged print of the
+  # other types' columns below is not vacuous; NEC is empty, which the
+  # cascade leaves as it is.
+  expect_false(any(is.na(unlist(
+    tbl[t, c("n_bsi", "total_bsi", "n_hap", "total_hap")]))))
 
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
   index <- withheld$withheld
 
   expect_true(neoipcr:::withheld_is_withheld(
     index, "n_infections", keys = c(inf_type = "overall")))
-  for (slot in agent_slots)
-    for (column in .ssi_alltypes_columns)
-      expect_true(
-        neoipcr:::withheld_is_withheld(index, slot, part = column),
-        label = paste0("the withheld index marks `", slot, "` column `",
-                       column, "`"))
+  for (column in .ssi_alltypes_columns)
+    expect_true(
+      neoipcr:::withheld_is_withheld(index, .groups_slot, part = column),
+      label = paste0("the withheld index marks `", column, "`"))
 
   after_counts <- withheld$n_infections
   expect_true(all(is.na(unlist(
@@ -289,22 +291,18 @@ test_that("withholding the SSI overall cell withholds the figures over all infec
                  setdiff(names(after_counts), "inf_type")]))))
   expect_equal(as.character(after_counts$inf_type),
                as.character(counts$inf_type))
-  for (slot in agent_slots) {
-    after <- withheld[[slot]]
-    expect_true(all(vapply(
-      after[.ssi_alltypes_columns], function(column) all(is.na(column)),
-      logical(1))),
-      label = paste0("`", slot, "` withholds its every all-types column"))
-    # The other types' columns still print: no printed figure of theirs gives
-    # the SSIs back.
-    columns <- other_columns(after)
-    expect_false(any(index$part[index$table == slot] %in% columns),
-                 label = paste0("no mark of a column of one type in `",
-                                slot, "`"))
-    t <- which(after$level == 0L)
-    expect_equal(unname(unlist(after[t, columns])),
-                 unname(unlist(ref[[slot]][t, columns])))
-  }
+  after <- withheld[[.groups_slot]]
+  expect_true(all(vapply(
+    after[.ssi_alltypes_columns], function(column) all(is.na(column)),
+    logical(1))),
+    label = "the table withholds its every all-types column")
+  # The other types' columns still print: no printed figure of theirs gives
+  # the SSIs back.
+  columns <- other_columns(after)
+  expect_false(any(index$part[index$table == .groups_slot] %in% columns),
+               label = "a mark of a column of one type")
+  expect_equal(unname(unlist(after[which(after$level == 0L), columns])),
+               unname(unlist(tbl[t, columns])))
 })
 
 test_that("no column of the SSIs or of all infection types survives the withheld SSI overall cell, in the reference or in the benchmark", {
@@ -314,23 +312,27 @@ test_that("no column of the SSIs or of all infection types survives the withheld
   # included.
   ref <- calculate_reference_data(make_reference_interval_ds(20L),
                                   use_cache = FALSE)
+  # The SSIs' limits need operations, which this import has none of (§13.1.4 item
+  # 2): they stand here as a reference with these stores them.
+  ref[[.groups_slot]][c("ci_lower_ssi", "ci_upper_ssi")] <- list(20, 80)
   own <- calculate_department_data(make_reference_interval_ds(1L),
                                    use_cache = FALSE)
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
   benchmark <- get_benchmark_data(own = own, ref = withheld)
   other_types <- "_(bsi|hap|nec)$"
   layout <- c("node_id", "parent_id", "group", "level", "rank")
-  for (slot in c("infectious_agent_detection_rate_per_agent_table",
-                 "infectious_agent_detection_rate_per_agent_ontology_table")) {
+  for (slot in c(.groups_slot, .species_slot)) {
     blocks <- setdiff(grep(other_types, names(ref[[slot]]), value = TRUE,
                            invert = TRUE), layout)
     # The premise: the limits, the flags, the quartiles, and the network's
     # design effect stand in the table, that of all infection types over the
     # whole range at least: 10 patients of one class are few for the others.
     before <- ref[[slot]]
-    expect_true(all(c("ci_lower", "ci_upper_ssi", "no_interval",
-                      "few_departments_ssi", "q2_ci_upper_open",
-                      "design_effect", "design_effect_ssi") %in% blocks))
+    expect_true(all(c("ci_lower", "no_interval", "q2_ci_upper_open",
+                      "design_effect",
+                      if (slot == .groups_slot)
+                        c("ci_upper_ssi", "few_departments_ssi",
+                          "design_effect_ssi")) %in% blocks))
     empty <- blocks[vapply(before[blocks], \(col) all(is.na(col)), logical(1))]
     few <- grepl("^design_effect_", empty)
     expect_true(all(empty[!few] %in% c("n_contributing_patients",
@@ -355,14 +357,14 @@ test_that("withholding the SSI overall cell withholds the Tested share and the t
   measures <- setdiff(names(completeness), c("abr", "cond"))
 
   # The figures the cascade must withhold hold values before, or their going
-  # proves nothing; the quartile block of the completeness table and the
-  # all-types quartiles of the agents tables stand empty below the 15
-  # departments that quartiles need, so their removal rests on the whole-table
-  # cell alone. On this fixture, where the take takes no node, the resistance and
-  # completeness tables still leave the edition whole: a category's count
-  # beside the agent's printed detections of the other infection types states
-  # the SSI the withheld cell hides — the removal §13.10.4 keys on the overall
-  # cell alone, no less here than where the take runs.
+  # proves nothing; the quartile block of the completeness table stands empty
+  # below the 15 departments that quartiles need, so its removal rests on the
+  # whole-table cell alone. On this fixture, where the take takes no node, the
+  # resistance and completeness tables still leave the edition whole: a
+  # category's count beside the agent's printed detections of the other
+  # infection types states the SSI the withheld cell hides — the removal
+  # §13.10.4 keys on the overall cell alone, no less here than where the take
+  # runs.
   expect_true(is.data.frame(completeness))
   expect_gt(nrow(completeness), 0L)
   expect_true(all(.completeness_valued %in% measures))
@@ -376,7 +378,7 @@ test_that("withholding the SSI overall cell withholds the Tested share and the t
     expect_gt(nrow(tbl), 0L)
     expect_true(all(.tested_share_columns %in% names(tbl)),
                 label = paste0("`", slot, "` carries the Tested share"))
-    for (column in setdiff(.tested_share_columns, .limits))
+    for (column in .tested_share_columns)
       expect_true(
         any(!is.na(tbl[[column]])),
         label = paste0("`", column, "` holds values in `", slot,
@@ -391,8 +393,7 @@ test_that("withholding the SSI overall cell withholds the Tested share and the t
   removed <- neoipcr:::.withheld_removed_row_part
   expect_equal(nrow(withheld$resistance_test_rate_table), 0L,
                label = "the completeness table leaves the edition whole")
-  for (slot in c(resistance_slots, "abr_infection_rate_table",
-                 "abr_infection_rate_ontology_table")) {
+  for (slot in .whole_slots) {
     expect_equal(nrow(withheld[[slot]]), 0L,
                  label = paste0("`", slot, "` leaves the edition whole with ",
                                 "the overall cell"))
@@ -420,7 +421,7 @@ test_that("withholding the SSI overall cell withholds the resistance rates' deno
     tbl <- ref[[slot]]
     expect_true(all(.ssi_rate_columns %in% names(tbl)),
                 label = paste0("`", slot, "` carries the rate block"))
-    for (column in setdiff(.ssi_rate_columns, .limits))
+    for (column in .ssi_rate_columns)
       expect_true(
         any(!is.na(tbl[[column]])),
         label = paste0("`", column, "` holds values in `", slot,
@@ -448,102 +449,65 @@ test_that("withholding the SSI overall cell withholds the resistance rates' deno
   }
 })
 
-# The rows the fixture takes whole: the nodes of the edition's gram-positive
-# agents, which stand in no infection of another type. One data frame per
-# infectious-agent table slot, as the cascade names a taken row: by node_id
-# and group.
+# The rows of the table over the reporting groups that the cascade takes whole
+# from these fixtures: the nodes of the edition's gram-positive agents, which
+# stand in no infection of another type. By node_id and group, as the cascade
+# names a taken row.
 .ssi_taken_nodes <- function(ref) {
-  zero_other_types <- function(tbl)
-    !is.na(tbl$n_bsi) & tbl$n_bsi == 0L &
-      !is.na(tbl$n_hap) & tbl$n_hap == 0L &
-      !is.na(tbl$n_nec) & tbl$n_nec == 0L
-  slots <- c("infectious_agent_detection_rate_per_agent_table",
-             "infectious_agent_detection_rate_per_agent_ontology_table")
-  stats::setNames(lapply(slots, function(slot) {
-    tbl <- ref[[slot]]
-    hits <- which(zero_other_types(tbl))
-    tibble::tibble(
-      node_id = as.character(tbl$node_id[hits]),
-      group = as.character(tbl$group[hits]))
-  }), slots)
+  tbl <- ref[[.groups_slot]]
+  hits <- which(tbl$n_bsi == 0L & tbl$n_hap == 0L & tbl$n_nec == 0L)
+  tibble::tibble(
+    node_id = as.character(tbl$node_id[hits]),
+    group = as.character(tbl$group[hits]))
 }
 
 test_that("an infectious agent found only in SSI loses its whole row to the cascade", {
   # The fixture places the edition's gram-positive agents in SSIs alone:
   # S. aureus with its mrsa result in the first, S. epidermidis in the
   # second, while the other infections grow gram-negative agents. The gram-
-  # positive rows of the group table and the whole Staphylococcus clade of
-  # the ontology table therefore hold 0 for BSI, HAP, and NEC alike:
-  # printed, they state that at least one SSI grew a gram-positive
-  # infectious agent, the disclosure the withheld overall cell exists to
-  # prevent. The cascade takes each such row out of the edition: the table
-  # no longer holds the row at all, and the index records it as removed
+  # positive rows of the table over the reporting groups therefore hold 0 for
+  # BSI, HAP, and NEC alike: printed, they state that at least one SSI grew a
+  # gram-positive infectious agent, the disclosure the withheld overall cell
+  # exists to prevent. The cascade takes each such row out of the edition: the
+  # table no longer holds the row at all, and the index records it as removed
   # (§13.10.4). The row a caller withholds with a row-wide mark stands,
   # blanked, apart from this — a following test pins the difference.
   ref <- .ssi_cascade_ssi_agent_ds()
-  agent_slots <- c("infectious_agent_detection_rate_per_agent_table",
-                   "infectious_agent_detection_rate_per_agent_ontology_table")
+  groups <- ref[[.groups_slot]]
   taken <- .ssi_taken_nodes(ref)
-  names(taken) <- agent_slots
-  for (slot in agent_slots) {
-    expect_gt(nrow(taken[[slot]]), 0L,
-              label = paste0("`", slot, "` of the fixture holds rows that ",
-                             "stand on SSI detections alone"))
-    hits <- which(as.character(ref[[slot]]$node_id) %in% taken[[slot]]$node_id)
-    expect_true(all(ref[[slot]]$n_ssi[hits] > 0L),
-                label = paste0("the SSI figures of the taken rows of `", slot,
-                               "` hold values, so their removal is not vacuous"))
-    standing <- which((!is.na(ref[[slot]]$n_bsi) & ref[[slot]]$n_bsi > 0L) |
-                      (!is.na(ref[[slot]]$n_hap) & ref[[slot]]$n_hap > 0L) |
-                      (!is.na(ref[[slot]]$n_nec) & ref[[slot]]$n_nec > 0L))
-    expect_gt(length(standing), 0L,
-              label = paste0("`", slot, "` of the fixture holds rows that ",
-                             "count another infection type"))
-    expect_false(any(as.character(ref[[slot]]$node_id[standing]) %in%
-                     taken[[slot]]$node_id),
-                 label = paste0("no row of `", slot, "` that counts another ",
-                                "infection type is taken whole"))
-  }
+  expect_setequal(taken$node_id,
+                  c("gram_reaction|positive", "gram-positive-cocci"))
+  hits <- which(as.character(groups$node_id) %in% taken$node_id)
+  expect_true(all(groups$n_ssi[hits] > 0L),
+              label = paste0("the SSI figures of the taken rows hold values, so ",
+                             "their removal is not vacuous"))
+  rest <- setdiff(seq_len(nrow(groups)), hits)
+  expect_gt(length(rest), 1L)
 
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
   index <- withheld$withheld
-  for (slot in agent_slots) {
-    after <- withheld[[slot]]
-    for (i in seq_len(nrow(taken[[slot]]))) {
-      keys <- c(node_id = taken[[slot]]$node_id[i],
-                group = taken[[slot]]$group[i])
-      expect_false(
-        any(as.character(after$node_id) == keys[["node_id"]] &
-            as.character(after$group) == keys[["group"]]),
-        label = paste0("the row of `", keys[["node_id"]], "` is gone from `",
-                       slot, "`: a withheld row must not stand blanked"))
-    }
-    removed <- neoipcr:::.withheld_removed_row_part
-    for (i in seq_len(nrow(taken[[slot]]))) {
-      keys <- c(node_id = taken[[slot]]$node_id[i],
-                group = taken[[slot]]$group[i])
-      expect_true(neoipcr:::withheld_is_withheld(index, slot, keys = keys),
-                  label = paste0("the row of `", keys[["node_id"]], "` in `",
-                                 slot, "` is marked whole"))
-      expect_true(neoipcr:::withheld_is_withheld(
-        index, slot, part = removed, keys = keys),
-        label = paste0("the whole-row mark of `", keys[["node_id"]], "` names ",
-                       "the row removed, apart from a row-wide mark that ",
-                       "leaves it standing blanked"))
-    }
-    # A row standing beside detections of the other types keeps its figures.
-    # The comparison is by row key: removal shifts the positions behind, and
-    # the blanking of the all-types rates lets the rows re-read their order by
-    # what stands, so the survivors align by row, not by position.
-    rest <- which(!(as.character(ref[[slot]]$node_id) %in%
-                      taken[[slot]]$node_id))
-    expect_identical(nrow(after), length(rest),
-                     label = paste0("exactly the taken rows are gone from `",
-                                    slot, "`"))
-    expect_equal(
-      unname(unlist(.by_row_key(after)["n_bsi"])),
-      unname(unlist(.by_row_key(ref[[slot]][rest, , drop = FALSE])["n_bsi"])))
+  after <- withheld[[.groups_slot]]
+  removed <- neoipcr:::.withheld_removed_row_part
+  expect_false(any(taken$node_id %in% as.character(after$node_id)),
+               label = "a taken row stands, blanked")
+  for (i in seq_len(nrow(taken))) {
+    keys <- c(node_id = taken$node_id[i], group = taken$group[i])
+    expect_true(neoipcr:::withheld_is_withheld(index, .groups_slot, keys = keys),
+                label = paste0("the row of `", keys[["node_id"]],
+                               "` is marked whole"))
+    expect_true(neoipcr:::withheld_is_withheld(
+      index, .groups_slot, part = removed, keys = keys),
+      label = paste0("the whole-row mark of `", keys[["node_id"]], "` names ",
+                     "the row removed, apart from a row-wide mark that ",
+                     "leaves it standing blanked"))
   }
+  # A row standing beside detections of the other types keeps its figures.
+  # The comparison is by row key: removal shifts the positions behind, and
+  # the blanking of the all-types rates lets the rows re-read their order by
+  # what stands, so the survivors align by row, not by position.
+  expect_identical(nrow(after), length(rest),
+                   label = "the number of rows without the taken ones")
+  expect_equal(.by_row_key(after)$n_bsi, .by_row_key(groups[rest, ])$n_bsi)
   # A dataset whose table lost a taken row still passes the check that no
   # mark covers a value: the removed-row mark's invariant is the row's
   # absence, which the check enforces. A reference dataset carries the report
@@ -552,95 +516,48 @@ test_that("an infectious agent found only in SSI loses its whole row to the casc
   expect_error(neoipcr:::check_neoipcr_rep_ds(withheld), NA)
 })
 
-test_that("a staphylococcus found in an SSI beside a HAP or NEC detection keeps its row", {
-  # The take reads the BSI, HAP, and NEC counts alike: an SSI-positive node
-  # leaves the table only when all three stand at 0. The fixture sets one HAP
-  # detection of Staphylococcus aureus and one NEC detection of Staphylococcus
-  # epidermidis beside the two staphylococci' SSI detections, with no BSI of
-  # either: neither species, nor the genus, nor the groups above them stand on
-  # SSI detections alone, and the take removes nothing. The expected rows and
-  # counts are written by hand from the fixture, not read back from the
-  # predicate: a predicate that ignored the HAP or the NEC count would fail on
-  # the species row whose detections it hides.
+test_that("a row beside enough detections of any other infection type stays, and one beside fewer leaves", {
+  # The fixture sets HAPs with Staphylococcus aureus and NECs with
+  # Staphylococcus epidermidis beside the two staphylococci's SSIs, with no BSI
+  # of either: the row of the gram-positive cocci does not stand on SSIs alone,
+  # and the take removes nothing. The counts are written by hand from the
+  # fixture, not read back from the predicate.
   ref <- calculate_reference_data(make_ssi_cascade_hap_nec_calc_ds(),
                                   use_cache = FALSE)
+  cocci <- "gram-positive-cocci"
+  of_cocci <- function(ds)
+    ds[[.groups_slot]][ds[[.groups_slot]]$node_id %in% cocci, ]
+  others <- c("n_bsi", "n_hap", "n_nec")
+  expect_equal(unlist(of_cocci(ref)[c("n_ssi", others)]),
+               c(n_ssi = 6, n_bsi = 0, n_hap = 3, n_nec = 3))
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
-  agent_slots <- c("infectious_agent_detection_rate_per_agent_table",
-                   "infectious_agent_detection_rate_per_agent_ontology_table")
-  # The cascade also removes the resistance-rate, antibiotic-resistance
-  # infection, and completeness tables whole, and those removals carry the same
-  # removed-row mark. The two detection tables' keyless records stand here too:
-  # the take removed no row of this edition, and the record is written just the
-  # same, so its presence says nothing of the take.
-  index <- withheld$withheld
-  for (slot in agent_slots)
-    expect_identical(
-      sum(index$table == slot &
-            index$part == neoipcr:::.withheld_removed_row_part &
-            is.na(index$key_column)),
-      1L,
-      label = paste0("`", slot, "` records one keyless removal although the ",
-                     "take removed no row"))
-  for (slot in agent_slots)
-    expect_equal(nrow(withheld[[slot]]), nrow(ref[[slot]]),
-                 label = paste0("no row leaves `", slot, "` in this edition"))
-
-  # The counts stand as written: S. aureus over one SSI and one HAP, S.
-  # epidermidis over one SSI and one NEC, the genus over the two SSIs, the one
-  # HAP, and the one NEC; the BSI counts at 0 throughout. The staphylococci
-  # hold no BSI detection, so a row standing at 0 there states nothing the
-  # withheld overall cell hides. The species and genus rows are the ontology
-  # table's; the group table holds the reporting group over them.
-  genus <- "LPSN|genus/staphylococcus"
-  hand <- list(
-    `LPSN|species/staphylococcus-aureus` = c(n_ssi = 1L, n_bsi = 0L,
-                                             n_hap = 1L, n_nec = 0L),
-    `LPSN|species/staphylococcus-epidermidis` = c(n_ssi = 1L, n_bsi = 0L,
-                                                  n_hap = 0L, n_nec = 1L),
-    `LPSN|genus/staphylococcus` = c(n_ssi = 2L, n_bsi = 0L,
-                                    n_hap = 1L, n_nec = 1L))
-  ontology <- "infectious_agent_detection_rate_per_agent_ontology_table"
-  for (node in names(hand)) {
-    i <- which(as.character(ref[[ontology]]$node_id) == node)
-    expect_identical(length(i), 1L,
-                     label = paste0("the fixture's ontology table holds the ",
-                                    "row of `", node, "`"))
-    expect_equal(unname(unlist(ref[[ontology]][i, c("n_ssi", "n_bsi", "n_hap",
-                                                    "n_nec")])),
-                 unname(hand[[node]][c("n_ssi", "n_bsi", "n_hap", "n_nec")]),
-                 label = paste0("the row of `", node, "` counts what the ",
-                                "fixture places there"))
-    j <- which(as.character(withheld[[ontology]]$node_id) == node)
-    expect_identical(length(j), 1L,
-                     label = paste0("the row of `", node, "` stands after the ",
-                                    "cascade"))
-    expect_true(is.na(withheld[[ontology]]$n_ssi[j]),
-                label = paste0("the cascade blanked the SSI count of `", node,
-                               "`: the marks ran on this table"))
-    expect_equal(unname(unlist(withheld[[ontology]][j, c("n_bsi", "n_hap",
-                                                         "n_nec")])),
-                 unname(hand[[node]][c("n_bsi", "n_hap", "n_nec")]),
-                 label = paste0("the other types' counts of `", node,
-                                "` print on the standing row"))
-  }
-  # The group table reaches these agents in its Gram-positive cocci row: the
-  # reporting classification ends at groups like this, not at genera, and the
-  # staphylococci are the fixture's only gram-positive cocci that count. The
-  # row carries the same counts as the genus, and the cascade blanks its SSI
-  # count while the HAP's and the NEC's print on.
-  groups <- withheld[["infectious_agent_detection_rate_per_agent_table"]]
-  gi <- which(as.character(groups$node_id) == "gram-positive-cocci")
-  expect_identical(length(gi), 1L,
-                   label = "the group table holds the Gram-positive cocci row")
-  expect_equal(as.character(groups$group[gi]), "Gram-positive cocci",
-               label = "the group table labels the row by its reporting group")
-  expect_true(is.na(groups$n_ssi[gi]),
-              label = "the cascade blanked the Gram-positive cocci SSI count")
-  expect_equal(unlist(groups[gi, c("n_bsi", "n_hap", "n_nec")],
-                      use.names = FALSE),
-               unname(hand[[genus]][c("n_bsi", "n_hap", "n_nec")]),
-               label = "the group table's cocci row prints the standing counts")
+  expect_equal(nrow(withheld[[.groups_slot]]), nrow(ref[[.groups_slot]]))
+  expect_true(is.na(of_cocci(withheld)$n_ssi))
+  expect_equal(unlist(of_cocci(withheld)[others]),
+               c(n_bsi = 0, n_hap = 3, n_nec = 3))
   expect_error(neoipcr:::check_neoipcr_rep_ds(withheld), NA)
+  # The keyless record of a removal stands all the same, so its presence says
+  # nothing of the take.
+  index <- withheld$withheld
+  expect_identical(
+    sum(index$table == .groups_slot &
+          index$part == neoipcr:::.withheld_removed_row_part &
+          is.na(index$key_column)),
+    1L)
+
+  # A reference has a row from 3 departments on. Beside 2 detections of the
+  # other types, one department at least found the infectious agent in an SSI,
+  # whichever type these are of.
+  for (type in others)
+    for (count in 3:2) {
+      ds <- ref
+      row <- which(ds[[.groups_slot]]$node_id %in% cocci)
+      ds[[.groups_slot]][row, others] <- list(0L, 0L, 0L)
+      ds[[.groups_slot]][[type]][row] <- count
+      w <- withhold_cells(ds, "ssi_rate_table", keys = .ssi_overall_key)
+      expect_identical(nrow(of_cocci(w)), if (count == 3L) 1L else 0L,
+                       label = paste(type, count))
+    }
 })
 
 test_that("a detection row that counts nothing at all leaves with the take", {
@@ -681,9 +598,9 @@ test_that("a row put back under a removed-row mark is refused", {
   # the refusal from the standing table: the row back carries the other types'
   # counts all recorded at 0, which §13.10.4 lets stand nowhere under a take.
   ref <- .ssi_cascade_ssi_agent_ds()
-  slot <- "infectious_agent_detection_rate_per_agent_ontology_table"
+  slot <- .groups_slot
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
-  taken <- .ssi_taken_nodes(ref)[[slot]]
+  taken <- .ssi_taken_nodes(ref)
   expect_true(any(withheld$withheld$table == slot &
                   withheld$withheld$part ==
                     neoipcr:::.withheld_removed_row_part &
@@ -704,12 +621,28 @@ test_that("a row put back into a table removed whole is refused", {
   # table joined to a newer index — would else print a row the edition took
   # out whole, naming an agent the withheld cell hides.
   ref <- .ssi_cascade_ssi_agent_ds()
-  slot <- "infectious_agent_resistance_rate_table"
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
-  expect_equal(nrow(withheld[[slot]]), 0L)
-  broken <- withheld
-  broken[[slot]] <- dplyr::bind_rows(broken[[slot]], ref[[slot]][1, ])
-  expect_error(neoipcr:::check_neoipcr_rep_ds(broken),
+  for (slot in .whole_slots) {
+    expect_equal(nrow(withheld[[slot]]), 0L)
+    broken <- withheld
+    broken[[slot]] <- dplyr::bind_rows(broken[[slot]], ref[[slot]][1, ])
+    expect_error(neoipcr:::check_neoipcr_rep_ds(broken),
+                 class = "neoipcr_withheld_value", label = slot)
+  }
+})
+
+test_that("a stored species table with columns by infection type keeps its rows that state no SSI", {
+  # NEOIPC-PERMANENT(dataset-format): a reference stored under a withheld overall
+  # cell before the table over the full ontology lost these columns holds the
+  # table with the rows that state no SSI, under the same keyless removal.
+  ref <- .ssi_cascade_ssi_agent_ds()
+  stored <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
+  stored$metadata$infectious_agent_minimum_departments <- NULL
+  stored[[.species_slot]] <- stored[[.groups_slot]]
+  expect_error(neoipcr:::check_neoipcr_rep_ds(stored), NA)
+  stored[[.species_slot]]$n_bsi[2] <- 0L
+  stored[[.species_slot]]$n_hap[2] <- 0L
+  expect_error(neoipcr:::check_neoipcr_rep_ds(stored),
                class = "neoipcr_withheld_value")
 })
 
@@ -723,9 +656,9 @@ test_that("a later mark of a row the take removed is absorbed", {
   # with the class every coordinate naming no row carries, in that
   # coordinate's own words, which say nothing of the take.
   ref <- .ssi_cascade_ssi_agent_ds()
-  slot <- "infectious_agent_detection_rate_per_agent_table"
+  slot <- .groups_slot
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
-  taken <- .ssi_taken_nodes(ref)[[slot]]
+  taken <- .ssi_taken_nodes(ref)
   keys <- c(node_id = taken$node_id[1], group = taken$group[1])
   expect_true(neoipcr:::withheld_is_withheld(
     withheld$withheld, slot,
@@ -747,17 +680,15 @@ test_that("when the take runs, the resistance and completeness tables are withhe
   # is the withheld SSI's, and a row stating it names the agent the edition
   # hides. So the two resistance-rate tables, the two antibiotic-resistance
   # infection tables, and the table of the completeness of antimicrobial
-  # susceptibility testing state nothing: no figure and no row.
+  # susceptibility testing state nothing: no figure and no row. Nor does the
+  # table of the infectious agents detected over the full ontology, whose
+  # figures count the SSIs and which has no column without them.
   # The index records one keyless removed-row cell per table, which also
-  # leaves the taken nodes unnamed in these five tables. Where no node is
+  # leaves the taken nodes unnamed in these tables. Where no node is
   # taken the removal runs the same way — a category's count states the SSI
   # taken node or not — pinned by the no-take test below.
   ref <- .ssi_cascade_ssi_agent_ds()
-  slots <- c("infectious_agent_resistance_rate_table",
-             "infectious_agent_resistance_rate_ontology_table",
-             "abr_infection_rate_table",
-             "abr_infection_rate_ontology_table",
-             "resistance_test_rate_table")
+  slots <- .whole_slots
   expect_true(any(as.character(ref$infectious_agent_resistance_rate_table$abr) ==
                     "mrsa"),
               label = paste0("the fixture puts the SSI's mrsa count in the ",
@@ -878,32 +809,20 @@ test_that("when no node is taken, the resistance and completeness tables still g
   # the SSI part the withheld cell exists to hide; the rows the take spares
   # spare these tables' rows with it.
   ref <- .ssi_cascade_kept_agent_ds()
-  slots <- c("infectious_agent_resistance_rate_table",
-             "infectious_agent_resistance_rate_ontology_table",
-             "abr_infection_rate_table",
-             "abr_infection_rate_ontology_table",
-             "resistance_test_rate_table")
-  agent_slots <- c("infectious_agent_detection_rate_per_agent_table",
-                   "infectious_agent_detection_rate_per_agent_ontology_table")
-  taken <- .ssi_taken_nodes(ref)
-  names(taken) <- agent_slots
-  for (slot in agent_slots)
-    expect_equal(nrow(taken[[slot]]), 0L,
-                 label = paste0("no row of `", slot,
-                                "` stands on SSI detections alone: the take ",
-                                "runs nowhere on this fixture"))
-  for (slot in slots) {
+  slots <- .whole_slots
+  groups <- ref[[.groups_slot]]
+  expect_equal(nrow(.ssi_taken_nodes(ref)), 0L,
+               label = "the number of rows standing on SSI detections alone")
+  for (slot in setdiff(slots, .species_slot)) {
     mrsa <- ref[[slot]][as.character(ref[[slot]]$abr) == "mrsa", ]
     expect_true(any(mrsa$n > 0),
                 label = paste0("the mrsa rows of `", slot, "` count the SSI's ",
                                "MRSA detections, so their removal is not vacuous"))
   }
-  standing_rows <- which(ref[[agent_slots[1]]]$n_ssi == 2L &
-                         ref[[agent_slots[1]]]$n_bsi == 1L)
-  expect_gt(length(standing_rows), 0L,
-            label = paste0("the fixture holds the mrsa agent's row standing ",
-                           "beside a bloodstream detection"))
-  standing_row <- standing_rows[1]
+  cocci <- groups[groups$node_id %in% "gram-positive-cocci", ]
+  expect_equal(unlist(cocci[c("n_ssi", "n_bsi")]), c(n_ssi = 6, n_bsi = 3),
+               label = paste0("the mrsa agent's row beside bloodstream ",
+                              "detections"))
 
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
   removed <- neoipcr:::.withheld_removed_row_part
@@ -926,14 +845,13 @@ test_that("when no node is taken, the resistance and completeness tables still g
     expect_true(all(is.na(cells$key_column)),
                 label = paste0("the removal of `", slot, "` names no key"))
   }
-  for (slot in agent_slots)
-    expect_identical(nrow(withheld[[slot]]), nrow(ref[[slot]]),
-                     label = paste0("the take runs nowhere: `", slot,
-                                    "` keeps every row"))
-  kept <- withheld[[agent_slots[1]]][standing_row, ]
+  after <- withheld[[.groups_slot]]
+  expect_identical(nrow(after), nrow(groups),
+                   label = "the number of rows where the take runs nowhere")
+  kept <- after[after$node_id %in% "gram-positive-cocci", ]
   expect_true(is.na(kept$n_ssi),
               label = "the standing row's SSI figure is blanked")
-  expect_equal(kept$n_bsi, ref[[agent_slots[1]]]$n_bsi[standing_row],
+  expect_equal(kept$n_bsi, 3,
                label = "the standing row keeps the detection outside the SSIs")
   expect_error(neoipcr:::check_neoipcr_rep_ds(withheld), NA)
 })
@@ -947,11 +865,7 @@ test_that("a keyless mark of a table removed whole is absorbed", {
   for (fixture in list(.ssi_cascade_ssi_agent_ds(), .ssi_cascade_kept_agent_ds())) {
     withheld <- withhold_cells(fixture, "ssi_rate_table",
                                keys = .ssi_overall_key)
-    for (slot in c("infectious_agent_resistance_rate_table",
-                   "infectious_agent_resistance_rate_ontology_table",
-                   "abr_infection_rate_table",
-                   "abr_infection_rate_ontology_table",
-                   "resistance_test_rate_table")) {
+    for (slot in .whole_slots) {
       expect_true(neoipcr:::withheld_is_withheld(withheld$withheld, slot),
                   label = paste0("the cascade removed `", slot,
                                  "` whole before the caller's keyless mark"))
@@ -1003,15 +917,10 @@ test_that("an empty completeness table counts as carried only under its recorded
                    "the join carries none of its reference columns"))
 })
 
-test_that("a benchmark reads a taken node's reference side through the join's fills", {
+test_that("a benchmark leaves the reference side of a taken node empty", {
   # The department's benchmark row of a node the reference took whole reads
-  # like the row of a node the reference never printed: the take removes a
-  # row only once its counts of the other infection types all stand at 0, so
-  # the zeros the join fills for a row the reference lacks are true of the
-  # taken row, and like every 0 of a reference they have no interval
-  # (API-DESIGN.md §13.1.4, item 2). Beside those, only the SSI and the
-  # all-types columns stand missing on the row, blanked by the cascade's
-  # column marks on every row alike. The withheld index does not tell the
+  # like the row of a node the reference does not show (§13.8.2): its
+  # reference side stays empty. The withheld index does not tell the
   # taken row apart either: its keyless record of the cascade stands on
   # every edition whether or not a row left. Against a reference whose table
   # the cascade removed whole, no reference figure of any row stands:
@@ -1024,48 +933,21 @@ test_that("a benchmark reads a taken node's reference side through the join's fi
   plain <- get_benchmark_data(own = own, ref = ref)
   merged <- get_benchmark_data(own = own, ref = withheld)
 
-  agent_slots <- c("infectious_agent_detection_rate_per_agent_table",
-                   "infectious_agent_detection_rate_per_agent_ontology_table")
-  taken <- .ssi_taken_nodes(ref)
-  for (slot in agent_slots) {
-    node <- taken[[slot]]$node_id[1]
-    expect_false(is.na(node),
-                 label = paste0("`", slot, "` of the fixture has a taken node"))
-    # The withheld reference table itself carries no row for the node; the
-    # join reads that as the reference's zero of the other infection types,
-    # which is true of the row the take removed.
-    expect_equal(sum(as.character(withheld[[slot]]$node_id) == node,
-                     na.rm = TRUE), 0L,
-                 label = paste0("the withheld reference table of `", slot,
-                                "` lost the taken node's row"))
-    i <- which(as.character(merged[[slot]]$node_id) == node)
-    expect_identical(length(i), 1L)
-    expect_false(is.na(merged[[slot]]$n_own[i]),
-                 label = "the department's own figure of the node stands")
-    for (column in c("n_bsi_ref", "n_hap_ref", "n_nec_ref")) {
-      expect_true(column %in% names(merged[[slot]]),
-                  label = paste0("`", column, "` stands in the merge of `",
-                                 slot, "`"))
-      expect_equal(merged[[slot]][[column]][i], 0,
-                   label = paste0("`", column, "` of the taken node's row ",
-                                  "reads the reference's zero, as a row the ",
-                                  "reference never printed reads"))
-    }
-    expect_true(is.na(merged[[slot]]$ci_upper_bsi_ref[i]),
-                label = "the reference's zero on the taken node's row has no bound")
-    expect_true(merged[[slot]]$no_interval_bsi_ref[i],
-                label = "the taken node's row says that its zero has no interval")
-    for (column in c("n_ssi_ref", "ci_lower_ssi_ref", "ci_upper_ssi_ref",
-                     "n_ref", "ci_lower_ref", "ci_upper_ref"))
-      expect_true(is.na(merged[[slot]][[column]][i]),
-                  label = paste0("`", column, "` of the taken node's row stands ",
-                                 "missing with the cascade's SSI and all-types ",
-                                 "marks"))
-  }
+  groups <- merged[[.groups_slot]]
+  ref_columns <- names(groups)[endsWith(names(groups), "_ref")]
+  taken <- groups[groups$node_id %in% .ssi_taken_nodes(ref)$node_id, ]
+  expect_identical(nrow(taken), 2L)
+  expect_true(all(taken$n_own > 0L),
+              label = "the department's own figure of a taken node stands")
+  expect_true(all(is.na(taken[ref_columns])),
+              label = "the reference side of the taken nodes is empty")
+  expect_false(any(is.na(
+    groups$n_bsi_ref[!groups$node_id %in% taken$node_id])),
+    label = "a missing count of the reference beside the other nodes")
 
   # Against a reference whose table the cascade removed whole, every reference
-  # figure of every row is missing. The five whole-removed tables all reach the
-  # join and all keep the department's rows: the four resistance and
+  # figure of every row is missing. The whole-removed tables all reach the
+  # join and all keep the department's rows: the detection, resistance, and
   # antibiotic-resistance-infection tables by the columns that stand under their
   # empty rows, the completeness table because the whole removal the edition
   # recorded in its withheld index makes the benchmark read it as carried. Each
@@ -1073,15 +955,9 @@ test_that("a benchmark reads a taken node's reference side through the join's fi
   # figures print beside missing reference figures, never beside a table the
   # reference never joined. Zero-filling a table the reference took out whole
   # would state reference figures the reference never had.
-  whole_slots <- c("infectious_agent_resistance_rate_table",
-                   "infectious_agent_resistance_rate_ontology_table",
-                   "abr_infection_rate_table",
-                   "abr_infection_rate_ontology_table",
-                   "resistance_test_rate_table")
-  for (slot in whole_slots)
+  for (slot in .whole_slots) {
     expect_equal(nrow(withheld[[slot]]), 0L,
                  label = paste0("the cascade removed `", slot, "` whole"))
-  for (slot in whole_slots) {
     expect_gt(nrow(merged[[slot]]), 0L,
               label = paste0("the department's rows of `", slot,
                              "` stand in the merge, so the absence below is not ",
@@ -1102,7 +978,7 @@ test_that("a benchmark reads a taken node's reference side through the join's fi
   # Nothing on the merged row names the node's taking: the fill marker the
   # joins carry beside a withheld row is stripped once every join has run.
   marker <- neoipcr:::neoipcr_withheld_measure_column
-  expect_false(any(c(marker, paste0(marker, "_ref")) %in% names(merged[[agent_slots[1]]])),
+  expect_false(any(c(marker, paste0(marker, "_ref")) %in% names(groups)),
                label = "the merged table carries no withheld marker column")
 })
 
@@ -1114,38 +990,29 @@ test_that("a mark of the infectious-agent tables before the withheld overall cel
   # take reaches — a row-wide mark, a mark of one measure keyed or not,
   # and a whole-table mark — over the full-key call of the overall cell
   # and the whole-table call alike. The refusal runs before anything is
-  # recorded, and the index entering it records no cascade mark.
+  # recorded, and the index entering it records no cascade mark. The mark of a
+  # whole resistance category, which the calculation places itself, stands on
+  # this fixture for the vancomycin resistance and is refused by none.
   ref <- .ssi_cascade_ssi_agent_ds()
   removed <- neoipcr:::.withheld_removed_row_part
-  pair_keys <- function(slot, node) {
-    tbl <- ref[[slot]]
-    hit <- which(as.character(tbl$node_id) == node$node_id &
-                 as.character(tbl$group) == node$group)[1]
-    c(abr = as.character(tbl$abr[hit]), node_id = node$node_id,
-      group = node$group)
-  }
-  # A taken node with a row in its version's resistance-rate table, so the
-  # keyed marks name rows and the refusal is not reached through a
-  # no-row refusal instead.
-  build_cases <- function(det_slot, res_slot, abr_slot) {
-    taken <- .ssi_taken_nodes(ref)[[det_slot]]
-    node <- NULL
-    for (i in seq_len(nrow(taken)))
-      if (any(as.character(ref[[res_slot]]$node_id) == taken$node_id[i] &
-              as.character(ref[[res_slot]]$group) == taken$group[i])) {
-        node <- taken[i, ]
-        break
-      }
-    if (is.null(node))
-      rlang::abort(paste0("no taken node of `", det_slot,
-                          "` has a row in `", res_slot, "`"))
+  expect_true(neoipcr:::withheld_is_withheld(
+    ref$withheld, "abr_infection_rate_table", keys = c(abr = "vre")))
+  # `node` has a row in both tables, so the keyed marks name rows and the refusal
+  # is not reached through a no-row refusal instead.
+  build_cases <- function(det_slot, count, res_slot, abr_slot, node) {
+    row_keys <- function(slot, columns) {
+      tbl <- ref[[slot]]
+      row <- tbl[which(tbl$node_id == node)[1], columns]
+      expect_false(is.na(row$node_id), label = paste(slot, node))
+      unlist(lapply(row, as.character))
+    }
     abr <- ref[[abr_slot]][1, ]
-    node_keys <- c(node_id = node$node_id, group = node$group)
-    res_keys <- pair_keys(res_slot, node)
+    node_keys <- row_keys(det_slot, c("node_id", "group"))
+    res_keys <- row_keys(res_slot, c("abr", "node_id", "group"))
     list(
       list(table = det_slot, part = "", keys = node_keys),
-      list(table = det_slot, part = "n_ssi", keys = node_keys),
-      list(table = det_slot, part = "n_ssi", keys = character()),
+      list(table = det_slot, part = count, keys = node_keys),
+      list(table = det_slot, part = count, keys = character()),
       list(table = det_slot, part = "total", keys = node_keys),
       list(table = res_slot, part = "", keys = res_keys),
       list(table = res_slot, part = "total", keys = res_keys),
@@ -1158,12 +1025,14 @@ test_that("a mark of the infectious-agent tables before the withheld overall cel
       list(table = abr_slot, part = "total", keys = character()))
   }
   cases <- c(
-    build_cases("infectious_agent_detection_rate_per_agent_table",
+    build_cases(.groups_slot, "n_ssi",
                 "infectious_agent_resistance_rate_table",
-                "abr_infection_rate_table"),
-    build_cases("infectious_agent_detection_rate_per_agent_ontology_table",
+                "abr_infection_rate_table",
+                node = "gram-positive-cocci"),
+    build_cases(.species_slot, "n",
                 "infectious_agent_resistance_rate_ontology_table",
-                "abr_infection_rate_ontology_table"))
+                "abr_infection_rate_ontology_table",
+                node = "LPSN|species/staphylococcus-aureus"))
   for (case in cases) {
     marked <- withhold_cells(ref, case$table, part = case$part,
                              keys = case$keys)
@@ -1176,11 +1045,10 @@ test_that("a mark of the infectious-agent tables before the withheld overall cel
                  class = "neoipcr_withheld_order",
                  label = paste0("the whole SSI table over a `", case$part,
                                 "` mark of `", case$table, "` is refused"))
-    expect_identical(sum(marked$withheld$table == case$table),
-                     nrow(marked$withheld),
-                     label = paste0("the index entering the refusal over `",
-                                    case$table,
-                                    "` holds that table's marks only"))
+    added <- marked$withheld[!marked$withheld$cell %in% ref$withheld$cell, ]
+    expect_identical(unique(added$table), case$table,
+                     label = paste0("the tables marked before the refusal over `",
+                                    case$table, "`"))
   }
 
   # The refusal guards the cascade's trigger: a mark of another row of the
@@ -1206,9 +1074,8 @@ test_that("an earlier measure mark cannot empty the take's node set", {
   # take. The refusal answers the order before the take can run, over the
   # narrowing key of the overall row as over its full key.
   ref <- .ssi_cascade_ssi_agent_ds()
-  detection <- "infectious_agent_detection_rate_per_agent_ontology_table"
-  taken <- .ssi_taken_nodes(ref)[[detection]]
-  expect_gt(nrow(taken), 0L,
+  detection <- .groups_slot
+  expect_gt(nrow(.ssi_taken_nodes(ref)), 0L,
             label = "the fixture has nodes the take removes")
   marked <- withhold_cells(ref, detection, part = "n_ssi")
   expect_error(withhold_cells(marked, "ssi_rate_table",
@@ -1229,14 +1096,14 @@ test_that("the withheld overall cell first takes the rows a later row-wide mark 
   # standing row it names. The refusal guards the take's first run, so a
   # further mark of the already-withheld overall row, by its full key or over
   # the whole table, records its coordinate beside the caller's later mark and
-  # takes nothing further: the whole-table removals reach only the five tables
+  # takes nothing further: the whole-table removals reach only the tables
   # they remove, and the SSI rate table is not among them.
   ref <- .ssi_cascade_ssi_agent_ds()
-  detection <- "infectious_agent_detection_rate_per_agent_ontology_table"
+  detection <- .groups_slot
   withheld <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
-  taken <- .ssi_taken_nodes(ref)[[detection]]
-  for (slot in c(detection, "infectious_agent_resistance_rate_ontology_table",
-                 "abr_infection_rate_ontology_table"))
+  taken <- .ssi_taken_nodes(ref)
+  for (slot in c(detection, "infectious_agent_resistance_rate_table",
+                 "abr_infection_rate_table"))
     expect_true(all(vapply(seq_len(nrow(taken)), function(i)
       !any(as.character(withheld[[slot]]$node_id) == taken$node_id[i] &
            as.character(withheld[[slot]]$group) == taken$group[i],
@@ -1281,11 +1148,7 @@ test_that("the withheld overall cell first takes the rows a later row-wide mark 
   # new cell is the old one.
   touched <- c("infectious_agent_detection_rate_per_inf_type_table",
                "secondary_bsi_rate_table", "n_infections",
-               "infectious_agent_detection_rate_per_agent_table", detection,
-               "infectious_agent_resistance_rate_table",
-               "infectious_agent_resistance_rate_ontology_table",
-               "abr_infection_rate_table", "abr_infection_rate_ontology_table",
-               "resistance_test_rate_table")
+               .groups_slot, .whole_slots)
   index_without_last_cell <- function(index) {
     last <- max(index$cell)
     index[index$cell != last, ]
@@ -1325,8 +1188,8 @@ test_that("the whole-table mark counts as the cascade's first run for a later ov
   # whole-table mark of the SSI rate table as that mark as readily as a key
   # reaching the overall row; the keyless `wide` call below is that case.
   ref <- .ssi_cascade_ssi_agent_ds()
-  detection <- "infectious_agent_detection_rate_per_agent_ontology_table"
-  taken <- .ssi_taken_nodes(ref)[[detection]]
+  detection <- .groups_slot
+  taken <- .ssi_taken_nodes(ref)
   expect_gt(nrow(taken), 0L,
             label = "the fixture has nodes the take removes")
   wide <- withhold_cells(ref, "ssi_rate_table")
@@ -1367,17 +1230,13 @@ test_that("withholding another row of the SSI table sets the cascade off nowhere
 
   expect_true(neoipcr:::withheld_is_withheld(
     index, "ssi_rate_table", keys = keys))
-  for (slot in c("infectious_agent_detection_rate_per_inf_type_table",
-                 "secondary_bsi_rate_table", "n_infections",
-                 "infectious_agent_detection_rate_per_agent_table",
-                 "infectious_agent_detection_rate_per_agent_ontology_table",
-                 "infectious_agent_resistance_rate_table",
-                 "infectious_agent_resistance_rate_ontology_table",
-                 "resistance_test_rate_table",
-                 "abr_infection_rate_table",
-                 "abr_infection_rate_ontology_table"))
-    expect_false(any(index$table == slot),
-                 label = paste0("no cascade coordinate for `", slot, "`"))
+  # Beside the mark itself, the index holds what the calculation withheld: the
+  # vancomycin resistance, which no infectious agent of the fixture can have.
+  before_index <- ref$withheld
+  expect_identical(index[index$cell %in% before_index$cell, ], before_index)
+  expect_identical(
+    unique(index$table[!index$cell %in% before_index$cell]), "ssi_rate_table",
+    label = "the tables with a new coordinate")
   expect_equal(withheld$infectious_agent_detection_rate_per_inf_type_table,
                ref$infectious_agent_detection_rate_per_inf_type_table,
                ignore_attr = TRUE)
@@ -1407,7 +1266,8 @@ test_that("withholding one measure of the overall SSI cell sets the cascade off 
 
   expect_true(neoipcr:::withheld_is_withheld(
     index, "ssi_rate_table", part = "n_ssi", keys = .ssi_overall_key))
-  expect_setequal(unique(index$table), "ssi_rate_table")
+  expect_identical(
+    unique(index$table[!index$cell %in% ref$withheld$cell]), "ssi_rate_table")
   after <- withheld$ssi_rate_table
   expect_true(is.na(after$n_ssi[o]))
   expect_equal(unname(after$n_ssi[rest]), unname(ssi$n_ssi[rest]))
@@ -1450,6 +1310,8 @@ test_that("the cascade marks nothing where the dataset lacks the slot", {
   stripped <- .ssi_cascade_ds()
   stripped$secondary_bsi_rate_table <- NULL
   stripped$resistance_test_rate_table <- NULL
+  stripped$withheld <- stripped$withheld[
+    stripped$withheld$table != "resistance_test_rate_table", ]
   stripped <- withhold_cells(stripped, "ssi_rate_table",
                              keys = .ssi_overall_key)
 
@@ -1463,8 +1325,8 @@ test_that("the cascade marks nothing where the dataset lacks the slot", {
 test_that("the cascade marks no column the stored table lacks", {
   # A table stored before a figure joined the edition carries no column for
   # it; the cascade names no coordinate for a figure the dataset holds
-  # nowhere, and marks the all-types columns it does hold. The resistance
-  # tables stand differently under the whole-table removal: the cascade mints
+  # nowhere, and marks the all-types columns it does hold. The tables that leave
+  # whole stand differently under their removal: the cascade mints
   # no column mark on them at all, of a column they hold or lack alike.
   old <- .ssi_cascade_ds()
   old$infectious_agent_detection_rate_per_agent_table[
@@ -1476,26 +1338,13 @@ test_that("the cascade marks no column the stored table lacks", {
 
   expect_false(any(c("q1", "n_total_only") %in% marks$part))
   expect_true(all(c("n", "q2", "quartile_departments") %in% marks$part))
-  ontology <- old$withheld[
-    old$withheld$table ==
-      "infectious_agent_detection_rate_per_agent_ontology_table", ]
-  expect_true("q1" %in% ontology$part)
-  resistance <- old$withheld[
-    old$withheld$table == "infectious_agent_resistance_rate_table", ]
-  ontology_resistance <- old$withheld[
-    old$withheld$table ==
-      "infectious_agent_resistance_rate_ontology_table", ]
   # No column mark of a column the stored table holds or lacks: the
   # whole-table cell covers them all.
-  expect_identical(unique(resistance$part),
-                   neoipcr:::.withheld_removed_row_part,
-                   label = paste0("the resistance table is recorded only ",
-                                  "whole-removed, its columns covered by ",
-                                  "that cell, held or lacking alike"))
-  expect_identical(unique(ontology_resistance$part),
-                   neoipcr:::.withheld_removed_row_part,
-                   label = paste0("the ontology resistance table likewise ",
-                                  "stands only whole-removed"))
+  for (slot in c(.species_slot, "infectious_agent_resistance_rate_table",
+                 "infectious_agent_resistance_rate_ontology_table"))
+    expect_identical(unique(old$withheld$part[old$withheld$table == slot]),
+                     neoipcr:::.withheld_removed_row_part,
+                     label = paste0("the parts recorded of `", slot, "`"))
 })
 
 test_that("the cascade removes no whole row of a stored table without its key column", {
@@ -1506,7 +1355,7 @@ test_that("the cascade removes no whole row of a stored table without its key co
   # go through, and a row beside detections of the other types keeps its
   # figures.
   ds <- .ssi_cascade_ssi_agent_ds()
-  slot_tbl <- "infectious_agent_detection_rate_per_agent_ontology_table"
+  slot_tbl <- .groups_slot
   before_figures <- ds[[slot_tbl]]
   row_keeps <- which(before_figures$n_bsi > 0L)
   expect_gt(length(row_keeps), 0L,
@@ -1579,7 +1428,9 @@ test_that("the minimum cell's withheld overall row takes the SSI figures with it
   fixture <- function() make_ssi_min_ds(
     code = rep("PAK.FC.AA", 5L), department = rep(1L, 5L),
     ssi_cases = c(1L, 2L))
-  ref <- calculate_reference_data(fixture(), use_cache = FALSE)
+  expect_no_warning(
+    ref <- calculate_reference_data(fixture(), use_cache = FALSE),
+    class = "neoipcr_withheld_no_row")
   # The edition that prints unsuppressed carries the same three tables: each
   # SSI row the cascade blanks below holds a value there, so no blank in
   # `ref` can rest on a cell the fixture left empty.
@@ -1650,32 +1501,38 @@ test_that("the minimum cell's withheld overall row takes the SSI figures with it
 
   # The marks stay within the cascade's own slots: the four SSI-row
   # coordinates come with the marks of the tables that count detections of
-  # every infection type, the five whole-table removals go with the overall
-  # cell, every contributors entry of the two detection tables is marked with
+  # every infection type, the six whole-table removals go with the overall
+  # cell, no mark of a resistance category stands beside them, every
+  # contributors entry of the detection table that stays is marked with
   # it, and the set of marked tables is exactly the SSI rate table, the ten
-  # slots the cascade reaches, and the contributors frame — nothing else in
-  # the dataset carries a coordinate.
+  # slots the cascade reaches, the contributors frame, and the operations of the
+  # 1 department with their 3 totals, which are withheld by a rule of their own
+  # (§13.9.3) — nothing else in the dataset carries a coordinate.
   expect_identical(sum(idx$table == "n_infections"), 2L)
   expect_identical(sum(idx$table == "secondary_bsi_rate_table"), 1L)
+  expect_false(any(idx$key_column %in% "abr" & idx$key_value %in%
+                     c("3gcr", "car", "cor", "mrsa", "vre")))
   expect_identical(sum(idx$table ==
                           "infectious_agent_detection_rate_per_inf_type_table"),
                    1L)
   expect_setequal(unique(idx$table), c(
     "ssi_rate_table", "n_infections", "secondary_bsi_rate_table",
     "infectious_agent_detection_rate_per_inf_type_table",
-    "infectious_agent_detection_rate_per_agent_table",
-    "infectious_agent_detection_rate_per_agent_ontology_table",
-    "infectious_agent_resistance_rate_table",
-    "infectious_agent_resistance_rate_ontology_table",
-    "abr_infection_rate_table", "abr_infection_rate_ontology_table",
-    "resistance_test_rate_table", "table_contributors"))
-  # The surgery counts carry no SSI: they print entire beside the withheld
-  # overall row.
-  surgery <- ref$surgery_rate_table
-  expect_identical(surgery$n_operations[surgery$pro_cat == "overall"], 5L)
+    .groups_slot, .whole_slots, "table_contributors",
+    "surgery_rate_table", "n_surgical_departments", "n_surgical_patients",
+    "n_surgical_procedures"))
+  # The surgery counts carry no SSI: in 3 departments with too few procedures for
+  # the SSI rate, they print entire beside its withheld overall row.
+  few <- calculate_reference_data(
+    make_ssi_min_ds(code = rep("PAK.FC.AA", 5L), department = c(1:3, 1:2),
+                    ssi_cases = c(1L, 2L)), use_cache = FALSE)
+  expect_true(neoipcr:::withheld_is_withheld(
+    few$withheld, "ssi_rate_table", keys = .ssi_overall_key))
+  overall <- few$surgery_rate_table
+  overall <- overall[overall$pro_cat == "overall", ]
+  expect_identical(overall$n_operations, 5L)
   expect_false(any(is.na(unlist(
-    surgery[surgery$pro_cat == "overall",
-            c("n_patients", "n_patients_operated", "n_operations")]))))
+    overall[c("n_patients", "n_patients_operated", "n_operations")]))))
 })
 
 # The build orders the detection tables' rows by the rate over every infection
@@ -1691,7 +1548,7 @@ test_that("the minimum cell's withheld overall row takes the SSI figures with it
 # only the unmarked editions print the exchange. What stands besides the
 # withheld figures must equal between the two editions row by row, so any
 # tables' difference below is the row order alone.
-.swapped_marked_columns <- c(.ssi_alltypes_columns,
+.swapped_marked_columns <- c(.ssi_alltypes_columns, "design_effect",
                              "n_bsi", "total_bsi", "pooled_bsi",
                              "ci_lower_bsi", "ci_upper_bsi",
                              "no_interval_bsi", "few_departments_bsi",
@@ -1770,40 +1627,32 @@ test_that("marks blanking every rate of the detection tables leave no edition's 
 })
 
 test_that("two editions whose withheld SSIs grew different sibling agents print identical detection tables and benchmarks", {
-  # Two reference editions alike but for the agent their first SSI grew —
-  # *K. pneumoniae* where the base edition grew *S. aureus* —
-  # each with the overall SSI cell withheld. The cascade blanks the all-types
-  # figures of every row and withholds the SSI detections of these agents
-  # apart, so what stands prints alike; the detection tables, and the benchmark
-  # joined against them, must read identical, order included. The benchmark
-  # orders the joined rows as the reference stores them, so its rows follow
-  # whatever order the reference tables carry.
+  # Two reference editions alike but for the agents their SSIs grew —
+  # *S. aureus* in both SSIs of the one, and in the other *K. pneumoniae* and
+  # *E. coli* — each with the overall SSI cell withheld. The cascade blanks the
+  # all-types figures of every row and withholds the SSI detections of these
+  # agents apart, so what stands prints alike; the detection tables, and the
+  # benchmark joined against them, must read identical, order included. The
+  # benchmark orders the joined rows as the reference stores them, so its rows
+  # follow whatever order the reference tables carry.
   own <- calculate_department_data(make_ssi_cascade_calc_ds(),
                                    use_cache = FALSE)
-  a <- withhold_cells(calculate_reference_data(make_ssi_cascade_calc_ds(),
-                                               use_cache = FALSE),
-                      "ssi_rate_table", keys = .ssi_overall_key)
-  b <- withhold_cells(calculate_reference_data(make_ssi_cascade_ssi_swap_calc_ds(),
-                                               use_cache = FALSE),
-                      "ssi_rate_table", keys = .ssi_overall_key)
-  slots <- c("infectious_agent_detection_rate_per_agent_table",
-             "infectious_agent_detection_rate_per_agent_ontology_table")
+  raw_a <- calculate_reference_data(
+    make_ssi_cascade_ssi_swap_calc_ds(ssi_agents = c(934L, 934L)),
+    use_cache = FALSE)
+  raw_b <- .ssi_cascade_reference("make_ssi_cascade_ssi_swap_calc_ds")
+  a <- withhold_cells(raw_a, "ssi_rate_table", keys = .ssi_overall_key)
+  b <- withhold_cells(raw_b, "ssi_rate_table", keys = .ssi_overall_key)
+  slots <- c(.groups_slot, .species_slot)
 
   # The unwithheld editions really differ where the claim says they do: the
-  # agent that grew the withheld SSI in the swapped edition,
-  # *K. pneumoniae*, stands higher by its own all-types rate there than in
-  # the base edition.
-  raw_a <- calculate_reference_data(make_ssi_cascade_calc_ds(),
-                                    use_cache = FALSE)
-  raw_b <- calculate_reference_data(make_ssi_cascade_ssi_swap_calc_ds(),
-                                    use_cache = FALSE)
-  onto_slot <- "infectious_agent_detection_rate_per_agent_ontology_table"
-  kp <- function(tbl) as.character(tbl$group) == "Klebsiella pneumoniae"
-  expect_gt(raw_b[[onto_slot]]$pooled[kp(raw_b[[onto_slot]])],
-            raw_a[[onto_slot]]$pooled[kp(raw_a[[onto_slot]])],
-            label = paste0("the edition that grew the withheld SSI as ",
-                           "Klebsiella pneumoniae prints its all-types rate ",
-                           "above the base edition's"))
+  # group whose agents grew the withheld SSIs leads by its all-types rate.
+  siblings <- function(raw) {
+    nodes <- raw[[.groups_slot]]$node_id
+    nodes[nodes %in% c("enterobacterales", "gram-positive-cocci")]
+  }
+  expect_identical(siblings(raw_a), c("gram-positive-cocci", "enterobacterales"))
+  expect_identical(siblings(raw_b), c("enterobacterales", "gram-positive-cocci"))
 
   # The cascade took the same coordinates in both editions: the tables below
   # differ, if at all, only in the order their rows stand in.
@@ -1872,11 +1721,11 @@ test_that("withholding the overall SSI cell withholds every contributors entry",
   # The unwithheld editions really differ where the claim says: the grown
   # edition's third department counts among the confirmed infections here.
   expect_identical(entry(base_raw, "infectious_agent_detection_rate_per_agent_table"),
-                   c(n_departments = 2L, n_patients = 2L),
-                   label = "the edition without the grown SSI counts two departments")
+                   c(n_departments = 6L, n_patients = 6L),
+                   label = "the edition without the grown SSI counts six departments")
   expect_identical(entry(grown_raw, "infectious_agent_detection_rate_per_agent_table"),
-                   c(n_departments = 3L, n_patients = 3L),
-                   label = "the grown edition counts the SSI's department")
+                   c(n_departments = 9L, n_patients = 9L),
+                   label = "the grown edition counts the SSI's departments")
   # What the take leaves prints alike between the withheld editions: the only
   # difference below the entries is one the cascade could leave standing.
   for (slot in c("infectious_agent_detection_rate_per_agent_table",
@@ -1922,7 +1771,7 @@ test_that("the overall cell withholds the whole-table entries of the per-infecti
   # a tested HAP of department 2. The whole-table entries of the
   # per-infection-type and secondary-BSI tables count over every infection
   # type, this SSI among them, and the editions differ in them while nothing
-  # withholds: two departments against three, and one against two. With the
+  # withholds: six departments against nine, and three against six. With the
   # overall SSI cell withheld these entries read alike between any two
   # editions of their own making, yet each states how many departments stand
   # behind the blanked tables — the give-back the cascade owes the cell — and
@@ -1950,20 +1799,20 @@ test_that("the overall cell withholds the whole-table entries of the per-infecti
   sec_bsi <- "secondary_bsi_rate_table"
   # The unwithheld editions differ where the withheld cell would hide it.
   expect_identical(entry(base_raw, per_inf_type),
-                   c(n_departments = 2L, n_patients = 2L),
+                   c(n_departments = 6L, n_patients = 6L),
                    label = paste("without the SSI the per-infection-type",
-                                 "table's whole entry counts two departments"))
+                                 "table's whole entry counts six departments"))
   expect_identical(entry(ssi_raw, per_inf_type),
-                   c(n_departments = 3L, n_patients = 3L),
-                   label = paste("the SSI's department stands in the",
+                   c(n_departments = 9L, n_patients = 9L),
+                   label = paste("the SSI's departments stand in the",
                                  "per-infection-type table's whole entry"))
   expect_identical(entry(base_raw, sec_bsi),
-                   c(n_departments = 1L, n_patients = 1L),
+                   c(n_departments = 3L, n_patients = 3L),
                    label = paste("without the SSI the secondary-BSI table's",
-                                 "whole entry counts one department"))
+                                 "whole entry counts three departments"))
   expect_identical(entry(ssi_raw, sec_bsi),
-                   c(n_departments = 2L, n_patients = 2L),
-                   label = paste("the SSI's department stands in the",
+                   c(n_departments = 6L, n_patients = 6L),
+                   label = paste("the SSI's departments stand in the",
                                  "secondary-BSI table's whole entry"))
   # Withheld, both whole entries stand blank in both editions.
   for (ds in list(a, b)) {
@@ -1982,20 +1831,20 @@ test_that("the overall cell withholds the whole-table entries of the per-infecti
   for (ds in list(a, b))
     for (row in c("bsi", "hap"))
       expect_identical(entry(ds, per_inf_type, row = row),
-                       c(n_departments = 1L, n_patients = 1L),
+                       c(n_departments = 3L, n_patients = 3L),
                        label = paste0("the keyed `", row,
                                       "` entry stands beside the withheld cell"))
   expect_error(neoipcr:::check_neoipcr_rep_ds(a), NA)
   expect_error(neoipcr:::check_neoipcr_rep_ds(b), NA)
 })
 
-test_that("the cascade re-reads the tree whole, parent before child, residual last", {
+test_that("a table whose rates are withheld re-reads the tree whole, parent before child, residual last", {
   # The edition where a NEC grows the genus-level *Shigella* code and an HAP
   # grows *Shigella sonnei*: the full-ontology table prints the genus row, the
   # species row, and the genus' residual row, which counts the detections
-  # recorded at the genus itself. With the overall SSI cell withheld, every
-  # row of the catalogue trees reads its rate blank and re-reads its place by
-  # label. A re-read that sorted the table flat would scatter a moved genus
+  # recorded at the genus itself. With its rates withheld, by a mark of the
+  # column or, over the reporting groups, by the withheld overall SSI cell, every
+  # row of the catalogue trees re-reads its place by label. A re-read that sorted the table flat would scatter a moved genus
   # from its two rows and lose the residual row's place behind its rated
   # siblings; the order pinned here is the tree's: parents behind, subtrees in
   # one piece, siblings by label, and the residual row last among its
@@ -2011,12 +1860,11 @@ test_that("the cascade re-reads the tree whole, parent before child, residual la
   expect_false(is.na(onto$pooled[match(residual, nid)]),
                label = "the residual row holds a rate before the mark")
   w <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
-  for (slot in c("infectious_agent_detection_rate_per_agent_table",
-                 "infectious_agent_detection_rate_per_agent_ontology_table"))
-    .expect_agent_tree_order(w[[slot]], slot)
-  onto_w <- w[["infectious_agent_detection_rate_per_agent_ontology_table"]]
+  .expect_agent_tree_order(w[[.groups_slot]], .groups_slot)
+  onto_w <- withhold_cells(ref, .species_slot, part = "pooled")[[.species_slot]]
+  .expect_agent_tree_order(onto_w, .species_slot)
   expect_true(is.na(onto_w$pooled[match(shig, as.character(onto_w$node_id))]),
-              label = "the genus row reads no rate under the withheld overall cell")
+              label = "the genus row reads no rate under the mark")
   kids <- onto_w[which(as.character(onto_w$parent_id) == shig), ]
   expect_identical(as.character(kids$node_id),
                    c("LPSN|species/shigella-sonnei", residual),
@@ -2071,8 +1919,9 @@ test_that("a withheld pooled rate sinks its row behind its rated siblings", {
 })
 
 test_that("the contributors entries of the taken rows leave with them", {
-  # The take removes SSI-only rows from the two detection tables. The cascade
-  # now withholds every entry of those tables with the overall cell, but the
+  # The take removes SSI-only rows from the detection table over the reporting
+  # groups, and every row from the one over the full ontology. The cascade
+  # withholds every entry of the table that stays with the overall cell, but the
   # taken rows' entries leave differently from the standing ones: those come
   # down blank and stay printed, these leave as rows (§13.1.6) — an entry
   # printed for a row that no longer prints would count a contribution no
@@ -2081,9 +1930,8 @@ test_that("the contributors entries of the taken rows leave with them", {
   # not give.
   ref <- .ssi_cascade_ssi_agent_ds()
   w <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
-  for (slot in c("infectious_agent_detection_rate_per_agent_table",
-                 "infectious_agent_detection_rate_per_agent_ontology_table")) {
-    taken <- setdiff(as.character(ref[[slot]]$node_id),
+  for (slot in c(.groups_slot, .species_slot)) {
+    taken <- setdiff(stats::na.omit(as.character(ref[[slot]]$node_id)),
                      as.character(w[[slot]]$node_id))
     expect_gt(length(taken), 0L,
               label = paste0(slot, ": the take removes rows"))
@@ -2110,8 +1958,7 @@ test_that("the cascade records its removed rows under no keys", {
   # standing row beneath it reads by §13.10.4's own condition, below.
   ref <- .ssi_cascade_ssi_agent_ds()
   w <- withhold_cells(ref, "ssi_rate_table", keys = .ssi_overall_key)
-  taken <- unique(unlist(lapply(.ssi_taken_nodes(ref),
-                                function(rows) rows$node_id)))
+  taken <- .ssi_taken_nodes(ref)$node_id
   expect_gt(length(taken), 0L, label = "the fixture's take removes rows")
   removed <- w$withheld[!is.na(w$withheld$part) &
                           w$withheld$part ==
@@ -2121,16 +1968,15 @@ test_that("the cascade records its removed rows under no keys", {
                label = "no removed-row cell names a taken node")
   expect_true(all(is.na(removed$key_column)),
               label = "every removed-row record carries no keys")
-  expect_setequal(unique(removed$table),
-                  c("infectious_agent_resistance_rate_table",
-                    "infectious_agent_resistance_rate_ontology_table",
-                    "abr_infection_rate_table",
-                    "abr_infection_rate_ontology_table",
-                    "resistance_test_rate_table",
-                    "infectious_agent_detection_rate_per_agent_table",
-                    "infectious_agent_detection_rate_per_agent_ontology_table"))
-  for (slot in c("infectious_agent_detection_rate_per_agent_table",
-                 "infectious_agent_detection_rate_per_agent_ontology_table"))
+  expect_setequal(unique(removed$table), c(.groups_slot, .whole_slots))
+  # Nor does the index say of a resistance category that few departments found
+  # an infectious agent of it, whose detections count the SSIs: the marks that
+  # the calculation placed leave with their tables, without a gap in the cells.
+  expect_true(any(ref$withheld$key_column == "abr"))
+  expect_false(any(w$withheld$key_column %in% "abr" &
+                     w$withheld$table %in% .whole_slots))
+  expect_identical(unique(w$withheld$cell), seq_len(max(w$withheld$cell)))
+  for (slot in c(.groups_slot, .species_slot))
     expect_identical(sum(removed$table == slot), 1L,
                      label = paste0("`", slot,
                                     "`: the take records its removal once"))
@@ -2185,8 +2031,8 @@ test_that("a touched detection table with standing rows passes the check under t
   expect_true(all(is.na(removed$key_column)),
               label = "the records the check must read carry no keys")
   expect_error(neoipcr:::check_neoipcr_rep_ds(w), NA)
-  slot <- "infectious_agent_detection_rate_per_agent_ontology_table"
-  taken <- .ssi_taken_nodes(ref)[[slot]]
+  slot <- .groups_slot
+  taken <- .ssi_taken_nodes(ref)
   row <- which(as.character(ref[[slot]]$node_id) == taken$node_id[1])
   back <- ref[[slot]][row, ]
   for (column in c("n_ssi", "total_ssi", "pooled_ssi", "ci_lower_ssi",
@@ -2209,11 +2055,12 @@ test_that("the check reads the take from the standing rows of a touched table", 
   slot <- "infectious_agent_detection_rate_per_agent_table"
   index <- withheld_mark(table = slot,
                         part = neoipcr:::.withheld_removed_row_part)
-  touched <- function(n_ssi, n_bsi, n_hap, n_nec)
+  touched <- function(n_ssi, n_bsi, n_hap, n_nec, node_id = "n1", needed = NULL)
     list(
+      metadata = list(infectious_agent_minimum_departments = needed),
       withheld = index,
       infectious_agent_detection_rate_per_agent_table = tibble::tibble(
-        node_id = "n1", group = "g1", n_ssi = n_ssi, n_bsi = n_bsi,
+        node_id = node_id, group = "g1", n_ssi = n_ssi, n_bsi = n_bsi,
         n_hap = n_hap, n_nec = n_nec))
   expect_error(neoipcr:::.assert_withheld_cells_blank(touched(2, 0, 0, 0)),
                class = "neoipcr_withheld_value")
@@ -2225,83 +2072,50 @@ test_that("the check reads the take from the standing rows of a touched table", 
                NA)
   expect_error(neoipcr:::.assert_withheld_cells_blank(touched(2, 0, 5, 0)),
                NA)
+  # Where the metadata say that a row needs 3 departments, so many detections of
+  # the other types; and never a row that stands for those not shown.
+  expect_error(neoipcr:::.assert_withheld_cells_blank(
+    touched(NA, 1, 1, 0, needed = 3L)), class = "neoipcr_withheld_value")
+  expect_error(neoipcr:::.assert_withheld_cells_blank(
+    touched(NA, 1, 1, 1, needed = 3L)), NA)
+  expect_error(neoipcr:::.assert_withheld_cells_blank(
+    touched(NA, NA, NA, NA, node_id = "bacteria~not_shown", needed = 3L)),
+    class = "neoipcr_withheld_value")
 })
 
 test_that("a benchmark reads a node the take removed and one the reference never had alike", {
-  # The take removes a row only once its counts of the other infection types
-  # all stand at 0, so the zeros the join fills for a row the reference lacks
-  # are true of the row the take removed: the two read alike, missing only
-  # the SSI and the all-types figures the cascade's column marks take from
-  # every row. The withheld index records no difference either: its keyless
-  # removal stands on every cascade, whether or not a row left.
+  # The reference side of a row that the reference lacks stays empty, whether
+  # the take removed the row or the reference never had it. The withheld index
+  # records no difference either: its keyless removal stands on every cascade,
+  # whether or not a row left. The staphylococci are the agents of one SSI in
+  # the first edition and of no infection in the second.
   own <- calculate_department_data(make_ssi_cascade_ssi_agent_calc_ds(),
                                    use_cache = FALSE)
-  raw_b <- .ssi_cascade_ssi_agent_alt_ds()
-  ref_b <- withhold_cells(raw_b, "ssi_rate_table", keys = .ssi_overall_key)
-  merged <- get_benchmark_data(own = own, ref = ref_b)
-  for (slot in c("infectious_agent_detection_rate_per_agent_table",
-                 "infectious_agent_detection_rate_per_agent_ontology_table")) {
-    tbl <- merged[[slot]]
+  raw <- list(taken = .ssi_cascade_ssi_agent_alt_ds(),
+              never = .ssi_cascade_reference(
+                "make_ssi_cascade_shared_agent_calc_ds"))
+  nodes <- c("gram_reaction|positive", "gram-positive-cocci")
+  expect_setequal(.ssi_taken_nodes(raw$taken)$node_id, nodes)
+  expect_false(any(nodes %in% raw$never[[.groups_slot]]$node_id))
+  merged <- lapply(raw, \(ref) get_benchmark_data(
+    own = own,
+    ref = withhold_cells(ref, "ssi_rate_table",
+                         keys = .ssi_overall_key))[[.groups_slot]])
+  for (tbl in merged) {
     ref_columns <- names(tbl)[endsWith(names(tbl), "_ref")]
     expect_gt(length(ref_columns), 0L)
-    taken <- unique(as.character(.ssi_taken_nodes(raw_b)[[slot]]$node_id))
-    expect_gt(length(taken), 0L,
-              label = paste0("`", slot, "` of the fixture has a taken node"))
-    i_taken <- which(as.character(tbl$node_id) %in% taken)
-    expect_identical(length(i_taken), length(taken))
-    for (column in c("n_bsi_ref", "n_hap_ref", "n_nec_ref"))
-      expect_equal(as.numeric(unname(tbl[[column]][i_taken])),
-                   rep(0, length(i_taken)),
-                   label = paste0("`", column, "` of `", slot, "` reads the ",
-                                  "reference's zero on the rows the take ",
-                                  "removed, as on a row the reference never ",
-                                  "printed"))
-    expect_true(is.na(tbl$ci_upper_bsi_ref[i_taken[1]]),
-                label = paste0("the reference's zero on a taken row of `", slot,
-                               "` has no bound"))
-    expect_true(tbl$no_interval_bsi_ref[i_taken[1]],
-                label = paste0("a taken row of `", slot, "` says that its ",
-                               "zero has no interval"))
-    # Rows the department prints and the other edition never grew at all:
-    # the ontology table's nodes of the second SSI's agent.
-    never <- unique(setdiff(as.character(own[[slot]]$node_id),
-                            as.character(raw_b[[slot]]$node_id)))
-    # The fixture grows never-held nodes only in the ontology table; every
-    # node of the per-agent table stands in both editions. Pinned, so a slot
-    # losing its never-held rows fails rather than skipping the checks below.
-    expect_identical(length(never),
-                     if (identical(slot,
-                                   "infectious_agent_detection_rate_per_agent_ontology_table"))
-                       2L else 0L,
-                     label = paste0("`", slot, "` of the fixture has the ",
-                                    "expected number of never-held rows"))
-    # Rows the reference grew, the take left, and the reference never lacked:
-    # their reference figures stand. A merge that blanked every reference
-    # figure would fail here, where the checks above read zeros and fills.
-    i_stood <- which(!(as.character(tbl$node_id) %in% c(taken, never)))
-    expect_gt(length(i_stood), 0L,
-              label = paste0("`", slot, "` of the merge holds rows neither ",
-                             "taken nor absent"))
-    expect_false(all(is.na(unlist(tbl[i_stood, ref_columns, drop = FALSE]))),
-                 label = paste0("the reference figures of the rows neither ",
-                                "taken nor absent of `", slot, "` stand"))
-    if (length(never)) {
-      i_never <- which(as.character(tbl$node_id) %in% never)
-      expect_identical(length(i_never), length(never))
-      # The taken rows and the rows the reference never printed stand and
-      # miss the same reference columns: the same figures the fills give, the
-      # same SSI and all-types figures missing with the cascade's marks.
-      for (column in ref_columns)
-        expect_identical(is.na(tbl[[column]][i_taken[1]]),
-                         is.na(tbl[[column]][i_never[1]]),
-                         label = paste0("`", column, "` of `", slot, "` stands ",
-                                        "or misses alike on a taken row and on ",
-                                        "one the reference never printed"))
-      expect_false(is.na(tbl$n_own[i_never[1]]),
-                   label = paste0("the department's own figure of a never-held ",
-                                  "row of `", slot, "` stands"))
-    }
+    lacking <- tbl[tbl$node_id %in% nodes, ]
+    expect_identical(nrow(lacking), 2L)
+    expect_true(all(is.na(lacking[ref_columns])),
+                label = "the reference side of a row that the reference lacks")
+    expect_false(any(is.na(lacking$n_own)),
+                 label = "a missing figure of the department")
+    # The reference's figures of the other rows stand. A merge that blanked
+    # every one would fail here.
+    expect_false(any(is.na(tbl$n_bsi_ref[!tbl$node_id %in% nodes])),
+                 label = "a missing count of the reference in another row")
   }
+  expect_equal(merged$taken, merged$never)
 })
 
 test_that("editions whose withheld SSIs grew own agents, shared agents, or none read alike", {
@@ -2311,14 +2125,12 @@ test_that("editions whose withheld SSIs grew own agents, shared agents, or none 
   # their withheld indices, and the benchmark each answers for the same
   # department must then be the same in every slot but the time of
   # calculation: the removal record of a touched table is the same record
-  # whether or not a row left, and a row the take removed reads with the
-  # other infection types' zeros the join fills, which are true for it and
-  # for a row the reference never printed alike. An index carrying the
-  # record only where a row left, or a benchmark blanking the taken rows'
-  # reference figures beside the standing zeros of the never-printed ones,
-  # tells the own-agent edition from the others and states through the
-  # index what the withheld cell takes away: that some SSI grew an agent no
-  # other infection grew.
+  # whether or not a row left, and the reference side of a row the take removed
+  # stays as empty as that of a row the reference never printed. An index
+  # carrying the record only where a row left, or the marks of the resistance
+  # categories that few departments found, tells the own-agent edition from the
+  # others and states what the withheld cell takes away: that some SSI grew an
+  # agent no other infection grew.
   own <- calculate_department_data(make_ssi_cascade_ssi_agent_calc_ds(),
                                    use_cache = FALSE)
   withheld_of <- function(fixture) {
@@ -2393,34 +2205,6 @@ test_that("editions whose withheld SSIs grew own agents, shared agents, or none 
                                   "the editions whose SSIs grew ", pair[1],
                                   " and ", pair[2], " agents"))
   }
-  # The benchmark row of an agent the withheld SSIs grew alone: the reference
-  # side reads with the zeros of the other infection types, which have no
-  # interval, and is blank where the withheld cell and its cascade take the
-  # SSI and all-types figures away — as the row of an agent the reference
-  # never printed reads.
-  merged <- get_benchmark_data(own = own, ref = editions$own)
-  slot <- "infectious_agent_detection_rate_per_agent_ontology_table"
-  taken <- merged[[slot]]
-  i <- which(as.character(taken$node_id) ==
-               "LPSN|species/staphylococcus-aureus")
-  expect_identical(length(i), 1L,
-                   label = "the department's own S. aureus row stands in the merge")
-  for (column in c("n_bsi", "n_hap", "n_nec")) {
-    ref_column <- paste0(column, "_ref")
-    expect_equal(taken[[ref_column]][i], 0,
-                 label = paste0("`", ref_column, "` of the taken node's row ",
-                                "reads the reference's zero"))
-  }
-  for (column in c("n_ssi", "n")) {
-    ref_column <- paste0(column, "_ref")
-    expect_true(is.na(taken[[ref_column]][i]),
-                label = paste0("`", ref_column, "` of the taken node's row ",
-                               "stays blank behind the withheld cell"))
-  }
-  expect_true(is.na(taken$ci_upper_bsi_ref[i]),
-              label = "the reference's zero on the taken node's row has no bound")
-  expect_true(taken$no_interval_bsi_ref[i],
-              label = "the taken node's row says that its zero has no interval")
 })
 
 test_that("the recorded take absorbs a mark of a row absent from a touched table, and the answer tells absent rows no more apart", {
@@ -2433,16 +2217,11 @@ test_that("the recorded take absorbs a mark of a row absent from a touched table
   # the warning cannot tell a mistyped key from a taken row either.
   raw_b <- .ssi_cascade_ssi_agent_alt_ds()
   ref_b <- withhold_cells(raw_b, "ssi_rate_table", keys = .ssi_overall_key)
-  raw_a <- .ssi_cascade_ssi_agent_ds()
-  slot <- "infectious_agent_detection_rate_per_agent_ontology_table"
-  never_node <- "LPSN|species/staphylococcus-epidermidis"
-  expect_false(never_node %in% as.character(raw_b[[slot]]$node_id),
-               label = "the other edition never grew the epidermidis node")
-  epi <- which(as.character(raw_a[[slot]]$node_id) == never_node)
-  expect_identical(length(epi), 1L)
-  never_keys <- c(node_id = never_node,
-                  group = as.character(raw_a[[slot]]$group[epi]))
-  taken_row <- .ssi_taken_nodes(raw_b)[[slot]]
+  slot <- .groups_slot
+  never_keys <- c(node_id = "yeasts", group = "Yeasts")
+  expect_false("yeasts" %in% as.character(raw_b[[slot]]$node_id),
+               label = "the edition grew a yeast")
+  taken_row <- .ssi_taken_nodes(raw_b)
   taken_keys <- c(node_id = taken_row$node_id[1], group = taken_row$group[1])
   before <- ref_b$withheld
   same <- NULL

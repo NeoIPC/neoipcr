@@ -49,8 +49,8 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
 * Every calculation refuses a dataset that holds a cancelled stay, a deleted record, or a patient without a stay, or that
   cannot tell whether it does (class `neoipcr_unmet_import_options`). Such records went into some figures and not into
   others. The new `filter_for_calculation()` drops them with everything keyed to them and recounts the reconciliation
-  summary over what remains. `validate()` still accepts such datasets, except a patient table imported with
-  `include_deleted = TRUE` that carries no `deleted` column.
+  summary, and the validation summary's rows for all rules, over what remains. `validate()` still accepts such datasets,
+  except a patient table imported with `include_deleted = TRUE` that carries no `deleted` column.
 * `calculate_department_data()`, `calculate_reference_data()`, and the table functions that divide by patient-days refuse
   an import whose patients lack `birth_weight` or `total_gestation_days`, which `birth_weight` and `gestational_age` in
   `patient_columns` bring.
@@ -75,9 +75,9 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   other error still removes the patient.
 * New slots of the imported dataset: `ssiAttribution` holds, for each completed SSI attributed to a procedure, that
   procedure, SSIs recorded on a readmission after the period included, and every SSI figure reads it (§13.10.1);
-  `validationExempted`, `editionClassValues`, and `reconciliationLog` hold what the validation and reconciliation summaries
-  are recounted from when a dataset is narrowed after the import; and `filteredAdmissions` names, by key alone, the
-  admission forms that the eligibility filter took out, which rule 75 does not judge.
+  `validationExempted`, `validationRemovals`, `editionClassValues`, and `reconciliationLog` hold what the validation and
+  reconciliation summaries are recounted from when a dataset is narrowed after the import; and `filteredAdmissions` names,
+  by key alone, the admission forms that the eligibility filter took out, which rule 75 does not judge.
 * `import_dhis2()` reads servers of the DHIS2 lines 2.42 and 2.43: `neoipcr_supported_versions()` names 2.42.7.1 and
   2.43.3.0, and 2.41.11.0 in place of 2.41.9.0. On 2.42 and later, the paging parameter sent before returned only the
   first 50 records of a result; the import now sends the one that each line reads.
@@ -102,15 +102,34 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
       records by (`neoipcr_unmet_import_options`).
 * The import refuses metadata that place a substance in two groups of the World Health Organization's Access, Watch,
   Reserve (AWaRe) classification or of the 4th level of the Anatomical Therapeutic Chemical (ATC) classification
-  (`neoipcr_metadata_double_group_placement`).
+  (`neoipcr_metadata_double_group_placement`), and metadata that place a country in two World Bank classes of one fiscal
+  year (`neoipcr_metadata_double_world_bank_class`). The stays of such a country stood several times in the dataset, so
+  that the validation removed all its patients.
+* An import with a `country_filter`, `include_country`, or `include_world_bank_class` ends with an error that names the
+  organisation unit group `COUNTRY` and these options where the server's metadata lack the group or it holds no country
+  (`neoipcr_metadata_countries_missing`). An import with `include_country = "pseudo"`, or with a `country_filter` or a
+  World Bank class beside countries that the dataset does not name, runs, where it ended with an error.
 * The `token` argument of `dhis2_connection_options()` and `NEOIPC_DHIS2_TOKEN` accept DHIS2 personal access tokens of
   version 2 (`d2p_`), which DHIS2 issues from 2.41 on, beside version 1 (`d2pat_`), and check their whole shape.
+* `dhis2_connection_options()` asks for a username and a password where a personal access token does not work, as it does
+  without one: where the value is no token and names no file with one, and where the server refuses the token. A message
+  says where the token came from and what is wrong with it, as far as the server gives a reason, which DHIS2 2.40 does not.
+  Where `NEOIPC_DHIS2_USER` is set, its account takes the place of a token of `NEOIPC_DHIS2_TOKEN` that does not work. To
+  find out whether the server takes a token, the function sends it one request, only where somebody can answer.
+* `dhis2_connection_options()` also asks in a script that `Rscript` runs in a terminal, where it asked in an interactive
+  session alone. It asks nobody in a service, on a build server (where `CI` is set), or while knitr runs, nor where the
+  option `rlib_interactive` or `rlang_interactive` is `FALSE`; a token that neoipcr cannot use is an error there
+  (`neoipcr_invalid_token`), as are missing credentials (`neoipcr_no_credentials`). In a script on Linux and macOS a
+  question waits 5 minutes for its answer; on Windows it waits without an end, for which the help gives the settings that
+  turn the questions off.
+* `NEOIPC_DHIS2_PASSWORD` is the password of `NEOIPC_DHIS2_USER` and of the argument `username` alone: whoever types a
+  username is asked for the password as well. An empty `NEOIPC_DHIS2_PASSWORD` counts as none.
 * The options of a returned dataset keep an exception list only where `include_patient` and `include_department` are both
   `"full"`, since the list names patients by their id and departments by their code. Elsewhere they hold
   `"exception_list_applied"` in its place. A `department_filter` stays in the options at every tier, as the help of
   `dhis2_dataset_options()` now says.
-* The error of an answer that is no valid JSON gives the endpoint, the status, and the size, no longer the text around the
-  fault, which can hold patients' records.
+* The error of an answer that is no valid JSON gives the endpoint, the status, and the size, and nothing of the answer
+  itself.
 * The help on `include_user` says what the `storedBy` columns hold: from DHIS2 2.41.9, 2.42.6, and 2.43.1, the name of the
   authenticated user for a record written through the tracker API, and the value that the client sent for one written
   through the older interfaces, which Tracker Capture uses.
@@ -148,9 +167,15 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   too, on a dataset imported with `include_cancelled_enrollments = TRUE`. Rules 19 and 49 read only completed forms.
 * A record of an exception list that matches nothing in the dataset exempts nothing. On a dataset with missing record keys,
   it exempted every finding without a key.
-* `read_validation_exceptions()` names a value that it cannot read by its column and line, no longer by the value, which can
-  be a patient's id. It also refuses a last row with too few fields in a file that does not end its last line; it left
-  such a row out without a word, so that the exception exempted nothing.
+* `read_validation_exceptions()` names a value that it cannot read by its column and line, not by the value itself. It also
+  refuses a last row with too few fields in a file that does not end its last line; it left such a row out without a word,
+  so that the exception exempted nothing.
+* The three rows of `validationSummary` for all rules together, those without a `rule_id`, say what became of the dataset.
+  Their `n_removed` counts everything that the validation of `import_dhis2()` took out: the patients removed, all their
+  admissions and forms and not only the flagged ones, and the infections that a rule removes alone. Their `n_exempted` and
+  `n_warned` count only records that are still in the dataset. The rows of the single rules count as before.
+  `metadata$validation_summary_version` is 2 for this count, in the calculated datasets too; a dataset without it was
+  imported while these rows counted the records that the findings concern.
 
 ## Rates, Intervals, and Flags
 
@@ -162,10 +187,18 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
     * a rate over a denominator of 0 is `NA`, never `Inf` or `NaN`.
 * The intervals account for the clustering of events and days within patients, and in a reference within departments
   (§13.1.4): an exact Poisson (gamma) interval for a rate and an exact binomial (Clopper-Pearson) interval for a share, on
-  counts divided by a design effect. A reference's pooled figure has none from fewer than 5 departments, for a 0, or for a
-  share of 100 per cent. `get_cumulative_incidence_table()` keeps its Wilson interval, without the flags below.
+  counts divided by a design effect. Each limit of a pooled figure, and of a department's own mean days per exposed
+  patient, takes the design effect that the figure would have there, since departments that differ alike differ more the
+  higher the rate, or the closer the share to 50 per cent. A reference's pooled figure has no interval from fewer than 5
+  departments, for a 0, or for a share of 100 per cent. `get_cumulative_incidence_table()` keeps its Wilson interval,
+  without the flags below.
+* A reference's figure over SSIs alone needs more for its interval, so that single departments' counts stay protected: a
+  row of the SSI rate at least 8 departments and 100 procedures, and any other such figure these in the overall rate and
+  at least 20 infections of its own. A figure below keeps its counts and its value, shows no quartiles, and is marked in
+  `below_interval_minimum`. `metadata$ssi_rate_interval_minimum` gives the three numbers.
 * A reference stores the departments' quartiles and the limits of all intervals at one decimal, the limits rounded
-  outwards, and those of a share flagged as sparse in whole per cent.
+  outwards, and those of a share flagged as sparse in whole per cent. The upper limit of a rate or ratio has at most two
+  digits from 10 on where fewer than 8 departments contribute or the row is flagged as sparse.
 * Each figure but the share followed up for a secondary BSI carries flags and what they rest on (§13.1.2): `no_interval`,
   `few_departments`, `sparse_data`, `df_low`, and `few_patients`, and in a department's table `effective_value`, `ci_df`,
   and `n_contributing_patients`. The new argument `sparse_threshold` of the calculation functions sets the effective count,
@@ -181,15 +214,17 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   least 50 days, or 5 of a counted denominator, at a rate of 0 where they had no event; several tables left these out.
   `quartile_departments` gives their number. The intervals of the quartiles run between two departments' rates in place of
   the bootstrap; a side that would rest on the lowest or highest department alone is open, its limit `NA` and its flag
-  (`q1_ci_lower_open` and its siblings) `TRUE` (§13.1.4). `entering_departments` and `zero_departments` give the departments behind these intervals and those of them at
-  0, and `q1_zero_note` marks a first quartile whose interval they leave at [0, 0].
+  (`q1_ci_lower_open` and its siblings) `TRUE` (§13.1.4). `entering_departments` and `zero_departments` give the
+  departments behind these intervals and those of them at 0, and `q1_zero_note` marks a first quartile whose interval they
+  leave at [0, 0].
 * The incidence densities (`get_incidence_density_rate_table()`) divide primary sepsis/BSI into `bsi_recognized`,
   `bsi_commensal`, and `bsi_clinical`, and NEC into `nec_surgical` and `nec_medical`. Both calculated datasets give
   `n_patients_with_severe_infection`.
 * The exposure rates (`get_usage_density_rate_table()`) gain a row for the substance-days without an AWaRe category (Not
-  classified) and the Access share of all substance-days.
+  classified) and the Access, the Watch, and the Reserve share of all substance-days (`access_share`, `watch_share`, and
+  `reserve_share`).
 * The new `get_patients_exposed_table()`, stored as `patients_exposed_table`, gives for each device and factor the share of
-  patients exposed and their mean days of exposure (§13.6.2).
+  patients exposed and their mean days of exposure, each with its interval (§13.6.2).
 * The antibiotic use (`get_antibiotic_utilization_table()`) stands per 1000 patient-days, as the NeoIPC Core Protocol
   defines it, 100 before. Each row also gives the share of the patients given any antibiotic who received the substance or
   group (`n_receiving`, `n_any_antibiotic`, `pooled_share`, and their siblings). Substances without an ATC group stand under
@@ -214,10 +249,20 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   reporting groups, with summary rows by Gram reaction and oxygen requirement, and `"ontology"`, over every level of the
   list. Calculated datasets carry both, the second as slots ending in `_ontology_table`. `node_id` names a row across
   releases of the list; the columns `taxon` and `.ontology_path` are gone (§13.8.2).
+* A reference has a row only for an infectious agent, a group, or a summary value of which at least 3 departments found
+  one, since a rare infectious agent can point to a single department. In the table of the infectious agents detected, a
+  last row beneath each node with rows left out, "Further infectious agents, not shown" (`node_id` ending in
+  `~not_shown`), gives the number of the infections with one of them and nothing else.
+  `metadata$infectious_agent_minimum_departments` gives the 3. Where fewer than 3 departments found an infectious agent to
+  which a resistance category applies, as can be with MRSA, the category's Totals and its completeness of testing are
+  withheld.
+* In a reference, a row whose resistance only 1 or 2 departments found shows no number of it, and
+  `resistant_in_few_departments` is `TRUE`; its denominator and the share tested stand. A department's own tables give
+  every number.
 * `get_infectious_agent_detection_rate_per_agent_table()` gives the share of the confirmed infections in which an infectious
-  agent of the row was found, for all infection types and for each, and a Total of the infectious agents per 100 infections,
-  whose upper confidence limit never exceeds what a form can name: 300 for primary sepsis/BSI and NEC, 600 for pneumonia,
-  SSI, and all types together.
+  agent of the row was found, for all infection types and, over the reporting groups, for each, and a Total of the
+  infectious agents per 100 infections, whose upper confidence limit never exceeds what a form can name: 300 for primary
+  sepsis/BSI and NEC, 600 for pneumonia, SSI, and all types together.
 * `get_infectious_agent_detection_rate_per_inf_type_table()` gives two shares for primary sepsis/BSI, pneumonia, and SSI: how
   many were tested, which the form does not tell for sepsis, and how many of the tested were positive. NEC and the row for
   all types are gone (§13.8.4).
@@ -238,6 +283,9 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
 * The surgery tables give the share of the patients operated on (`pooled_share`) and the operations per patient operated on
   (`pooled_operations`), in place of the procedures per 100 patients (`pooled`), each with its interval and quartiles under
   the same suffix. `n_patients`, `n_patients_operated`, and `n_operations` replace `n`.
+* A reference's surgery table joins the groups in which fewer than 3 departments operate into one last row, `"joined"` in
+  `pro_cat`, whose groups `joined_groups` names. Where fewer than 3 departments operate at all, the overall row and the
+  three surgical totals are withheld, and neither this table nor that of the SSI rate has another row (§13.9.3).
 * An SSI is attributed by date to the patient's most recent procedure whose 30- or 90-day window holds it, in any stay
   (§13.10.1).
 * The new `get_ssi_rate_table()` gives the SSIs per 100 surgical procedures, overall, by depth, by procedure group, and by
@@ -254,7 +302,7 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   (§13.11.2). An import that was itself bound to a range is refused, with an edition or without.
 * A reference dataset withholds the figures that could tell a single department's, by the rules of §13.1.6, §13.10.4, and
   §13.11.2, and names them by table, part, and row in the new slot `withheld`, never by value. `withhold_cells()` withholds a
-  further cell; withholding the overall SSI rate takes every figure along from which it could be worked out.
+  further cell; withholding the overall SSI rate withholds the figures that depend on it as well.
   `write_json()` and `withhold_cells()` refuse a dataset in which a withheld cell still holds a value
   (`neoipcr_withheld_value`), and they, `calculate_department_data()`, and `get_benchmark_data()` refuse one whose index is
   damaged (`neoipcr_malformed_withheld_index`).
@@ -264,14 +312,13 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   (`neoipcr_unwithheld_reference`).
 * The new slot `table_contributors` gives the number of departments and patients behind each pooled table and row (§13.1.6).
   A damaged slot is refused (`neoipcr_malformed_contributors_slot`).
-* The counts of patients, admissions, patient-days, infections, and surgical procedures are totals alone. Their mean and
-  quartiles over the departments, which told single departments' sizes, are gone, and `get_benchmark_data()` drops them from
-  an older reference.
+* The counts of patients, admissions, patient-days, infections, and surgical procedures are totals alone, without their
+  mean and quartiles over the departments. `get_benchmark_data()` drops these from an older reference.
 * A stay without a department no longer counts as a department of its own in `n_departments`. No import returns such a
   stay, so this concerns only datasets assembled otherwise.
 * Both calculated datasets give `n_patients_without_birth_weight`, the number of patient records without a recorded birth
   weight, but not over a birth-weight class or a gestational-age range. `withhold_cells()` withholds it with the figure of
-  birth weights, whose number of records it would give back (§13.2).
+  birth weights (§13.2).
 * No figure of birth weight or gestational age in a reference singles out, by itself, an infant closer than its bin of
   50 g or its completed week (§13.11.1). A reference's counts per bin (`frequency`) and its curve, calculated from them,
   end where the infants beyond come from too few departments or mostly from one, and a mark that would give an infant's
@@ -285,8 +332,9 @@ released NeoIPC infectious-agent list, and adds the surgical site infection rate
   `get_benchmark_data()` joins a table only where the stamps match, lists the others in `not_comparable`, and warns
   (`neoipcr_tables_not_comparable`) (§13.1.7). `metadata$infectious_agent_tables` names the release of the list.
 * A row that one dataset lacks stands at a rate of 0 where that dataset has the row's denominator, with a department's
-  interval, and empty where it has none. The tables whose rows are infectious agents are joined on `node_id` and take the
-  order of the reference.
+  interval, and empty where it has none. Two kinds of rows stay empty in every case: a row of the infectious agents that a
+  reference lacks, on its side, and a row of the surgery table or of the SSI rate, on either side. The tables whose rows
+  are infectious agents are joined on `node_id` and take the order of the reference.
 * A reference dataset has to be passed under a name (`neoipcr_unnamed_benchmark_dataset`).
 * A table function given a calculated dataset that lacks its table says so (`neoipcr_table_not_in_dataset`).
 

@@ -15,9 +15,13 @@ network_reference <- local({
         make_unequal_patients_ds(1:12, 7:12), use_cache = FALSE)
       surgical <- calculate_reference_data(
         make_unequal_operations_ds(1:12, 7:12), use_cache = FALSE)
-      for (slot in c("surgery_rate_table", "ssi_rate_table"))
+      slots <- c("surgery_rate_table", "ssi_rate_table")
+      for (slot in slots)
         ref[[slot]] <<- surgical[[slot]]
-      ref$withheld <<- surgical$withheld
+      index <- ref$withheld[!ref$withheld$table %in% slots, ]
+      operations <- surgical$withheld[surgical$withheld$table %in% slots, ]
+      operations$cell <- operations$cell + max(0L, index$cell)
+      ref$withheld <<- rbind(index, operations)
     }
     ref
   }
@@ -104,10 +108,12 @@ test_that("a reference stores each figure's effect, rounded up", {
     expect_equal(figure_value(ref, figure, "design_effect"), figure$network,
                  label = label))
   # Every coccus found is a Staphylococcus aureus, whose row in the table of the
-  # full ontology rests on the same patients.
+  # full ontology rests on the same patients. That of the infectious agents
+  # detected has no columns by infection type.
   of_cocci <- figures[vapply(figures$row, \(row) identical(row, cocci), NA) |
                         figures$slot == "infectious_agent_resistance_rate_table", ]
-  expect_equal(nrow(of_cocci), 4L)
+  of_cocci <- of_cocci[of_cocci$suffix != "_bsi", ]
+  expect_equal(nrow(of_cocci), 3L)
   for (i in seq_len(nrow(of_cocci))) {
     slot <- sub("_table$", "_ontology_table", of_cocci$slot[[i]])
     tbl <- ref[[slot]]
@@ -733,8 +739,8 @@ test_that("where nobody is told how many departments have a row's events, an eff
   for (events in 12:18)
     expect_false(gives_away(events, \(way) enough(way) && !uneven(way)),
                  label = events)
-  # Without the condition on the department with the most of them, that
-  # department can tell: with 8 of 12, that the others have 1 each.
+  # Without the condition on the department with the most of them, the rule would
+  # not hold.
   expect_true(gives_away(12L, enough))
 })
 

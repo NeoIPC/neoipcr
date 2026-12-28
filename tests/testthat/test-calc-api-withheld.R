@@ -236,13 +236,15 @@ test_that("a dataset without a withheld index contributes no withheld entry to t
 
 test_that("calculate_reference_data and calculate_department_data carry an empty withheld index", {
   # The minimum cell (§13.10.4) marks the reference dataset's SSI rate table
-  # wherever a cell stands below it, so the reference side stands over the
-  # minimum: 16 procedures of one surgical group over three departments meet
-  # the minimum and pass the department test, and nothing is suppressed.
+  # wherever a cell stands below it, and a resistance category is marked where
+  # fewer than 3 departments found an infectious agent of it (§13.8.2). The
+  # reference's fixture has no operation and an infectious agent of every
+  # category in 3 departments and more, so nothing is suppressed.
   own <- calculate_department_data(make_calc_test_ds(), use_cache = FALSE)
-  ref <- calculate_reference_data(make_ssi_min_ds(
-    code = rep("PAK.FC.AA", 16L),
-    department = rep(c(1L, 2L, 3L), length.out = 16L)), use_cache = FALSE)
+  expect_warning(
+    ref <- calculate_reference_data(
+      repeat_departments(make_resistance_calc_test_ds()), use_cache = FALSE),
+    class = "neoipcr_unknown_infectious_agent_code")
   for (calculated in list(own, ref)) {
     expect_true("withheld" %in% names(calculated))
     expect_identical(calculated$withheld, neoipcr:::withheld_index())
@@ -892,7 +894,7 @@ test_that("withholding the reference's count of a row leaves its other figures, 
   ds <- make_infectious_agent_calc_test_ds()
   slot <- "infectious_agent_detection_rate_per_agent_table"
   own <- calculate_department_data(ds, use_cache = FALSE)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(repeat_departments(ds), use_cache = FALSE)
   plain <- get_benchmark_data(own = own, ref = ref)
   withheld_ref <- withhold_cells(
     ref, slot, part = "n",
@@ -1049,27 +1051,28 @@ test_that("every withholdable table slot names its key columns and they stand in
 test_that("a dataset name with regular-expression characters still masks the withheld coordinate", {
   # A dataset's name is the suffix of its columns in the merged benchmark, and
   # the masking pass strips that suffix to find the columns to blank. The strip
-  # must read the name literally: with a name such as `ref (2025)` a regular
+  # must read the name literally: with a name such as `own (2025)` a regular
   # expression selects no column, so the completion's zero-fill of a row the
-  # reference lacks stays visible instead of being re-blanked. Blank the whole
+  # department lacks stays visible instead of being re-blanked. Blank the whole
   # `n` column so a lacking row's completion is a visible 0, then mask it: the
   # honest name and the metacharacter name must agree that it is missing.
   ds <- make_infectious_agent_calc_test_ds()
   slot <- "infectious_agent_detection_rate_per_agent_table"
   own <- calculate_department_data(ds, use_cache = FALSE)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
-  # Drop one reported node so the department reports a row the reference lacks.
+  ref <- calculate_reference_data(repeat_departments(ds), use_cache = FALSE)
+  # Drop one reported node so the reference reports a row the department lacks.
   absent_node <- ref[[slot]]$node_id[2]
-  ref[[slot]] <- ref[[slot]][ref[[slot]]$node_id != absent_node, ]
-  withheld_ref <- withhold_cells(ref, slot, part = "n")  # whole n column
-  honest <- get_benchmark_data(own = own, ref = withheld_ref)
-  meta <- get_benchmark_data(own = own, "ref (2025)" = withheld_ref)
-  k <- which(honest[[slot]]$node_id == absent_node)
+  own[[slot]] <- own[[slot]][!own[[slot]]$node_id %in% absent_node, ]
+  k <- which(ref[[slot]]$node_id == absent_node)
   expect_length(k, 1L)
+  expect_identical(get_benchmark_data(own = own, ref = ref)[[slot]]$n_own[k], 0L)
+  withheld_own <- withhold_cells(own, slot, part = "n")  # whole n column
+  honest <- get_benchmark_data(own = withheld_own, ref = ref)
+  meta <- get_benchmark_data("own (2025)" = withheld_own, ref = ref)
   # The honest name re-blanks the completed count to missing; the metacharacter
   # name must not leave its zero-event count visible.
-  expect_true(is.na(honest[[slot]]$n_ref[k]))
-  expect_true(is.na(meta[[slot]][["n_ref (2025)"]][k]))
+  expect_true(is.na(honest[[slot]]$n_own[k]))
+  expect_true(is.na(meta[[slot]][["n_own (2025)"]][k]))
 })
 
 test_that("withholding the reference's count and denominator of a row keeps its interval", {
@@ -1081,7 +1084,7 @@ test_that("withholding the reference's count and denominator of a row keeps its 
   slot <- "infectious_agent_detection_rate_per_agent_table"
   gp <- c(node_id = "gram_reaction|positive", group = "Gram-positive")
   own <- calculate_department_data(ds, use_cache = FALSE)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(repeat_departments(ds), use_cache = FALSE)
   plain <- get_benchmark_data(own = own, ref = ref)
   r <- which(plain[[slot]]$node_id == "gram_reaction|positive")
   expect_length(r, 1L)
@@ -1094,28 +1097,28 @@ test_that("withholding the reference's count and denominator of a row keeps its 
   expect_false(isTRUE(all.equal(merged[[slot]]$pooled_ref[r], 0)))
 })
 
-test_that("withholding the reference's whole count column fills a lacking row from its other rows", {
-  # Blank the reference's whole `n` column. The completion takes the denominator
-  # for a row the reference lacks from a row it holds; a held row is one the
-  # reference reports, not one whose count survives the blank. With no held row
+test_that("withholding a department's whole count column fills a lacking row from its other rows", {
+  # Blank the department's whole `n` column. The completion takes the denominator
+  # for a row the department lacks from a row it holds; a held row is one the
+  # department reports, not one whose count survives the blank. With no held row
   # that denominator falls to 0 and the filled row loses the exposure it should
-  # share. Drop a node so the department reports a lacking row, and withhold the
+  # share. Drop a node so the reference reports a lacking row, and withhold the
   # whole column: the lacking row keeps the denominator the plain merge shared.
   ds <- make_infectious_agent_calc_test_ds()
   slot <- "infectious_agent_detection_rate_per_agent_table"
   own <- calculate_department_data(ds, use_cache = FALSE)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(repeat_departments(ds), use_cache = FALSE)
   absent_node <- ref[[slot]]$node_id[2]
-  ref[[slot]] <- ref[[slot]][ref[[slot]]$node_id != absent_node, ]
+  own[[slot]] <- own[[slot]][!own[[slot]]$node_id %in% absent_node, ]
   plain <- get_benchmark_data(own = own, ref = ref)
-  whole_n <- withhold_cells(ref, slot, part = "n")
-  merged <- get_benchmark_data(own = own, ref = whole_n)
+  whole_n <- withhold_cells(own, slot, part = "n")
+  merged <- get_benchmark_data(own = whole_n, ref = ref)
   k <- which(plain[[slot]]$node_id == absent_node)
   expect_length(k, 1L)
-  expect_gt(plain[[slot]]$total_ref[k], 0)
+  expect_gt(plain[[slot]]$total_own[k], 0)
   # The whole-column blank must not collapse the shared denominator to 0.
-  expect_equal(merged[[slot]]$total_ref[k], plain[[slot]]$total_ref[k])
-  expect_equal(merged[[slot]]$ci_upper_ref[k], plain[[slot]]$ci_upper_ref[k])
+  expect_equal(merged[[slot]]$total_own[k], plain[[slot]]$total_own[k])
+  expect_equal(merged[[slot]]$ci_upper_own[k], plain[[slot]]$ci_upper_own[k])
 })
 
 test_that("the completion never leaves a presence marker in a benchmark table", {
@@ -1128,7 +1131,7 @@ test_that("the completion never leaves a presence marker in a benchmark table", 
   ds <- make_infectious_agent_calc_test_ds()
   slot <- "infectious_agent_detection_rate_per_agent_table"
   own <- calculate_department_data(ds, use_cache = FALSE)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  ref <- calculate_reference_data(repeat_departments(ds), use_cache = FALSE)
   withheld <- withhold_cells(
     ref, slot, part = "n",
     keys = c(node_id = "gram_reaction|positive", group = "Gram-positive"))
@@ -1151,28 +1154,28 @@ test_that("the completion never leaves a presence marker in a benchmark table", 
     expect_false(has_marker(bench))
 })
 
-test_that("withholding the first reference row whole does not deny a lacking row its shared denominator", {
+test_that("withholding a department's first row whole does not deny a lacking row its shared denominator", {
   # A row withheld whole is held, so `shared()` may draw a lacking row's
   # denominator from it; its measures are missing, so `shared()` must take the
-  # first reported value, not the first held row's. Drop a node the reference
+  # first reported value, not the first held row's. Drop a node the department
   # then lacks, withhold the first real row whole: the lacking row still shares
   # the denominator the plain merge gave it, not a missing one.
   ds <- make_infectious_agent_calc_test_ds()
   slot <- "infectious_agent_detection_rate_per_agent_table"
   own <- calculate_department_data(ds, use_cache = FALSE)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
-  ref[[slot]] <- ref[[slot]][ref[[slot]]$node_id != "parasites", ]
+  ref <- calculate_reference_data(repeat_departments(ds), use_cache = FALSE)
+  own[[slot]] <- own[[slot]][!own[[slot]]$node_id %in% "parasites", ]
   plain <- get_benchmark_data(own = own, ref = ref)
   withheld <- withhold_cells(
-    ref, slot, part = "",
+    own, slot, part = "",
     keys = c(node_id = "gram_reaction|positive", group = "Gram-positive"))
-  merged <- get_benchmark_data(own = own, ref = withheld)
+  merged <- get_benchmark_data(own = withheld, ref = ref)
   kp <- which(plain[[slot]]$node_id == "parasites")
   k <- which(merged[[slot]]$node_id == "parasites")
   expect_length(k, 1L)
-  expect_false(is.na(merged[[slot]]$total_ref[k]))
-  expect_equal(merged[[slot]]$total_ref[k], plain[[slot]]$total_ref[k])
-  expect_equal(merged[[slot]]$ci_upper_ref[k], plain[[slot]]$ci_upper_ref[k])
+  expect_false(is.na(merged[[slot]]$total_own[k]))
+  expect_equal(merged[[slot]]$total_own[k], plain[[slot]]$total_own[kp])
+  expect_equal(merged[[slot]]$ci_upper_own[k], plain[[slot]]$ci_upper_own[kp])
 })
 
 test_that("withholding a reference incidence count and lower bound keeps its real upper bound", {
@@ -1409,9 +1412,13 @@ test_that("the builders' added zero-event rows keep their bounds on the departme
   # sides then differ by rule: a department row of 0 infants operated on stands
   # on its patients and carries the zero-event Clopper-Pearson upper limit,
   # while a reference row's 0 is a pooled 0, which holds no interval (§13.1.3)
-  # and leaves its share bounds empty. The rows come in the fixed nine, so both
-  # sides do report zeros.
-  surgical <- plain[["surgery_rate_table"]]
+  # and leaves its share bounds empty. In 3 departments that operate on the
+  # abdomen alone, the other groups report zeros on both sides.
+  operating <- make_ssi_min_ds(rep("PAM.MK.AA", 3L), 1:3)
+  surgical <- get_benchmark_data(
+    own = calculate_department_data(operating, use_cache = FALSE),
+    ref = calculate_reference_data(operating, use_cache = FALSE)
+  )[["surgery_rate_table"]]
   zero_own <- !is.na(surgical$n_patients_operated_own) &
     surgical$n_patients_operated_own == 0
   expect_true(any(zero_own), info = "surgery holds no own zero row")
@@ -1424,31 +1431,12 @@ test_that("the builders' added zero-event rows keep their bounds on the departme
   expect_true(all(is.na(surgical$ci_upper_share_ref[zero_ref])))
 })
 
-test_that("the surgery table's zero-event share fill respects the withheld marker both ways", {
-  # Surgery's zero-fill backfills the counts and the department's own share
-  # bounds over that side's patients, matching every count column but leaving
-  # every `q`/`ci` column and the withheld marker alone: coercing a marked
-  # value would let a withheld row be recomputed as a zero-event one and lose
-  # its real upper bound. The operations measure takes no fill, so its bounds
-  # stay empty. A row the department lacks still gets its share bounds; the
-  # reference's row with a withheld count keeps its real upper bound, as the
-  # department's row with a withheld count and share keeps the upper bound
-  # its own table built.
-  ds <- make_calc_test_ds()
+test_that("a withheld count of the surgery table stays blank in the benchmark, and the figures beside it stand", {
+  ds <- make_ssi_min_ds(rep("PAM.MK.AA", 6L), rep(1:6))
   srt <- "surgery_rate_table"
   own <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
-  head_lacking <- own[[srt]]$pro_cat[2]
-  own[[srt]] <- own[[srt]][own[[srt]]$pro_cat != head_lacking, ]
   plain <- get_benchmark_data(own = own, ref = ref)
-  khl <- which(plain[[srt]]$pro_cat == head_lacking)
-  expect_equal(plain[[srt]]$n_operations_own[khl], 0L)
-  expect_equal(plain[[srt]]$n_patients_own[khl], 3)
-  expect_equal(plain[[srt]]$ci_lower_share_own[khl], 0)
-  expect_false(is.na(plain[[srt]]$ci_upper_share_own[khl]))
-  # The operations measure is a figure over no denominator, not a zero event
-  # over a known one, so the fill leaves its empty bounds empty.
-  expect_true(is.na(plain[[srt]]$ci_lower_operations_own[khl]))
   withheld <- withhold_cells(
     ref, srt, part = "n_patients_operated", keys = c(pro_cat = "overall"))
   withheld <- withhold_cells(
@@ -1460,10 +1448,7 @@ test_that("the surgery table's zero-event share fill respects the withheld marke
   expect_equal(merged[[srt]]$ci_upper_share_ref[mw],
                plain[[srt]]$ci_upper_share_ref[wo])
   # The department's own overall row, withholding its count, share, and
-  # lower bound but not the upper bound its table built. The blanked count
-  # and missing share read to the fill like a row the department lacks; its
-  # marker keeps the fill's zero-event upper bound from standing in place of
-  # the real one.
+  # lower bound but not the upper bound its table built.
   withheld_own <- withhold_cells(
     own, srt, part = "n_patients_operated", keys = c(pro_cat = "overall"))
   withheld_own <- withhold_cells(
@@ -1478,9 +1463,8 @@ test_that("the surgery table's zero-event share fill respects the withheld marke
 })
 
 test_that("a withheld share of a genuine zero row stays blank through the benchmark", {
-  # A genuine zero row whose share the department withheld reads to the
-  # benchmark's fill exactly like a row to complete: the count stands at 0
-  # and the share is missing. What a report may print is the end state: the
+  # A genuine zero row whose share the department withheld: the count stands at
+  # 0 and the share is missing. What a report may print is the end state: the
   # withheld share stays blank, and the row's own zero-event bounds, which
   # no part withheld, stand as its table built them — the benchmark may
   # leave no figure of its own in a cell the index marks withheld, however
@@ -1491,10 +1475,9 @@ test_that("a withheld share of a genuine zero row stays blank through the benchm
   zero_rows <- which(own[[srt]]$n_patients_operated == 0L &
                        own[[srt]]$pro_cat != "overall")
   expect_true(length(zero_rows) > 0L)
-  key <- own[[srt]]$pro_cat[zero_rows[1]]
+  key <- as.character(own[[srt]]$pro_cat[zero_rows[1]])
   own_plain <- calculate_department_data(ds, use_cache = FALSE)
   ref <- calculate_reference_data(ds, use_cache = FALSE)
-  ref[[srt]] <- ref[[srt]][ref[[srt]]$pro_cat != key, ]
   plain <- get_benchmark_data(own = own_plain, ref = ref)
   own <- withhold_cells(own, srt, part = "pooled_share",
                         keys = c(pro_cat = key))

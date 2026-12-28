@@ -630,6 +630,8 @@ get_procedure_category_pretty <- function(x) {
       gettext("Head, neck, and upper airway surgery"),
     "skin_soft_tissue_urogenital_surgery" ~
       gettext("Skin, soft tissue, perineal, and urogenital surgery"),
+    # The row of a reference's table that joins small groups (§13.9.3).
+    "joined" ~ gettext("Other procedures"),
     "not_surgery" ~ gettext("Not a surgical procedure"),
     "no_group" ~ gettext("Placed by no procedure group"),
     # NEOIPC-PERMANENT(dataset-format): never remove the following lines.

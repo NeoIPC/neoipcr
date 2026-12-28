@@ -126,16 +126,22 @@ test_that("the withheld index serializes as coordinates only and carries no valu
   expect_equal(parsed$key_value, c(NA_character_, "ssi"))
 })
 
+# A reference of which nothing is withheld: it has no operation, whose cells need
+# a minimum (§13.10.4), and an infectious agent of every resistance category in 3
+# departments and more (§13.8.2). The fixture holds a code that the list lacks.
+json_unwithheld_reference <- function() {
+  expect_warning(
+    ref <- calculate_reference_data(
+      repeat_departments(make_resistance_calc_test_ds()), use_cache = FALSE),
+    class = "neoipcr_unknown_infectious_agent_code")
+  ref
+}
+
 test_that("a freshly calculated dataset serializes its empty withheld index as an empty array", {
   # A calculated dataset carries the withheld index with no coordinates; its
   # wire form is the JSON empty array, and the dataset passes write_json's
-  # check because no marked cell holds a value. The reference side stands over
-  # the minimum cell (§13.10.4): 16 procedures of one surgical group over three
-  # departments meet it, so the disclosure control leaves the index empty.
-  ref <- calculate_reference_data(make_ssi_min_ds(
-    code = rep("PAK.FC.AA", 16L),
-    department = rep(c(1L, 2L, 3L), length.out = 16L)), use_cache = FALSE)
-  json <- as.character(write_json(ref))
+  # check because no marked cell holds a value.
+  json <- as.character(write_json(json_unwithheld_reference()))
   expect_match(json, '"withheld"\\s*:\\s*\\[\\]')
 })
 
@@ -192,13 +198,10 @@ test_that("write_json refuses a dataset that marks a cell it still holds a value
 test_that("the benchmark serializes its withheld accounts as an empty array or an object keyed by dataset", {
   # `validationSummary` and `reconciliationSummary` take the same two shapes:
   # no dataset carrying the slot gives the JSON empty array, one carrying it
-  # gives an object under its name. The reference side stands over the minimum
-  # cell (§13.10.4), 16 procedures over three departments, so only the
-  # explicitly withheld own cell reaches the keying.
+  # gives an object under its name. Nothing of the reference is withheld, so only
+  # the explicitly withheld own cell reaches the keying.
   own <- calculate_department_data(make_calc_test_ds(), use_cache = FALSE)
-  ref <- calculate_reference_data(make_ssi_min_ds(
-    code = rep("PAK.FC.AA", 16L),
-    department = rep(c(1L, 2L, 3L), length.out = 16L)), use_cache = FALSE)
+  ref <- json_unwithheld_reference()
   empty_json <- as.character(write_json(get_benchmark_data(own = own, ref = ref)))
   expect_match(empty_json, '"withheld"\\s*:\\s*\\[\\]')
 

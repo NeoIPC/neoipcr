@@ -138,7 +138,7 @@
             "displayFormName": "Sex",
             "displayDescription": "Typically the phenotypic sex of the patient. If sex cannot be determined from the patient's phenotype or genotype, or if the genotype is neither XX nor XY, it is considered undetermined for purposes of surveillance.",
             "optionSet": {
-              "id": "R2yCnsqxamL"
+              "code": "NEOIPC_SEX_VALUES"
             }
           }
         },

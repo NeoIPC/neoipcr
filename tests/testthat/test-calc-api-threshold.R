@@ -65,7 +65,7 @@ test_that("a non-default sparse-data threshold moves the exposed mean-days figur
   expect_equal(nrow(raised), 1L)
   expect_equal(default$effective_value, 20)
   expect_equal(raised$effective_value, 20)
-  expect_true(default$no_interval)
+  expect_false(default$no_interval)
   expect_false(default$sparse_data)
   expect_true(raised$sparse_data)
 })

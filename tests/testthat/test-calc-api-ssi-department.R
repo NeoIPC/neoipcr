@@ -787,7 +787,8 @@ test_that("a department row whose reference row few departments carry takes the 
 })
 
 test_that("a department row whose reference row has its SSIs from few departments takes the effect above it", {
-  # Seven departments operate, so that the depths have their intervals. The 9
+  # Seven departments operate, enough for the depths to store an effect, though
+  # not for an interval. The 9
   # superficial SSIs come from 3 of them and the 4 deep ones from 2, too few to
   # store how these cluster within patients. Of the organ/space SSIs there is
   # none, which leaves nothing to estimate and nothing to hold back.
@@ -801,7 +802,7 @@ test_that("a department row whose reference row has its SSIs from few department
   depth_ref <- depth_of(ref$ssi_rate_table)
   expect_equal(depth_ref$n_ssi, c(9L, 4L, 0L))
   expect_false(any(depth_ref$few_departments))
-  expect_identical(is.na(depth_ref$ci_upper), c(FALSE, FALSE, TRUE))
+  expect_true(all(depth_ref$below_interval_minimum))
   expect_true(all(is.na(depth_ref$design_effect)))
 
   # One patient with three procedures and one superficial SSI.

@@ -32,13 +32,14 @@ test_that("a reference's ABR row leaves a department it tested nowhere out, and 
   # The reference table already stood at the department, and the leave-out fix
   # must not over-apply there: the department keeps all 400 days for the rows it
   # tested and drops out of the Klebsiella pneumoniae row it tested nowhere,
-  # matching the department's own table on the total.
-  ds <- make_abr_leave_out_test_ds()
+  # matching the department's own table on the total. It stands 3 times, since a
+  # reference shows a row from 3 departments on.
+  ds <- repeat_departments(make_abr_leave_out_test_ds())
   ref <- calculate_reference_data(ds, use_cache = FALSE)
   total <- dplyr::filter(
     ref$abr_infection_rate_table, .data$abr == "3gcr", .data$group == "Total")
   expect_equal(nrow(total), 1L)
-  expect_equal(total$total, 400L)
+  expect_equal(total$total, 1200L)
   leaf <- dplyr::filter(
     ref$abr_infection_rate_ontology_table,
     .data$abr == "3gcr",

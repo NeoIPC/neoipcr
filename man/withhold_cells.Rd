@@ -67,9 +67,8 @@ every row entry of the table at once — a mark on one row's \code{n_patients} l
 the number standing in its siblings. \code{get_benchmark_data()} keeps a withheld
 reference row that stands blanked figureless, so its count is never read as
 the zero of a row the reference lacks. A row the SSI cascade took reads
-alike with a row the reference lacks: the take removes a row only once its
-counts of the other infection types all stand at 0, so the zeros the join
-fills are true for it, and the withheld index names no removed row either. A
+alike with a row of an infectious agent that the reference does not show: both
+stay empty, and the withheld index names no removed row either. A
 calculated reference stores some design effects only because a number of
 departments, in this row or in one of any table that counts the same events or
 some of them, tells that at least 5 departments have these (§13.1.4 item 4),
@@ -83,19 +82,22 @@ the edition's other SSI figures with it (§13.10.4): the SSI rows of the
 tables of microbiological testing, secondary BSI, and infection counts, and
 the infection counts' row over all infection types, are marked and blanked
 beside it, as are the SSI columns and the columns over all infection types
-of both tables of the infectious agents detected — their measures, the
-quartiles with the intervals and the number of departments entering them,
-and the infectious agents counted in the Total only. A row of the
-infectious-agent tables whose other infection types' counts all stand
-recorded at 0 is, once the withheld part is blank, told from none that stood
-on SSI detections alone, and it is taken out of its detection table and
-recorded as removed under no keys, a coordinate told from the row-wide mark
-of a standing blanked row by its \code{part}. The record of each detection table
+of the table of the infectious agents detected over the reporting groups — their
+measures, the quartiles with the intervals and the number of departments
+entering them, and the infectious agents counted in the Total only. A row of
+that table whose counts of the other infection types all stand at 0, or are
+fewer than the 3 departments that a reference needs for the row, states an SSI
+by standing, and the number of a row that stands for those the reference leaves
+out counts the SSIs. Such rows are taken out of the table, which is
+recorded as a removal under no keys, a coordinate told from the row-wide mark
+of a standing blanked row by its \code{part}. The record
 stands on every cascade, whether or not the take removed a row: a keyed
 coordinate would name the taken nodes, and the presence or absence of a
 keyless one may not say instead whether the withheld SSIs grew an
 infectious agent no other infection grew. Whenever the overall cell
-stands withheld, the two resistance-rate tables, the two
+stands withheld, the table of the infectious agents detected over the full
+ontology, which has no columns by infection type, the two resistance-rate
+tables, the two
 antibiotic-resistance infection tables, and the table of the completeness
 of antimicrobial susceptibility testing go whole: every row leaves each of
 them, recorded as the removal of the whole table under no keys, which leaves
@@ -103,13 +105,15 @@ the taken rows unnamed in them — the resistant counts beside the printed
 detections of the other infection types state the SSI the withheld cell
 hides, row taken or not. A mark of another
 row of the table, or of one measure of the overall cell, starts no
-cascade. The take reads the detection tables' counts and the cascade
-removes the four paired tables whole, so any mark of the
+cascade. The take reads the detection table's counts and the cascade
+removes the others whole, so any mark of the
 six infectious-agent tables the caller placed before the overall cell
 would exempt a node the take reaches or stand on a row the edition no
 longer has: marking the overall cell, or the whole table, is refused with
 \code{neoipcr_withheld_order} over an earlier mark of those tables, row-wide,
-of a part, or whole-table alike. Withhold the overall cell first and
+of a part, or whole-table alike, but for that of a whole resistance category,
+which \code{\link[=calculate_reference_data]{calculate_reference_data()}} places itself and which leaves the index
+with its table. Withhold the overall cell first and
 place the marks of those tables after it. A mark of the completeness
 table placed before the overall cell is allowed: its blanking covers no
 removal, and the cascade removes that table over it all the same. A mark

@@ -189,7 +189,7 @@ test_that("a validated pseudonymized import holds nothing its unvalidated twin l
   # findings' context and the attribution's dates and form answers, which the
   # pseudonymized tier returns on the events and the forms.
   filled <- c("validationResults", "validationSummary", "validationExempted",
-              "editionClassValues", "ssiAttribution")
+              "validationRemovals", "editionClassValues", "ssiAttribution")
   expect_setequal(setdiff(names(validated), filled), setdiff(names(unvalidated), filled))
   for (slot in setdiff(names(validated), c(filled, "metadata", ".cache"))) {
     # The summary counts the records each dataset holds.
@@ -546,7 +546,7 @@ test_that("a filtered import of departments without any stay returns a dataset w
   # with the events of every department the account reaches.
   fixtures <- tier_fixtures(list())
   import <- function(tier, validated, ...) {
-    m <- new_dhis2_mock(fixtures, honour_fields = TRUE)
+    m <- new_dhis2_mock(fixtures)
     ds <- httr2::with_mocked_responses(m$mock, import_dhis2(
       dhis2_connection_options(session_id = "test", hostname = "dhis2.example.org"),
       tier_opts(tier, include_invalid_patients = !validated, ...)))
@@ -674,6 +674,177 @@ test_that("a pseudonymized import that asks for the open enrolments alone is tol
     class = "neoipcr_validation_rule_skipped")
   expect_match(conditionMessage(cnd), "include_incomplete", fixed = TRUE)
   expect_no_match(conditionMessage(cnd), "full", fixed = TRUE)
+})
+
+# An import of `fixtures` at the pseudonymized tiers but for the organisation
+# units.
+import_units <- function(fixtures, country, class, hospital, ...)
+  import_tier(dhis2_dataset_options(
+    include_department = "pseudo", include_patient = "pseudo",
+    include_enrollment = "pseudo", include_event = "pseudo",
+    include_country = country, include_world_bank_class = class,
+    include_hospital = hospital, ...), fixtures)
+
+# The numbers of stays of the departments that each unit named by `key` holds.
+held_by <- function(ds, key) {
+  departments <- split(ds$enrollments, ds$enrollments$department_key)
+  unit <- vapply(departments, \(d) unique(d[[key]]), 1L)
+  held <- lapply(split(vapply(departments, nrow, 1L), unit),
+                 \(stays) sort(unname(stays)))
+  unname(held[order(vapply(held, sum, 1L))])
+}
+
+test_that("an import runs under every mix of the tiers of the organisation units, and places each stay alike", {
+  # What the requests ask for changes with these tiers, and the mocked server
+  # answers with nothing else. Two departments of each of two countries, each in a
+  # hospital of its own: in Switzerland, of the class H here, with 1 and 2 stays,
+  # and in Germany, of the class UM here, with 3 and 4, so that the numbers tell
+  # the units apart where the dataset holds random keys alone.
+  fixtures <- tier_fixtures(.tier_sound_stays()[c(1L, 5:6, 13:15, 17:20)])
+  tiers <- c("no", "pseudo", "full")
+  # The stays by what the dataset calls their unit, where it names it.
+  stays_of <- function(ds, key, table, name) {
+    unit <- match(ds$enrollments[[key]], ds$metadata[[table]][[key]])
+    c(table(as.character(ds$metadata[[table]][[name]][unit])))
+  }
+  mixes <- expand.grid(country = tiers, class = tiers, hospital = tiers,
+                       stringsAsFactors = FALSE)
+  for (i in seq_len(nrow(mixes))) {
+    mix <- mixes[i, ]
+    label <- paste(names(mix), mix, collapse = ", ")
+    ds <- expect_no_error(
+      import_units(fixtures, mix$country, mix$class, mix$hospital))
+    expect_equal(nrow(ds$enrollments), 10L, label = label)
+    held <- c(department_key = TRUE, hospital_key = mix$hospital != "no",
+              country_key = mix$country != "no",
+              world_bank_class_key = mix$class != "no")
+    expect_setequal(intersect(names(held), names(ds$enrollments)), names(held)[held])
+    for (key in names(held)[held])
+      expect_equal(
+        held_by(ds, key),
+        if (key %in% c("department_key", "hospital_key")) list(1L, 2L, 3L, 4L)
+          else list(1:2, 3:4),
+        label = paste(label, key))
+    if (mix$hospital == "full")
+      expect_equal(stays_of(ds, "hospital_key", "hospitals", "code"),
+                   c(OU_H1 = 1L, OU_H2 = 2L, OU_H4 = 3L, OU_H5 = 4L), label = label)
+    if (mix$country == "full")
+      expect_equal(stays_of(ds, "country_key", "countries", "code"),
+                   c(CH = 3L, DE = 7L), label = label)
+    if (mix$class == "full")
+      expect_equal(
+        stays_of(ds, "world_bank_class_key", "worldBankClasses", "class"),
+        c(H = 3L, UM = 7L), label = label)
+  }
+})
+
+test_that("an import refuses countries that are missing or that stand in two World Bank classes, at every tier", {
+  # What the request asks for decides whether the error can name the country, so
+  # each mix of the tiers imports on its own.
+  fixtures <- tier_fixtures(.tier_sound_stays()[c(1L, 13L)])
+  changed <- function(change) {
+    metadata <- change(jsonlite::fromJSON(fixtures$metadata, simplifyVector = FALSE))
+    utils::modifyList(fixtures, list(metadata = as.character(jsonlite::toJSON(
+      metadata, auto_unbox = TRUE, null = "null"))))
+  }
+  without_countries <- changed(\(metadata) {
+    metadata$organisationUnitGroups <- Filter(
+      \(group) group$code != "COUNTRY", metadata$organisationUnitGroups)
+    metadata
+  })
+  # Germany stands in the class H beside its own, UM.
+  in_two_classes <- changed(\(metadata) {
+    classes <- metadata$organisationUnitGroupSets[[1L]]$organisationUnitGroups
+    classes[[1L]]$organisationUnits <- c(
+      classes[[1L]]$organisationUnits, classes[[2L]]$organisationUnits)
+    metadata$organisationUnitGroupSets[[1L]]$organisationUnitGroups <- classes
+    metadata
+  })
+  tiers <- c("no", "pseudo", "full")
+  mixes <- expand.grid(country = tiers, class = tiers, filter = c(FALSE, TRUE),
+                       stringsAsFactors = FALSE)
+  for (i in seq_len(nrow(mixes))) {
+    mix <- mixes[i, ]
+    label <- paste(names(mix), mix, collapse = ", ")
+    import <- function(fixtures)
+      if (mix$filter)
+        import_units(fixtures, mix$country, mix$class, "full", country_filter = "DE")
+      else
+        import_units(fixtures, mix$country, mix$class, "full")
+    if (mix$country == "no" && mix$class == "no" && !mix$filter)
+      expect_no_error(import(without_countries))
+    else
+      expect_error(import(without_countries), label = label,
+                   class = "neoipcr_metadata_countries_missing")
+    if (mix$class == "no")
+      expect_no_error(import(in_two_classes))
+    else
+      expect_error(
+        import(in_two_classes), label = label,
+        "DE stands in 2 groups: WORLD_BANK_CLASS_H_FY_2025, WORLD_BANK_CLASS_UM_FY_2025.",
+        fixed = TRUE, class = "neoipcr_metadata_double_world_bank_class")
+  }
+})
+
+test_that("the countries' codes that an import with a World Bank class reads stand in neither the dataset nor the log", {
+  log <- withr::local_tempfile()
+  threshold <- logger::log_threshold(namespace = "neoipcr")
+  withr::defer({
+    logger::log_threshold(threshold, namespace = "neoipcr")
+    logger::log_appender(logger::appender_console, namespace = "neoipcr")
+  })
+  logger::log_threshold(logger::TRACE, namespace = "neoipcr")
+  logger::log_appender(logger::appender_file(log), namespace = "neoipcr")
+
+  fixtures <- tier_fixtures(.tier_sound_stays()[c(1L, 13L)])
+  codes <- c("CH", "DE")
+  for (class in c("pseudo", "full")) for (country in c("no", "pseudo")) {
+    ds <- import_units(fixtures, country, class, "full")
+    expect_equal(nrow(ds$enrollments), 2L)
+    expect_false(any(codes %in% held_values(ds)), label = paste(country, class))
+  }
+  # The dataset that names the countries holds them, so the search finds them.
+  # The log names a request by its encoded address.
+  logged <- vapply(readLines(log), utils::URLdecode, character(1))
+  expect_true(all(codes %in% held_values(import_units(fixtures, "full", "full", "full"))))
+  # The log names the fields that the import asks for, and no code.
+  expect_true(any(grepl("organisationUnits[id,code]", logged, fixed = TRUE)))
+  expect_false(any(grepl(paste0("\\b(", paste(codes, collapse = "|"), ")\\b"), logged)))
+})
+
+test_that("a country filter keeps a test unit of another country, which then has neither a country nor a World Bank class", {
+  # A department of Switzerland with 1 stay, a test unit there with 2, and one
+  # department of Germany with 3.
+  fixtures <- tier_fixtures(.tier_sound_stays()[c(1L, 9:10, 13:15)])
+  metadata <- jsonlite::fromJSON(fixtures$metadata, simplifyVector = FALSE)
+  metadata$organisationUnitGroups <- c(metadata$organisationUnitGroups, list(list(
+    code = "TEST_UNITS", organisationUnits = list(list(id = "OU_D3")))))
+  fixtures$metadata <- as.character(jsonlite::toJSON(
+    metadata, auto_unbox = TRUE, null = "null"))
+  for (country in c("no", "pseudo", "full")) {
+    ds <- expect_no_error(import_units(
+      fixtures, country, "full", "full", country_filter = "DE"))
+    expect_equal(held_by(ds, "department_key"), list(3L), label = country)
+
+    ds <- expect_no_error(import_units(
+      fixtures, country, "full", "full", country_filter = "DE",
+      include_test_data = TRUE))
+    stays <- ds$enrollments
+    expect_equal(held_by(ds, "department_key"), list(2L, 3L), label = country)
+    expect_equal(sum(stays$isTest), 2L, label = country)
+    # The hospitals' own table says the same of their class or country as the
+    # stays.
+    hospitals <- ds$metadata$hospitals
+    of_stay <- match(stays$hospital_key, hospitals$hospital_key)
+    for (key in c("world_bank_class_key", if (country != "no") "country_key")) {
+      expect_identical(is.na(stays[[key]]), stays$isTest, label = paste(country, key))
+      if (key %in% names(hospitals))
+        expect_identical(hospitals[[key]][of_stay], stays[[key]],
+                         label = paste(country, key, "of the hospitals"))
+    }
+    expect_true((if (country == "no") "world_bank_class_key" else "country_key") %in%
+                  names(hospitals))
+  }
 })
 
 test_that("make_pseudo_calc_test_ds() has the shape a validated pseudonymized import returns", {

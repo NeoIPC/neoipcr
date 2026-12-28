@@ -454,7 +454,7 @@ import_tier <- function(opts, fixtures = tier_fixtures()) {
     random_id = \(n = 1, bytes = 16, use_openssl = FALSE)
       random_id(n, bytes, use_openssl = FALSE),
     .package = "ids")
-  m <- new_dhis2_mock(fixtures, honour_fields = TRUE)
+  m <- new_dhis2_mock(fixtures)
   withr::with_seed(1L, httr2::with_mocked_responses(m$mock, import_dhis2(
     dhis2_connection_options(session_id = "test", hostname = "dhis2.example.org"),
     opts)))

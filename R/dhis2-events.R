@@ -6,8 +6,16 @@ get_events_request <- function(req_base, dataset_options, programId)
   # `createdAt` is fetched whatever `include_timestamps` says, because it
   # decides the infection rank, which a dataset keeps always; the schema
   # keeps the timestamp column itself only under that opt-in.
+  #
+  # NEOIPC-COMPAT(dhis2-240-event-follow-up): DHIS2 2.40 calls an event's
+  # follow-up mark `followup`, 2.41 sends it under that name and as `followUp`,
+  # and later lines as `followUp` alone (`Event.java` of the tracker's views at
+  # 2.40.12, 2.41.11, 2.42.7.1, and 2.43.3). A field that a line does not know
+  # is left out of its answer without an error, so both are asked for, and
+  # read_events() takes the one that came. Remove `followup` here, and its case
+  # there, once `neoipcr_supported_versions()` lists no DHIS2 2.40 release.
   fields <- paste0(
-    "event,programStage,enrollment,trackedEntity,occurredAt,followup,",
+    "event,programStage,enrollment,trackedEntity,occurredAt,followUp,followup,",
     "orgUnit,createdAt")
   dataValueFields <- "dataElement,value"
 
@@ -123,6 +131,14 @@ read_events <- function(events, enrollments, metadata, dataset_options)
     dplyr::mutate(
       occurredAt = readr::parse_date(
         stringr::str_sub(.data$occurredAt, end = 10)))
+
+  # The dataset calls the follow-up mark `followup`.
+  # NEOIPC-COMPAT(dhis2-240-event-follow-up): see get_events_request(). An
+  # answer without `followUp` has the mark under the dataset's name already.
+  if ("followUp" %in% names(events))
+    events <- events |>
+      dplyr::select(!tidyselect::any_of("followup")) |>
+      dplyr::rename(followup = "followUp")
 
   # Hierarchy key pairs: join the departments' internal map,
   # `metadata$.departments_internal_map`, twice — by the event's

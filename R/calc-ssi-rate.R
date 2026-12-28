@@ -368,6 +368,9 @@ ssi_tie_key <- function(cells, cell_kind, cell_parent, cell_order) {
 #' them, defaulting to `procedures`). One row per cell and contributing department,
 #' departments at zero omitted, exactly one row per cell and department, and no NA
 #' department.
+#' `joined_groups` names the group cells that the table of the operations joins into
+#' one row (§13.9.3): such a group counts as below the minimum here too, whatever its
+#' procedures.
 #' Returns one row per cell: `status` ("printed", "withheld", "pooled", "empty"),
 #' `is_pool` (the cell sits in the pooled row), and `shows_footnote` (the
 #' remainder's number of procedures may print).
@@ -388,7 +391,7 @@ ssi_tie_key <- function(cells, cell_kind, cell_parent, cell_order) {
 #' for a group, §13.10.2 item 4 for a stratum), the depths excepted, which would otherwise
 #' leave the cascade's choice among them to the frame's row order.
 #' @noRd
-decide_ssi_disclosure <- function(rows) {
+decide_ssi_disclosure <- function(rows, joined_groups = character()) {
   required <- c("row", "kind", "parent", "order", "department", "procedures")
   if (!all(required %in% names(rows))) {
     rlang::abort(
@@ -829,6 +832,8 @@ decide_ssi_disclosure <- function(rows) {
   # counts no pool protects.
   groups <- cell_rows[cell_kind == "group"]
   groups <- groups[order(cell_order[groups])]
+  status[groups[groups %in% joined_groups & status[groups] == "printed"]] <-
+    "withheld"
   seeds <- groups[status[groups] == "withheld"]
   if (length(seeds) > 0L) {
     pool <- seeds

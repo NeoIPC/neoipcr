@@ -93,7 +93,9 @@ test_that("stays that 5 departments left blank leave the row as calculated", {
   # Five stays of 30 patient-days and 10 days of the factor.
   expect_equal(usage_row(ref, "kangaroo_care")$pooled, 608 / 3000 * 100)
   expect_equal(contributors_of(ref, "kangaroo_care"), c(7L, 65L))
-  expect_equal(nrow(ref$withheld), 0L)
+  # Withheld are the resistance categories alone, which no infectious agent of
+  # the fixture has.
+  expect_identical(unique(ref$withheld$key_column), "abr")
 })
 
 test_that("a figure stands at 1 decimal with its interval and its flag, beside 1 stay left out of a department and not beside 2 of the same", {

@@ -34,15 +34,22 @@ get_birthweight_figure_data <- function(x, reference = FALSE) {
     bw_scale_max <- as.integer(bw_quartiles[5] / 50L) * 50L + 100L
   }
 
-  # A reference's bars and curve hold the records between its trim points; a
+  # A reference's bars and curve hold the records between its trim points, and a
+  # class's also those of its outermost bins where these keep their bars; a
   # department's hold all of its records, the curve computed from the exact
   # values.
   density_bw <- double()
   density_val <- double()
   if (reference) {
+    options <- x$metadata$dataset_options
+    bw_centres <- bw50(birth_weight, as_factor = FALSE)
     span <- .reference_bars_and_curve(
-      bw50(birth_weight, as_factor = FALSE), ref_records, width = 50,
-      from = bw_scale_min, to = bw_scale_max)
+      bw_centres, ref_records, width = 50,
+      from = bw_scale_min, to = bw_scale_max,
+      shown = .outermost_bins_shown(
+        bw_centres, ref_records, width = 50,
+        bounded = c(!is.null(options$birth_weight_from),
+                    !is.null(options$birth_weight_to))))
     density_bw <- span$x
     density_val <- span$mass
     frequency <- rlang::set_names(span$bars, c("birth_weight_cat", "n"))
@@ -111,7 +118,11 @@ get_birthweight_figure_data <- function(x, reference = FALSE) {
   )
 }
 
-get_gestational_age_figure_data <- function(x, reference = FALSE) {
+# `overall_weeks`, for the reference of a gestational-age range that an edition
+# takes from a whole-range import, holds the middles of the weeks that the overall
+# reference's figure shows (`.outermost_bins_shown()`).
+get_gestational_age_figure_data <- function(x, reference = FALSE,
+                                            overall_weeks = NULL) {
   # Gestational age is an optional attribute (mandatory = false); the
   # distribution figure covers only patients with a recorded value. A
   # program rule guarantees birth weight or gestational age is present,
@@ -159,15 +170,23 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
     ga_scale_max = as.integer(ga_quartiles[5] / 7L) * 7L + 14L
   }
 
-  # A reference's bars and curve hold the records between its trim points; a
+  # A reference's bars and curve hold the records between its trim points, and a
+  # range's also those of its outermost weeks where these keep their bars; a
   # department's hold all of its records, the curve computed from the exact
   # days.
   density_ga <- double()
   density_val <- double()
   if (reference) {
+    options <- x$metadata$dataset_options
+    ga_centres <- ga7(total_gestation_days)
     span <- .reference_bars_and_curve(
-      ga7(total_gestation_days), ref_records, width = 7,
-      from = ga_scale_min, to = ga_scale_max)
+      ga_centres, ref_records, width = 7,
+      from = ga_scale_min, to = ga_scale_max,
+      shown = .outermost_bins_shown(
+        ga_centres, ref_records, width = 7,
+        bounded = c(!is.null(options$gestational_age_from),
+                    !is.null(options$gestational_age_to)),
+        overall = overall_weeks))
     density_ga <- span$x
     density_val <- span$mass
     frequency <- rlang::set_names(span$bars, c("gestational_age_cat", "n"))
@@ -235,14 +254,20 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
 # records per bin between the two trim points, and the density curve there.
 # `centres` holds the centre of every record's bin, `records` the rows the
 # department tests read, `width` the bins' width, and `from` and `to` the axis.
+# `shown` says of the lower and the upper end whether its outermost bin keeps
+# its bar (`.outermost_bins_shown()`): nothing is left out there, and the end of
+# the axis stands in place of the trim point.
 #
 # The curve, its bandwidth included, is computed from the bars alone. Of the
 # records beyond the trim points, only what the figure tells anyway may enter
 # it: the two points, between which it stands, the axis, whose grid it stands
 # on, and the number of all the records, which sets its height.
-.reference_bars_and_curve <- function(centres, records, width, from, to) {
+.reference_bars_and_curve <- function(centres, records, width, from, to,
+                                      shown = c(FALSE, FALSE)) {
   trim <- .density_trim_points(
     records, sort(unique(c(centres - width / 2, centres + width / 2))))
+  if (shown[1]) trim$lower <- from
+  if (shown[2]) trim$upper <- to
   # The trim points are edges of bins, so they cut none.
   drawn <- if (is.na(trim$lower) || is.na(trim$upper)) centres[FALSE] else
     sort(centres[centres > trim$lower & centres < trim$upper])
@@ -260,6 +285,26 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
   # the height of the reference's bars.
   list(bars = bars, x = kept$x,
        mass = kept$y * (curve$x[2] - curve$x[1]) * length(drawn) / length(centres))
+}
+
+# Whether the outermost bin at the lower and the upper end of a reference figure
+# keeps its bar (API-DESIGN §13.11.1): at an end that the report's own class or
+# range cuts (`bounded`), where the bin's records pass the §13.10.4 department
+# test by themselves and, for the gestational ages, the overall report shows the
+# bin as well. `overall` holds the centres of the bins that report shows; it is
+# `NULL` for the birth weights, which the test alone decides, and for an import
+# with bounds of its own, beside which no overall report stands. `centres`,
+# `records`, and `width` are those of `.reference_bars_and_curve()`.
+.outermost_bins_shown <- function(centres, records, width, bounded,
+                                  overall = NULL) {
+  if (length(centres) == 0L)
+    return(c(FALSE, FALSE))
+  vapply(1:2, function(end) {
+    bin <- range(centres)[end]
+    bounded[end] && (is.null(overall) || bin %in% overall) &&
+      .tail_department_test(records[records$value >= bin - width / 2 &
+                                      records$value < bin + width / 2, ])
+  }, logical(1))
 }
 
 # The reference marks (API-DESIGN §13.11.1): Q₁, the median, Q₃ and
@@ -335,7 +380,7 @@ get_gestational_age_figure_data <- function(x, reference = FALSE) {
     records_in_region$patient_key, records_in_region$enrollment_department_key)
 }
 
-# The span of a reference's bars and curve: the two points nearest its ends at which each
+# The trim points of a reference's bars and curve: the two points nearest its ends at which each
 # tail's records pass the §13.10.4 department test, so each trimmed tail is the
 # narrowest tail that passes. The points lie on bin edges, and each bin holds its
 # first value, so a record on an edge counts in the upper tail, not the lower. The
@@ -507,11 +552,12 @@ check_ds_and_try_get_table <- function(
   return(NULL)
 }
 
-# The factor value of the Access share's row: the Access substance-days over
-# all substance-days, Not classified included (API design §13.6.1). It names
-# no days column of the risk time, since the row divides one category's days by
-# all their days.
-usage_density_access_share_level <- "access_share"
+# The factor values of the rows of the Access, the Watch, and the Reserve share,
+# by the category of `aware_levels` whose substance-days each divides by all
+# substance-days, Not classified included (API design §13.6.1). They name no days
+# column of the risk time, which counts a category's days over patient-days.
+usage_density_aware_share_levels <- c(
+  a = "access_share", w = "watch_share", r = "reserve_share")
 
 # The reading §13.1.4 item 5 gives a stay whose patient-days are unknown - its
 # surveillance-end form leaves them blank, or no form of it stands - to
@@ -519,7 +565,7 @@ usage_density_access_share_level <- "access_share"
 # events, its surveillance-end forms, and the substance slots of those forms -
 # before any sum is taken, so both clustering roles divide the same figures
 # and neither the count nor the figure carries the stay's days. A figure
-# that divides no patient-days - the Access share of §13.6.1, the rows and
+# that divides no patient-days - the AWaRe shares of §13.6.1, the rows and
 # the receiving patients of §13.7 - keeps the stay's days and its patient
 # and must not be built over a copy that ran through here. Rule 18 reports
 # such a stay as an error and the import removes the flagged patient; an
@@ -619,14 +665,30 @@ usage_density_access_share_level <- "access_share"
 #'   departments of a reference (API design §13.1.4). A reference stores the
 #'   limits at 1 decimal, the lower one rounded down and the upper one up, and
 #'   those of a share flagged sparse in whole percents. A share is a figure in
-#'   percent whose flag tests its denominator, no share of patient-days.
+#'   percent whose flag tests its denominator, no share of patient-days. The upper
+#'   limit of a rate or ratio has 1 decimal below 10 and at most 2 digits from
+#'   there on where fewer than 8 departments contribute and where the row is
+#'   flagged sparse, and that of the infectious agents per 100 surgical site
+#'   infections in every row. A sparse rate of these infections has a lower limit
+#'   of at most 2 digits, too.
 #' * `no_interval`, `TRUE` where the figure has none: a row without a
 #'   denominator, a share whose days exceed their denominator, and in a
 #'   reference also a pooled 0, a share of 100%, a figure to which fewer than 5
-#'   departments contribute, and one whose clustering cannot be estimated.
+#'   departments contribute, one over surgical site infections alone below the
+#'   minimum of its interval, and one whose clustering cannot be estimated.
 #' * `few_departments`, `TRUE` where fewer than 5 contributing departments leave
 #'   a reference's figure without an interval, which would give the departments'
 #'   counts back; `FALSE` in a department's own table.
+#' * Beside a figure over surgical site infections alone, `below_interval_minimum`,
+#'   `TRUE` where at least 5 departments contribute to a reference's figure and it
+#'   still lies below the minimum of its interval, so that it has none; `FALSE` in
+#'   a department's own table. A rate of these infections needs 8 departments and
+#'   100 procedures. Any other figure needs that the overall rate has both, and 20
+#'   infections in its own denominator. The tables of the secondary BSIs and of the
+#'   testing by infection type hold the column for every type, `FALSE` for the
+#'   others, and those of the infectious agents detected hold it for the SSI
+#'   columns. The `ssi_rate_interval_minimum` of a reference dataset's `metadata`
+#'   states the 3 numbers.
 #' * `sparse_data`, `TRUE` below the dataset's sparse-data threshold and for a
 #'   figure without an interval; `df_low`, `TRUE` below 8 degrees of freedom of
 #'   the design effect; and `few_patients`, `TRUE` where fewer than 9 patients
@@ -668,19 +730,21 @@ usage_density_access_share_level <- "access_share"
 #' @returns A table with a row for each time dependent risk factor
 #'  (`factor`), at 0 where no stay had it, the Not classified (`nc`) row of
 #'  the substance-days its AWaRe metadata gives no category for, and the
-#'  Access share (`access_share`) of those days over all substance-days, Not
-#'  classified included, always carried; no target stands beside it, since
+#'  Access, the Watch, and the Reserve share (`access_share`, `watch_share`,
+#'  `reserve_share`) of all substance-days, Not classified included, always
+#'  carried; no target stands beside the Access share, since
 #'  the World Health Organization's and the United Nations General Assembly's
-#'  targets for the Access share cover antibiotic use in human health as a
+#'  targets for it cover antibiotic use in human health as a
 #'  whole, not the care of high-risk neonates. `n` gives the days the row
-#'  counts and `pooled` their rate per 100 patient-days, of the Access share's
+#'  counts and `pooled` their rate per 100 patient-days, of a share's
 #'  row per 100 substance-days, both over the stays whose form states the row's
 #'  days. A department's calculated dataset stores `n` as `days` and `pooled` as
 #'  `rate`. The interval is Clopper-Pearson's on effective days for the shares of
 #'  days and the gamma interval for the AWaRe rows, which count a day once for
 #'  each substance. A department enters a factor's quartiles with at least 50 of
-#'  its patient-days, at 0 where it had none of the factor's days, and the
-#'  Access share's with at least 50 of its substance-days.
+#'  its patient-days, at 0 where it had none of the factor's days, and those of
+#'  the Access, the Watch, and the Reserve share with at least 50 of its
+#'  substance-days.
 #' @export
 get_usage_density_rate_table <- function(
     x, use_cache = TRUE, include_quartiles = TRUE){
@@ -694,8 +758,8 @@ get_usage_density_rate_table <- function(
   thr <- .dataset_threshold(x)
   # §13.1.4 item 5 lets a stay of blank patient-days leave the figures this
   # table divides by patient-days, with its days; its substance-days stay in
-  # the Access share of §13.6.1, which divides substance-days by
-  # substance-days, and read those figures from `x_all`.
+  # the Access, Watch, and Reserve shares of §13.6.1, which divide substance-days
+  # by substance-days, and read those figures from `x_all`.
   x_all <- x
   x <- .without_unmeasurable_stays(x)
   risk_time <- get_risk_time(x, use_cache = use_cache)
@@ -708,9 +772,9 @@ get_usage_density_rate_table <- function(
   reference <- include_quartiles
   cluster_col <- if (reference) "enrollment_department_key" else "patient_key"
   wired_role <- if (reference) "reference" else "own"
-  # The clusters of the Access share alone, of every stay: the share divides
-  # substance-days, which a blank patient-days form does not strike (§13.6.1,
-  # §13.1.4 item 5).
+  # The clusters of the Access, Watch, and Reserve shares alone, of every stay: a
+  # share divides substance-days, which a blank patient-days form does not strike
+  # (§13.6.1, §13.1.4 item 5).
   share_clusters <- get_risk_time(
     x_all, group_cols = cluster_col, use_cache = use_cache)
   network <- .table_network(x, cache_key)
@@ -759,39 +823,39 @@ get_usage_density_rate_table <- function(
       day_figure(f, rows_f$n_days, rows_f$day_den, rows_f[[cluster_col]])
     })))
 
-  # The Access share's row beside the categories whose days it divides,
-  # wired over the same clusters as every other figure (API design §13.6.1):
-  # the departments' Access substance-days over all their substance-days in
-  # a reference table, the patients' own days in a department's own one. The
-  # row's denominator is the substance-days themselves, not patient-days.
-  # A dataset without substance-days gets no row; the levels fill below
-  # carries it at 0 then.
+  # The rows of the Access, the Watch, and the Reserve share beside the
+  # categories whose days they divide, wired over the same clusters as every
+  # other figure (API design §13.6.1): the departments' substance-days of the
+  # category over all their substance-days in a reference table, the patients'
+  # own days in a department's own one. The rows' denominator is the
+  # substance-days themselves, not patient-days. A dataset without substance-days
+  # gets no such row; the levels fill below carries them at 0 then.
   if ("a_days" %in% names(share_clusters)) {
     aware_mat <- as.matrix(share_clusters[, intersect(
       paste0(aware_levels, "_days"), names(share_clusters)), drop = FALSE])
-    access_days <- as.numeric(aware_mat[, "a_days"])
-    access_total <- rowSums(aware_mat)
-    r <- dplyr::bind_rows(
-      r,
-      dplyr::bind_cols(
-        tibble::tibble(
-          factor = usage_density_access_share_level,
-          n = as.integer(sum(access_days))),
-        .wired_rate_figure(
-          access_days, access_total, multiplier = 100, role = wired_role,
-          cluster = share_clusters[[cluster_col]],
-          network = network(list(factor = usage_density_access_share_level)),
-          counts_days = TRUE, family = "binomial", basis = "denominator",
-          threshold = thr)))
+    all_days <- rowSums(aware_mat)
+    shares <- purrr::imap(
+      usage_density_aware_share_levels, \(share, category) {
+        category_days <- as.numeric(aware_mat[, paste0(category, "_days")])
+        dplyr::bind_cols(
+          tibble::tibble(factor = share, n = as.integer(sum(category_days))),
+          .wired_rate_figure(
+            category_days, all_days, multiplier = 100, role = wired_role,
+            cluster = share_clusters[[cluster_col]],
+            network = network(list(factor = share)),
+            counts_days = TRUE, family = "binomial", basis = "denominator",
+            threshold = thr))
+      })
+    r <- dplyr::bind_rows(r, purrr::list_rbind(shares))
   }
 
   if (include_quartiles) {
     # A department enters a factor's quartiles with the minimum of that row's
     # denominator — its patient-days of the stays that answered the factor —
-    # at 0 where it holds none of the factor's days, and the Access share's
-    # with the substance-days of its forms (API design §13.6.1). Every
-    # department's forms stand in that row, a stay of blank patient-days
-    # included (§13.1.4 item 5).
+    # at 0 where it holds none of the factor's days, and those of the Access, the
+    # Watch, and the Reserve share with the substance-days of its forms (API
+    # design §13.6.1). Every department's forms stand in these rows, a stay of
+    # blank patient-days included (§13.1.4 item 5).
     departments <- dplyr::bind_rows(
       cluster_rows |>
         dplyr::mutate(
@@ -800,7 +864,7 @@ get_usage_density_rate_table <- function(
           events = .data$n_days,
           denominator = .data$day_den,
           .keep = "none"),
-      .usage_access_share_department_counts(share_clusters))
+      .usage_aware_share_department_counts(share_clusters))
     r <- r |>
       dplyr::left_join(
         .department_quartiles(departments, r, by = "factor", scale = 100,
@@ -817,7 +881,7 @@ get_usage_density_rate_table <- function(
   # the department table gives its factor. One the risk time lacks stands
   # in the table at 0.
   display_levels <- append(
-    usage_density_display_levels, usage_density_access_share_level,
+    usage_density_display_levels, unname(usage_density_aware_share_levels),
     after = match("nc", usage_density_display_levels))
   expected_levels <- union(
     display_levels, setdiff(unique(r$factor), display_levels))
@@ -873,12 +937,10 @@ patients_exposed_factor_levels <- stringr::str_remove(
 #' factor's days over those exposed patients. The days per 100 patient-days of
 #' [get_usage_density_rate_table()] cannot tell breadth apart from duration;
 #' these two measures can. Durations are skewed, so a few long exposures raise
-#' the mean above the typical patient's days. The mean days have no interval,
-#' while their quartiles carry the order-statistic intervals every other row's
-#' do. A blank day count adds no days to its stay: the eight
-#' day counts are compulsory on a completed surveillance-end form, so a
-#' patient whose count of a factor is blank on every form counts as not
-#' exposed and stays in the denominator.
+#' the mean above the typical patient's days. A blank day count adds no days to
+#' its stay: the eight day counts are compulsory on a completed surveillance-end
+#' form, so a patient whose count of a factor is blank on every form counts as
+#' not exposed and stays in the denominator.
 #'
 #' @inheritParams get_usage_density_rate_table
 #' @inheritSection get_usage_density_rate_table The interval, its flags, and the quartiles
@@ -886,8 +948,9 @@ patients_exposed_factor_levels <- stringr::str_remove(
 #'  patients of a share's row and the factor's days of a mean's, and `pooled`,
 #'  the share or the mean. A share's interval is Clopper-Pearson's; a
 #'  department's counts each patient once, at a design effect of 1. The mean
-#'  days' rows have `no_interval` TRUE, and their `sparse_data` and `df_low` rest
-#'  on the effective number of exposed patients (API design §13.1.2). A
+#'  days' interval is the gamma interval, whose lower limit is never below 1,
+#'  since an exposed patient has at least 1 day, and their `sparse_data` tests
+#'  the effective number of exposed patients (API design §13.1.2, §13.6.2). A
 #'  department enters a share's quartiles with at least 5 patients and the mean
 #'  days' with at least 5 exposed patients.
 #' @export
@@ -984,24 +1047,32 @@ get_patients_exposed_table <- function(
       basis = "denominator", threshold = thr)
 
     # The mean days: the ratio of a factor's days over its exposed patients,
-    # printed without an interval; its flag rests on the effective number of
-    # the exposed patients (§13.1.2), the reference dividing them by the design
-    # effect of those patients clustered in the departments and a department's
-    # own figure taking its count of exposed patients with no design effect.
-    mean_effect <- list(status = "ok", effect = 1, df = NA_real_)
-    n_contrib <- n_exposed
+    # those patients the clusters of a department's own figure and the
+    # departments those of a reference's. The flag rests on the effective number
+    # of exposed patients (§13.1.2): their count in a department's own figure,
+    # and in a reference's that count over the design effect of the patients
+    # clustered in the departments.
     if (reference) {
       ex <- dept_long |> dplyr::filter(.data$factor == f, .data$days > 0)
       clusters <- split(as.numeric(ex$days), ex$enrollment_department_key)
+      cluster_days <- vapply(clusters, sum, numeric(1))
+      cluster_patients <- lengths(clusters)
       mean_effect <- .design_effect_mean(clusters)
-      n_contrib <- length(clusters)
+      effective <- if (identical(mean_effect$status, "ok"))
+        n_exposed / mean_effect$effect else NA_real_
+    } else {
+      cluster_days <- pooled_days[[paste0(f, "_days")]]
+      cluster_days <- cluster_days[cluster_days > 0]
+      cluster_patients <- rep(1, length(cluster_days))
+      effective <- n_exposed
     }
-    mean_days <- .wired_figure_row(
-      role, pooled = if (n_exposed > 0L) days / n_exposed else NA_real_,
-      effective = if (identical(mean_effect$status, "ok"))
-        n_exposed / mean_effect$effect else NA_real_,
-      df = mean_effect$df, n_contrib = n_contrib, no_interval = TRUE,
-      threshold = thr, without_interval_by_rule = TRUE)
+    mean_days <- .wired_rate_figure(
+      cluster_days, cluster_patients, totals = c(days, n_exposed),
+      role = role, effective_count_patients = TRUE, family = "poisson",
+      basis = "count", threshold = thr, effective = effective,
+      effect_per_limit = TRUE) |>
+      dplyr::mutate(ci_lower = .cut_ci_lower(
+        .data$ci_lower, .measure_minimum("mean_days_exposed")))
 
     dplyr::bind_cols(
       tibble::tibble(
@@ -1093,19 +1164,22 @@ get_patients_exposed_table <- function(
     cache(x, cache_key)
 }
 
-# The departments' rows behind the Access share's quartiles: each department's
-# Access substance-days over the substance-days on its own forms, so that the
-# row's quartiles and their entering minimum run over that denominator and not
-# over patient-days (API design §13.6.1). A department whose own
-# substance-days are 0 holds no denominator and stands out, as the zero rules
-# of the rows beside it leave it (§13.1.1, §13.1.3).
-.usage_access_share_department_counts <- function(dept_risk) {
+# The departments' rows behind the quartiles of the Access, the Watch, and the
+# Reserve share: each department's substance-days of the category over the
+# substance-days on its own forms, so that a row's quartiles and their entering
+# minimum run over that denominator and not over patient-days (API design
+# §13.6.1). A department whose own substance-days are 0 holds no denominator and
+# stands out, as the zero rules of the rows beside it leave it (§13.1.1,
+# §13.1.3).
+.usage_aware_share_department_counts <- function(dept_risk) {
   aware <- as.matrix(dept_risk[, paste0(aware_levels, "_days"), drop = FALSE])
-  tibble::tibble(
-    factor = usage_density_access_share_level,
-    department_key = dept_risk$enrollment_department_key,
-    events = aware[, "a_days"],
-    denominator = rowSums(aware))
+  purrr::list_rbind(purrr::imap(
+    usage_density_aware_share_levels,
+    \(share, category) tibble::tibble(
+      factor = share,
+      department_key = dept_risk$enrollment_department_key,
+      events = aware[, paste0(category, "_days")],
+      denominator = rowSums(aware))))
 }
 
 # The share of the patients receiving each row's substance or group, over
@@ -1528,6 +1602,51 @@ get_antibiotic_utilization_table <- function(
 # surgical procedure of its group (§13.9.3).
 .surgery_row_levels <- append("overall", as.character(.procedure_group_levels))
 
+# What a reference shows of its operations, by the departments that operate, each
+# with at least 1 surgical procedure, so that single departments' numbers stay
+# protected (§13.9.3):
+#   1. `withheld`: whether only 1 or 2 departments operate at all. The table then
+#      has no row by group, and its overall row and the dataset's 3 surgical
+#      totals are withheld.
+#   2. `joined`: the groups that go together into the row "joined", in the order of
+#      §13.9.2: those in which only 1 or 2 departments operate, and, until the row
+#      holds at least 2 groups and the operations of at least 3 departments, the
+#      group with the fewest operations of the others, the earlier one of 2 alike.
+# A stay recorded under no department stands as no department of its own.
+.surgery_reference_rows <- function(x, use_cache = TRUE) {
+  counts <- get_surgery_counts(
+    x, group_cols = c("enrollment_department_key", "pro_cat"),
+    use_cache = use_cache)
+  departments_of <- \(groups) .known_department_count(
+    counts$enrollment_department_key[counts$pro_cat %in% groups])
+  groups <- intersect(.procedure_group_levels, as.character(counts$pro_cat))
+  operating <- departments_of(groups)
+  if (operating < surgery_minimum_departments)
+    return(list(withheld = operating > 0L, joined = character()))
+  joined <- groups[vapply(groups, departments_of, integer(1)) <
+                     surgery_minimum_departments]
+  while (length(joined) > 0L &&
+         (length(joined) < 2L ||
+          departments_of(joined) < surgery_minimum_departments)) {
+    others <- setdiff(groups, joined)
+    operations <- vapply(
+      others, \(group) sum(counts$n_operations[counts$pro_cat %in% group]),
+      numeric(1))
+    joined <- c(joined, others[[which.min(operations)]])
+  }
+  list(withheld = FALSE, joined = intersect(.procedure_group_levels, joined))
+}
+
+# The least number of departments that a reference's numbers of operations rest on.
+surgery_minimum_departments <- 3L
+
+# The rows of a reference's table over `rows`, what .surgery_reference_rows()
+# decides: the joined row last.
+.surgery_reference_levels <- function(rows)
+  if (rows$withheld) "overall" else
+    c(setdiff(.surgery_row_levels, rows$joined),
+      if (length(rows$joined) > 0L) "joined")
+
 # The grid a surgical measure is read over for the design effect and the
 # quartiles: `row_levels` under each of the `department_keys`, which the
 # callers' filters restrict to the entering departments, with each pair's
@@ -1562,14 +1681,21 @@ get_antibiotic_utilization_table <- function(
 # at 8 degrees of freedom or more. No lower
 # limit of the ratio prints below one operation, where the measure can
 # never fall below it (§13.1.4).
-.surgery_rate_measures <- function(x, reference = TRUE, use_cache = TRUE) {
+#
+# `rows` is what .surgery_reference_rows() decides for the reference edition, `NULL`
+# for the dataset edition, which has every row.
+.surgery_rate_measures <- function(x, rows = NULL, use_cache = TRUE) {
+  reference <- !is.null(rows)
+  joined <- if (reference) rows$joined else character()
+  row_levels <- if (reference) .surgery_reference_levels(rows) else
+    .surgery_row_levels
   thr <- .dataset_threshold(x)
   patients <- get_risk_population(x, use_cache = use_cache)
   patients_by_dept <- get_risk_population(
     x, group_cols = "enrollment_department_key", use_cache = use_cache)
   counts <- get_surgery_counts(x, use_cache = use_cache)
   counts_by_group <- get_surgery_counts(
-    x, group_cols = "pro_cat", use_cache = use_cache) |>
+    x, group_cols = "pro_cat", use_cache = use_cache, joined = joined) |>
     dplyr::mutate(pro_cat = as.character(.data$pro_cat))
   counts_by_dept <- get_surgery_counts(
     x, group_cols = "enrollment_department_key", use_cache = use_cache) |>
@@ -1577,7 +1703,7 @@ get_antibiotic_utilization_table <- function(
   counts_by_dept_group <- get_surgery_counts(
     x,
     group_cols = c("enrollment_department_key", "pro_cat"),
-    use_cache = use_cache) |>
+    use_cache = use_cache, joined = joined) |>
     dplyr::rename(department_key = "enrollment_department_key") |>
     dplyr::mutate(pro_cat = as.character(.data$pro_cat))
   # The department edition's operations ratio estimates its own design
@@ -1590,7 +1716,7 @@ get_antibiotic_utilization_table <- function(
       x, group_cols = c("patient_key", "pro_cat"), use_cache = use_cache) |>
       dplyr::mutate(pro_cat = as.character(.data$pro_cat))
 
-  r <- tibble::tibble(pro_cat = .surgery_row_levels) |>
+  r <- tibble::tibble(pro_cat = row_levels) |>
     dplyr::left_join(counts_by_group, by = "pro_cat", na_matches = "na") |>
     dplyr::mutate(
       n_patients_operated = dplyr::coalesce(.data$n_patients_operated, 0L),
@@ -1614,7 +1740,7 @@ get_antibiotic_utilization_table <- function(
     counts_by_dept |> dplyr::mutate(pro_cat = "overall"),
     counts_by_dept_group)
   grid <- .surgery_department_grid(
-    .surgery_row_levels, department_keys, dept_counts) |>
+    row_levels, department_keys, dept_counts) |>
     dplyr::mutate(
       n_patients_operated = dplyr::coalesce(.data$n_patients_operated, 0L),
       n_operations = dplyr::coalesce(.data$n_operations, 0L)) |>
@@ -1670,7 +1796,8 @@ get_antibiotic_utilization_table <- function(
       ci_lower_operations = .cut_ci_lower(
         .data$ci_lower_operations,
         .measure_minimum("operations_per_patient")),
-      pro_cat = factor(.data$pro_cat, levels = .surgery_row_levels))
+      pro_cat = factor(.data$pro_cat, levels = c(
+        .surgery_row_levels, if (reference) "joined")))
   r
 }
 
@@ -1796,7 +1923,7 @@ get_surgery_rate_table <- function(x, use_cache = TRUE) {
   # lack the pair.
   assert_hierarchy_pair(x, fn_name = "get_surgery_rate_table")
 
-  r <- .surgery_rate_measures(x, reference = FALSE, use_cache = use_cache) |>
+  r <- .surgery_rate_measures(x, use_cache = use_cache) |>
     add_class("neoipcr_tbl_sr") |>
     cache(x, cache_key)
   r
@@ -1822,6 +1949,16 @@ get_surgery_rate_table <- function(x, use_cache = TRUE) {
 #' quartiles' intervals are the order-statistic ones (§13.1.4 item 1), and
 #' no lower limit of the operations quartiles prints below one operation.
 #'
+#' So that single departments' numbers stay protected, the procedure groups in
+#' which only 1 or 2 departments operate go together into one row, `"joined"`,
+#' last in the table, with the group of the fewest operations of the others until
+#' the row holds at least 2 groups and the operations of at least 3 departments.
+#' It counts a patient operated on in several of its groups once, and its
+#' `quartile_departments_operations` is `NA`. Where only 1 or
+#' 2 departments operate at all, the table has the overall row alone, every
+#' column `NA`, which `calculate_reference_data()` records as withheld together
+#' with the dataset's three surgical totals.
+#'
 #' @param ref The reference data set, either a `neoipcr_ref_ds` or a
 #'  `neoipcr_ds` object. A `neoipcr_ds` is read as [get_surgery_rate_table()]
 #'  reads it: imported with `include_patient`, `include_enrollment`,
@@ -1837,7 +1974,10 @@ get_surgery_rate_table <- function(x, use_cache = TRUE) {
 #' @inheritSection get_usage_density_rate_table The interval, its flags, and the quartiles
 #' @returns A table with the rows, counts, and figures of
 #'  [get_surgery_rate_table()], `pooled_share` and `pooled_operations`, each with
-#'  its interval, its flags, and the departments' quartiles under its suffix.
+#'  its interval, its flags, and the departments' quartiles under its suffix, and
+#'  last `joined_groups`, which names the groups of the row `"joined"` by their
+#'  keys, comma-separated, and is `NA` in every other row. These groups have no row
+#'  of their own.
 #' @export
 get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
   check_neoipcr_ds_or_ref_ds(ref)
@@ -1870,7 +2010,10 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
   # get_surgery_rate_table(): it guards recomputation only.
   assert_hierarchy_pair(ref, fn_name = "get_ref_surgery_rate_table")
 
-  r <- .surgery_rate_measures(ref, reference = TRUE, use_cache = use_cache)
+  rows <- .surgery_reference_rows(ref, use_cache = use_cache)
+  row_levels <- .surgery_reference_levels(rows)
+  r <- .surgery_rate_measures(ref, rows = rows, use_cache = use_cache)
+  row_factor <- \(pro_cat) factor(pro_cat, levels = levels(r$pro_cat))
 
   patients_by_dept <- get_risk_population(
     ref, group_cols = "enrollment_department_key", use_cache = use_cache)
@@ -1880,7 +2023,7 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
   counts_by_dept_group <- get_surgery_counts(
     ref,
     group_cols = c("enrollment_department_key", "pro_cat"),
-    use_cache = use_cache) |>
+    use_cache = use_cache, joined = rows$joined) |>
     dplyr::rename(department_key = "enrollment_department_key") |>
     dplyr::mutate(pro_cat = as.character(.data$pro_cat))
   dept_counts <- dplyr::bind_rows(
@@ -1892,7 +2035,7 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
   # period, the engine's minimum of 5 patients applying within them; the
   # pooled figure's every department stands outside their number.
   share_grid <- .surgery_department_grid(
-    .surgery_row_levels, unique(dept_counts$department_key), dept_counts) |>
+    row_levels, unique(dept_counts$department_key), dept_counts) |>
     dplyr::mutate(n_patients_operated = dplyr::coalesce(
       .data$n_patients_operated, 0L)) |>
     dplyr::left_join(
@@ -1914,8 +2057,7 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
           dplyr::rename(pooled = "pooled_share") |>
           dplyr::mutate(pro_cat = as.character(.data$pro_cat)),
         fam = "share", multiplier = 100, minimum = 0) |>
-        dplyr::mutate(pro_cat = factor(.data$pro_cat,
-                                       levels = .surgery_row_levels)),
+        dplyr::mutate(pro_cat = row_factor(.data$pro_cat)),
       by = "pro_cat", na_matches = "na")
 
   # The operations' quartile departments: the departments with at least 5
@@ -1923,7 +2065,7 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
   # procedure enters none of them with its 0, which the minimum leaves out
   # by itself.
   operations_grid <- .surgery_department_grid(
-    .surgery_row_levels,
+    row_levels,
     patients_by_dept$enrollment_department_key, dept_counts) |>
     dplyr::mutate(
       n_patients_operated = dplyr::coalesce(
@@ -1945,9 +2087,21 @@ get_ref_surgery_rate_table <- function(ref, use_cache = TRUE) {
           dplyr::mutate(pro_cat = as.character(.data$pro_cat)),
         fam = "operations", multiplier = 1,
         minimum = .measure_minimum("operations_per_patient")) |>
-        dplyr::mutate(pro_cat = factor(.data$pro_cat,
-                                       levels = .surgery_row_levels)),
-       by = "pro_cat", na_matches = "na")
+        dplyr::mutate(pro_cat = row_factor(.data$pro_cat)),
+       by = "pro_cat", na_matches = "na") |>
+    dplyr::mutate(
+      joined_groups = dplyr::if_else(
+        .data$pro_cat == "joined", paste(rows$joined, collapse = ","),
+        NA_character_),
+      # Beside the joined row's operations, the number would describe the few
+      # departments that the row stands to protect.
+      quartile_departments_operations = dplyr::if_else(
+        .data$pro_cat == "joined", NA_integer_,
+        .data$quartile_departments_operations))
+  # `calculate_reference_data()` records what is blank here as withheld. By row, so
+  # that the columns keep their types.
+  if (rows$withheld)
+    r[seq_len(nrow(r)), setdiff(names(r), "pro_cat")] <- NA
 
   r |>
     add_class("neoipcr_tbl_sr_ref") |>
@@ -2132,27 +2286,29 @@ get_ssi_rate_table <- function(x, use_cache = TRUE) {
 #' The reference edition of [get_ssi_rate_table()]: the same rows and measures
 #' of the whole network, every row intervalled as a pooled figure on the CR2
 #' design effect of its counts' clustering in the departments, with no
-#' interval where fewer than five departments contribute to the row or none can
-#' be estimated (§13.1.4 item 2); such a row without an interval is flagged
-#' (§13.1.2). It adds, after the dataset edition's columns, the CR2 design
-#' effect of the row's SSIs clustering in the network's patients (§13.1.4
-#' item 4), which a department's own figure takes — a row
-#' of few SSIs, of SSIs in few departments, or of SSIs mostly in 1 and one the
-#' disclosure control below blanks hold none, the substitute item 4 gives in its
-#' place resolving in the department edition — and
+#' interval where fewer than 8 departments or 100 procedures contribute to the
+#' row or none can be estimated (§13.1.4 item 2); such a row without an
+#' interval is flagged (§13.1.2). It adds, after the dataset edition's
+#' columns, the CR2 design effect of the row's SSIs clustering in the
+#' network's patients (§13.1.4 item 4), which a department's own figure
+#' takes — a row of few SSIs, of SSIs in few departments, or of SSIs mostly in
+#' 1 and one the disclosure control below blanks hold none, the substitute
+#' item 4 gives in its place resolving in the department edition — and
 #' after them the overall row's quartiles of the departments' own overall rates
 #' (§13.10.3): the departments that reach the five-procedure minimum enter,
-#' the overall row shows its quartiles where at least 15 of them enter and
-#' §13.1.1's display test over its pooled figure stands, and every other row
-#' carries none. The disclosure
-#' control of §13.10.4 stands carried here: a cell below the minimum is
+#' the overall row shows its quartiles where at least 15 of them enter,
+#' §13.1.1's display test over its pooled figure stands, and the row has the 100
+#' procedures that its interval needs, and every other row carries none.
+#' The disclosure control of §13.10.4 stands carried here: a cell below the
+#' minimum is
 #' suppressed — its row stands blanked, every measure `NA`, its coordinates
 #' recorded in the calculated dataset's withheld index — and the groups below
 #' the minimum gain one row of their own, `row_kind` `"pooled"`, standing
 #' ahead of the earliest of them, holding the union of their counts and
 #' naming them in the order of §13.9.2 in `pooled_groups`; its interval is
 #' the pooled figure's over the departments contributing to those counts.
-#' A suppressed overall row withholds every row beneath it; a pool that would
+#' A suppressed overall row withholds every row beneath it, and where only 1 or 2
+#' departments operate, it is the table's only row; a pool that would
 #' hold every group with procedures forms no row, its members standing
 #' withheld. A dataset counting procedures on stays that carry no department is
 #' refused (`neoipcr_unmapped_departments`), since every cell is judged by
@@ -2698,6 +2854,10 @@ get_infectious_agent_detection_rate_per_inf_type_table <- function(
     cluster_col = if (include_quartiles) "enrollment_department_key"
                   else "patient_key")
   network <- .table_network(x, cache_key)
+  # The SSI row alone needs a minimum for its interval.
+  of_ssi <- .ssi_figure_minimum(x, include_quartiles, use_cache = use_cache)
+  minimum <- \(key, suffix) if (identical(key$event_type_key, "ssi")) of_ssi else
+    list(departments = 0, denominator = 0)
   # The measures of the share of the infections of `share_types` counted in
   # the column `events` among those counted in `denominator`, whose columns
   # take the prefix `prefix` in the table.
@@ -2719,13 +2879,14 @@ get_infectious_agent_detection_rate_per_inf_type_table <- function(
       include_quartiles = include_quartiles,
       threshold = thr,
       network = \(key, suffix) network(
-        list(inf = key$event_type_key), prefix = prefix))
+        list(inf = key$event_type_key), prefix = prefix),
+      minimum = minimum)
 
   # Primary sepsis/BSI has no tested share, its form not recording whether a
   # blood culture was taken.
   figure_columns <- names(.wired_figure_row(
     if (include_quartiles) "reference" else "own",
-    n_contrib = 0L, no_interval = TRUE))
+    n_contrib = 0L, no_interval = TRUE, below_minimum = FALSE))
   tested <- share(setdiff(types, "bsi"), "tested", "total", "tested_") |>
     dplyr::select(!c("n", "total")) |>
     dplyr::rename_with(\(name) paste0("tested_", name), !"event_type_key")
@@ -2798,7 +2959,16 @@ get_infectious_agent_detection_rate_per_inf_type_table <- function(
 #' beneath the node, so that a department's rows are those a reference
 #' holding it gives the department.
 #'
-#' Beside the column of all infection types, each row has the same measures
+#' A reference's table (`include_quartiles = TRUE`) has a row only where at least
+#' 3 departments found an infectious agent of it, since a rare one can point to a
+#' single department (API design §13.8.2). The infections of a row left out count
+#' in the rows above it, and beneath each node with rows left out, and at the top
+#' level, a last row, "Further infectious agents, not shown", stands for them: its
+#' `n` is the infections with one of these infectious agents, and it has no other
+#' figure.
+#'
+#' Over the reporting groups, each row has beside the column of all infection
+#' types the same measures
 #' among the confirmed infections of each type, without quartiles. A
 #' department enters a row's quartiles where at least 5 confirmed infections
 #' are in its denominator of the row, at 0 where none of them is the row's; a
@@ -2823,7 +2993,8 @@ get_infectious_agent_detection_rate_per_inf_type_table <- function(
 #' @returns A table with one row per row described above: `level`, 0 for the
 #'  Total, 1 for a summary row and a top-level node, and one more for each
 #'  level below; `rank`, the node's concept type, `NA` for the Total, a summary
-#'  row, a reporting group, and a residual row; `node_id`, the row's key, `NA`
+#'  row, a reporting group, a residual row, and a row that stands for the
+#'  infectious agents not shown; `node_id`, the row's key, `NA`
 #'  for the Total, which stays the same for a node across releases of the list
 #'  that keep it; `parent_id`, the `node_id` of the row's parent, `NA` for a
 #'  top-level row; `group`, the row's label; `n`, the infectious agents (the
@@ -2832,7 +3003,8 @@ get_infectious_agent_detection_rate_per_inf_type_table <- function(
 #'  its interval, the gamma interval for the Total and Clopper-Pearson's for the
 #'  others, the Total's limits lying between 100 and the infectious agents that
 #'  100 forms can name in their slots, as the import's metadata give these (API
-#'  design §13.1.4); `n_total_only`, on the Total only; and, for each infection type
+#'  design §13.1.4); `n_total_only`, on the Total only; and, over the reporting
+#'  groups, for each infection type
 #'  (`bsi`, `hap`, `nec`, and `ssi`), the same measures under a `_<type>` suffix
 #'  - `n_<type>`, `total_<type>`, `pooled_<type>`, `ci_lower_<type>`, and the
 #'  rest - without quartiles.
@@ -2853,8 +3025,14 @@ get_infectious_agent_detection_rate_per_agent_table <- function(
   d <- get_infectious_agent_detection_rates(
     x, rows = rows, use_cache = use_cache,
     cluster_col = if (include_quartiles) "enrollment_department_key"
-                  else "patient_key")
+                  else "patient_key",
+    reference = include_quartiles)
+  # The table over the full ontology has no columns by infection type.
+  types <- if (rows == "groups") infectious_agent_infection_types
   network <- .table_network(x, cache_key)
+  # The SSI columns alone need a minimum for their intervals.
+  of_ssi <- .ssi_figure_minimum(x, include_quartiles, use_cache = use_cache)
+  minimum <- \(key, suffix) if (suffix == "_ssi") of_ssi
 
   total <- .infectious_agent_rate_columns(
     dplyr::mutate(d$total, .row = "total"),
@@ -2865,9 +3043,10 @@ get_infectious_agent_detection_rate_per_agent_table <- function(
     interval = "poisson",
     denominator = "count",
     include_quartiles = include_quartiles,
-    types = infectious_agent_infection_types,
+    types = types,
     threshold = thr,
-    network = \(key, suffix) network(list(node_id = NA), suffix = suffix))
+    network = \(key, suffix) network(list(node_id = NA), suffix = suffix),
+    minimum = minimum)
   # No lower limit of the Total is printed below the measure's minimum of 100 per
   # 100 infections (§13.1.4): at least one infectious agent stands behind every
   # confirmed infection, so the agents-per-infection figure's interval cannot fall
@@ -2881,8 +3060,8 @@ get_infectious_agent_detection_rate_per_agent_table <- function(
   # them; where the slots of one type are unknown, so is the most over all types.
   # No limit is cut below its figure, whatever slots the metadata name.
   slots <- .infectious_agent_slot_counts(x)
-  suffixes <- c("", paste0("_", names(slots)))
-  most <- 100 * c(max(slots), slots)
+  suffixes <- c("", paste0("_", types, recycle0 = TRUE))
+  most <- 100 * c(max(slots), slots[types])
   for (i in seq_along(suffixes)) {
     col <- paste0("ci_upper", suffixes[[i]])
     figure <- total[[paste0("pooled", suffixes[[i]])]]
@@ -2891,16 +3070,19 @@ get_infectious_agent_detection_rate_per_agent_table <- function(
   }
   node_rows <- .infectious_agent_rate_columns(
     d$rows,
-    keys = d$layout["node_id"],
+    keys = d$layout[!d$layout$node_id %in% d$not_shown$node_id, "node_id"],
     by = "node_id",
     basis = "denominator",
     scale = 100,
     interval = "wilson",
     denominator = "count",
     include_quartiles = include_quartiles,
-    types = infectious_agent_infection_types,
+    types = types,
     threshold = thr,
-    network = network)
+    network = network,
+    minimum = minimum) |>
+    # A row that stands for others has its number alone.
+    dplyr::bind_rows(d$not_shown)
 
   r <- dplyr::bind_rows(
     tibble::tibble(
@@ -2913,7 +3095,9 @@ get_infectious_agent_detection_rate_per_agent_table <- function(
       dplyr::bind_cols(dplyr::select(total, !".row")),
     d$layout |>
       dplyr::left_join(node_rows, dplyr::join_by("node_id"))) |>
-    dplyr::relocate("n_total_only", .before = "n_bsi") |>
+    dplyr::relocate("n_total_only", .after = tidyselect::last_col()) |>
+    dplyr::relocate(tidyselect::ends_with(paste0("_", types, recycle0 = TRUE)),
+                    .after = "n_total_only") |>
     add_class("neoipcr_tbl_iadrpa")
   if (include_quartiles)
     r <- add_class(r, "neoipcr_tbl_iadrpa_ref")
@@ -2943,7 +3127,13 @@ infectious_agent_detection_table_names <- c(
 #' it. A block has each such row that lies at or above an infectious agent
 #' found to which the list applies the category or that has a result for
 #' it, so that whether a row is there depends only on the infectious agents
-#' at or beneath it. An infection counts once in each row, so a parent's
+#' at or beneath it. A reference's block (`include_quartiles = TRUE`) has only
+#' those of these rows of which at least 3 departments found an infectious agent
+#' to which the list applies the category (API design §13.8.2), and says in
+#' `resistant_in_few_departments` of a row, or a Total, whose resistance only 1 or
+#' 2 departments found that it is so: the row then has no count, density, or
+#' quartiles. An infection
+#' counts once in each row, so a parent's
 #' density need not be the sum of its children's. The patient-days are those
 #' of the departments a row describes (below), as the incidence densities
 #' count them.
@@ -3036,6 +3226,11 @@ get_abr_infection_rate_table <- function(
 
   .assert_reference_import_columns(x, fn_name = "get_abr_infection_rate_table")
   thr <- .dataset_threshold(x)
+  # The rows a reference shows, and those of a rare resistance, are those of all
+  # its detections, whether or not their stays' patient-days are known.
+  of_reference <- if (include_quartiles)
+    .reference_agent_rows(x, rows, use_cache = use_cache)
+  blocks <- of_reference$blocks
   # A stay whose form records no patient-days leaves this table's figure and
   # the count printed beside it, with its detections: the figure divides
   # patient-days and the stay's days are unknown (§13.1.4 item 5). Every leg
@@ -3065,7 +3260,7 @@ get_abr_infection_rate_table <- function(
   if (include_quartiles) {
     d <- get_infectious_agent_resistance_rates(
       x, rows = rows, use_cache = use_cache,
-      cluster_col = "enrollment_department_key")
+      cluster_col = "enrollment_department_key", blocks = blocks)
   } else {
     d_stay <- get_infectious_agent_resistance_rates(
       x, rows = rows, use_cache = use_cache,
@@ -3143,7 +3338,7 @@ get_abr_infection_rate_table <- function(
     x, use_cache = use_cache, cluster_col = "enrollment_department_key"))
   d_leave <- get_infectious_agent_resistance_rates(
     x, rows = rows, use_cache = use_cache,
-    cluster_col = "enrollment_department_key")
+    cluster_col = "enrollment_department_key", blocks = blocks)
 
   # Each row's denominator and its infections `n`, per cluster: the days of the
   # departments that tested the row, 0 where a cluster holds none. A joined
@@ -3276,6 +3471,14 @@ get_abr_infection_rate_table <- function(
       threshold = thr,
       network = \(key, suffix) network(
         list(abr = category, node_id = key$node_id)))
+    if (include_quartiles) {
+      few <- of_reference$few_resistant[[category]]
+      total <- .blank_few_resistant(total, "Total" %in% few, keep = "total")
+      node_rows <- .blank_few_resistant(
+        node_rows, node_rows$node_id %in% few, keep = "total")
+      if ("Total" %in% few)
+        n_total_only <- NA_integer_
+    }
     layout <- .infectious_agent_layout(
       tibble::tibble(node_id = node_rows$node_id, rate = node_rows$pooled),
       rows)
@@ -3321,7 +3524,12 @@ abr_infection_rate_table_names <- c(
 #' which the NeoIPC infectious-agent list applies the category, each that
 #' lies at or above an infectious agent found to which the list applies the
 #' category or that has a result for it, so that whether a row is there
-#' depends only on the infectious agents at or beneath it. A row's rate is
+#' depends only on the infectious agents at or beneath it. A reference's block
+#' (`include_quartiles = TRUE`) has only those of these rows of which at least 3
+#' departments found an infectious agent to which the list applies the category
+#' (API design §13.8.2), and says in `resistant_in_few_departments` of a row whose
+#' resistance only 1 or 2 departments found that it is so: the row then has no
+#' count of it, rate, or quartiles. A row's rate is
 #' the share, in percent as the wired engine gives it, of the infections in which
 #' an infectious agent at or beneath the row's node has a result for the
 #' category, recorded resistant or not, in which one is recorded resistant.
@@ -3408,10 +3616,13 @@ get_infectious_agent_resistance_rate_table <- function(
 
   # The clusters of every figure: the departments of a reference table, the
   # patients of a department's own one, as in the usage table.
+  of_reference <- if (include_quartiles)
+    .reference_agent_rows(x, rows, use_cache = use_cache)
   d <- get_infectious_agent_resistance_rates(
     x, rows = rows, use_cache = use_cache,
     cluster_col = if (include_quartiles) "enrollment_department_key"
-                  else "patient_key")
+                  else "patient_key",
+    blocks = of_reference$blocks)
 
   network <- .table_network(x, cache_key)
   block <- function(category) {
@@ -3452,6 +3663,10 @@ get_infectious_agent_resistance_rate_table <- function(
       dplyr::rename_with(\(name) paste0("tested_", name), !"node_id") |>
       dplyr::select(!dplyr::starts_with(
         paste0("tested_", department_quartile_cols)))
+    if (include_quartiles)
+      rate <- .blank_few_resistant(
+        rate, rate$node_id %in% of_reference$few_resistant[[category]],
+        keep = "total")
     layout <- .infectious_agent_layout(
       tibble::tibble(node_id = rate$node_id, rate = rate$pooled), rows)
 
@@ -3526,7 +3741,10 @@ infectious_agent_resistance_rate_table_names <- c(
 #'  with the levels above; `cond`, the row, a factor with the levels
 #'  `"routine"`, `"if_3gcr"`, and `"if_3gcr&car"`; `n`, the detections with a
 #'  result; `total`, the detections the row holds; and `pooled`, the share in
-#'  percent, `NA` without a detection, with Clopper-Pearson's interval.
+#'  percent, `NA` without a detection, with Clopper-Pearson's interval. In a
+#'  reference's table (`include_quartiles = TRUE`), a conditional row whose
+#'  detections come from only 1 or 2 departments is empty, which
+#'  `resistant_in_few_departments` says (API design §13.8.2).
 #' @export
 get_resistance_test_rate_table <- function(
     x, use_cache = TRUE, include_quartiles = TRUE) {
@@ -3537,13 +3755,14 @@ get_resistance_test_rate_table <- function(
     return(r)
 
   thr <- .dataset_threshold(x)
+  # The clusters of every figure: the departments of a reference table,
+  # the patients of a department's own one, as in the usage table.
+  counts <- get_resistance_test_counts(
+    x, use_cache = use_cache,
+    cluster_col = if (include_quartiles) "enrollment_department_key"
+                  else "patient_key")
   r <- .infectious_agent_rate_columns(
-    # The clusters of every figure: the departments of a reference table,
-    # the patients of a department's own one, as in the usage table.
-    get_resistance_test_counts(
-      x, use_cache = use_cache,
-      cluster_col = if (include_quartiles) "enrollment_department_key"
-                    else "patient_key"),
+    counts,
     keys = resistance_test_rows,
     by = c("abr", "cond"),
     basis = "denominator",
@@ -3558,8 +3777,11 @@ get_resistance_test_rate_table <- function(
       cond = factor(.data$cond,
                     levels = c("routine", "if_3gcr", "if_3gcr&car"))) |>
     add_class("neoipcr_tbl_rtr")
+  # A conditional row's denominator is itself the number of resistant ones.
   if (include_quartiles)
-    r <- add_class(r, "neoipcr_tbl_rtr_ref")
+    r <- r |>
+      .blank_few_resistant(.few_resistant_test_rows(counts), keep = NULL) |>
+      add_class("neoipcr_tbl_rtr_ref")
 
   cache(r, x, cache_key)
 }
@@ -3623,6 +3845,8 @@ get_secondary_bsi_rate_table <- function(
   rates_by_cluster <- x |>
     get_secondary_bsi_rates(
       group_cols = cluster_col, use_cache = use_cache)
+  # The SSI row alone needs a minimum for its interval.
+  of_ssi <- .ssi_figure_minimum(x, include_quartiles, use_cache = use_cache)
   r <- .infectious_agent_rate_columns(
     rates_by_cluster |>
       dplyr::mutate(
@@ -3639,7 +3863,9 @@ get_secondary_bsi_rate_table <- function(
     denominator = "count",
     include_quartiles = include_quartiles,
     threshold = thr,
-    network = .table_network(x, cache_key)) |>
+    network = .table_network(x, cache_key),
+    minimum = \(key, suffix) if (identical(as.character(key$event_type_key), "ssi"))
+      of_ssi else list(departments = 0, denominator = 0)) |>
     # The follow-up counts and share join in below, once.
     dplyr::select(-"total") |>
     add_class("neoipcr_tbl_sec_bsi")

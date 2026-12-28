@@ -89,8 +89,10 @@ filter_dataset <- function(x, dataset_options, remove_orphans = TRUE)
 #' the calculations accept — as if those records had
 #' never been imported. It recounts `reconciliationSummary` from the
 #' `reconciliationLog` the import kept beside the public tables, so that slot
-#' counts only the records that remain; a dataset stored without that log keeps
-#' the summary as it came. It removes what a `status` or `deleted` column marks and
+#' counts only the records that remain, and likewise the exempted and warned
+#' records in the rows of `validationSummary` for all rules; a dataset stored
+#' without the content that a summary is counted from keeps it as it came. It
+#' removes what a `status` or `deleted` column marks and
 #' what the enrolment link tells: the
 #' import options and those columns are carried unchanged, so a table that came
 #' with one of them keeps it as it was, one that came without it gains none, and
@@ -107,8 +109,9 @@ filter_dataset <- function(x, dataset_options, remove_orphans = TRUE)
 #'   `include_deleted`, or `include_unenrolled_patients`.
 #' @returns A `neoipcr_ds` with every cancelled stay, every deleted record its
 #'   `deleted` column marks, every patient without a stay, and the records keyed
-#'   to them removed, on a fresh cache and, where the import left a
-#'   `reconciliationLog`, with `reconciliationSummary` recounted from it.
+#'   to them removed, on a fresh cache and, where the import left what they are
+#'   counted from, with `reconciliationSummary` and `validationSummary`
+#'   recounted.
 #' @export
 filter_for_calculation <- function(x) {
   check_neoipcr_ds(x)
@@ -141,6 +144,12 @@ filter_for_calculation <- function(x) {
   # remaining records still hold.
   if (!is.null(x$reconciliationLog))
     x$reconciliationSummary <- .reconciliation_summary(x$reconciliationLog, x)
+  # Likewise the rows of the validation summary for all rules, which count the
+  # exempted and warned records that are in the dataset: a patient without a
+  # stay, exempted from rule 1, has left it here.
+  if (!is.null(x$validationRemovals))
+    x$validationSummary <- .pass_summary(
+      x$validationResults, x$validationExempted, x$validationRemovals, x)
   new_cache(x)
 }
 

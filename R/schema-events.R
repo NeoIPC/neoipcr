@@ -253,7 +253,8 @@ events_cols <- with_entity_gate(
     ),
 
     # Lifecycle flags. `followup` is always present under full mode
-    # (API always returns it; mirrors enrollments' `followUp`).
+    # (every DHIS2 line returns it, under one of two names that
+    # `read_events()` brings together; mirrors enrollments' `followUp`).
     # `deleted` only when `include_deleted` opted in (request-gated).
     schema_col(
       "followup", logical(),

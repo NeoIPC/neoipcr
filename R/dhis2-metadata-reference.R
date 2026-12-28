@@ -370,8 +370,10 @@ NULL
 #                     Always returned (never NULL); shape follows the
 #                     three-mode contract on `include_world_bank_class`.
 #   * `country_map` — internal lookup tibble with columns
-#                     `world_bank_class_key` + `organisationUnits` (the
-#                     nested list of country group members). Consumed by
+#                     `world_bank_class_key`, `group` (the code of the
+#                     class's organisation unit group), and
+#                     `organisationUnits` (the nested list of country
+#                     group members). Consumed by
 #                     `read_metadata_countries()` to enrich each country
 #                     with its WB-class membership. NULL when there is no
 #                     WB-class metadata to map against (e.g.
@@ -407,6 +409,7 @@ read_metadata_wb_classes <- function(metadata, dataset_options)
     tibble::tibble() |>
     tidyr::unnest_wider(1) |>
     dplyr::mutate(
+      group = .data$code,
       class = factor(
         stringr::str_extract(
           .data$code,
@@ -445,19 +448,20 @@ read_metadata_wb_classes <- function(metadata, dataset_options)
 
   country_map <- filtered |>
     dplyr::select(tidyselect::all_of(
-      c("world_bank_class_key", "organisationUnits")))
+      c("world_bank_class_key", "group", "organisationUnits")))
 
   # `id`, `name`, `displayName`, `organisationUnits` are raw DHIS2 fields
   # unnest_wider'd from the WB-class group response. The orchestrator
   # consumes `organisationUnits` (via `country_map`) for the WB-class
-  # inheritance path on hospitals under `include_country = "no"`; the
-  # rest are unused public-side. Listed as `scratch` so the new loud
+  # inheritance path on hospitals under `include_country = "no"`, and
+  # `group`, the group's code, for the error about a country in two classes;
+  # the rest are unused public-side. Listed as `scratch` so the new loud
   # finalize doesn't flag them as unintended mismatches.
   public <- filtered |>
     finalize_to_schema(
       worldBankClasses_cols, opts,
       scratch = c("id", "name", "displayName", "displayShortName",
-                   "displayDescription", "organisationUnits"))
+                   "displayDescription", "organisationUnits", "group"))
   assert_schema(public, worldBankClasses_cols, opts)
 
   list(public = public, country_map = country_map)
@@ -473,13 +477,17 @@ read_metadata_wb_classes <- function(metadata, dataset_options)
 #                      / full) plus the direct WB-class link-FK when
 #                      `include_world_bank_class != "no"`.
 #   * `internal_map` — orchestrator-internal lookup tibble with columns
-#                      `country` (raw DHIS2 id), `code`, and
-#                      `country_key`. Consumed by the orchestrator's
-#                      post-read joins (country_filter narrowing,
-#                      hospitals country_key lookup). NULL when there is
-#                      no country metadata to map against (e.g. no
-#                      COUNTRY organisationUnitGroup, or the user opted
-#                      out of everything country-related).
+#                      `country` (raw DHIS2 id), `country_key`, `code`
+#                      where the request asks for it, and
+#                      `world_bank_class_key` where the options do.
+#                      Consumed by the orchestrator's post-read joins:
+#                      the country_filter narrowing, and the country and
+#                      the class of the hospitals and the departments,
+#                      also where the public tibble is empty. NULL when the
+#                      user opted out of everything country-related.
+#
+# Metadata without a country end the read where an option needs one, since
+# neither the filter nor the keys of the departments can be made without it.
 read_metadata_countries <- function(metadata, dataset_options, wb_country_map)
 {
   opts <- dataset_options
@@ -498,29 +506,35 @@ read_metadata_countries <- function(metadata, dataset_options, wb_country_map)
       opts$include_world_bank_class == "no")
     return(empty_result)
 
-  organisationUnitGroups <- read_metadata_organisationUnitGroups(
-    metadata, "COUNTRY")
+  countries <- read_metadata_organisationUnitGroups(metadata, "COUNTRY")
+  # DHIS2 can answer a group without a member with an empty list or without
+  # the list.
+  if (!is.null(countries))
+    countries <- countries |>
+      dplyr::select(tidyselect::any_of("organisationUnits")) |>
+      tidyr::unnest_longer(tidyselect::any_of("organisationUnits"))
+  if (is.null(countries) || nrow(countries) == 0L || ncol(countries) == 0L)
+    .abort_countries_missing(opts)
 
-  if (rlang::is_null(organisationUnitGroups) ||
-      nrow(organisationUnitGroups) < 1L)
-    return(empty_result)
-
-  countries <- organisationUnitGroups |>
-    dplyr::select("organisationUnits") |>
-    tidyr::unnest_longer(1) |>
+  countries <- countries |>
     tidyr::unnest_wider(1) |>
-    dplyr::mutate(dplyr::across(!c("id", "name"), ordered)) |>
+    # The request asks for a country's names only where the dataset shows them.
+    dplyr::mutate(dplyr::across(!tidyselect::any_of(c("id", "name")), ordered)) |>
     dplyr::relocate("id", .before = 1) |>
     dplyr::rename(country = "id") |>
     add_key_column("country_key")
 
-  if (opts$include_world_bank_class != "no" && !is.null(wb_country_map))
+  if (opts$include_world_bank_class != "no" && !is.null(wb_country_map)) {
     countries <- countries |>
-    dplyr::left_join(
-      wb_country_map |>
-        tidyr::unnest_longer("organisationUnits") |>
-        tidyr::hoist("organisationUnits", country = list(1L)),
-      dplyr::join_by("country"))
+      dplyr::left_join(
+        wb_country_map |>
+          tidyr::unnest_longer("organisationUnits") |>
+          tidyr::hoist("organisationUnits", country = list(1L)),
+        dplyr::join_by("country"))
+    .assert_one_class_per_country(countries)
+    countries <- countries |>
+      dplyr::select(!"group")
+  }
 
   # The schema declares `world_bank_class_key` under any non-"no" WB
   # option — this is a static schema-level fact, independent of whether
@@ -532,13 +546,15 @@ read_metadata_countries <- function(metadata, dataset_options, wb_country_map)
     countries$world_bank_class_key <- NA_integer_
 
   # Orchestrator-internal lookup — carries the raw DHIS2 `country` id
-  # and the `code` needed for `country_filter` narrowing plus
-  # `country_key` for joining back to the public tibble. Kept outside
-  # the public schema because DHIS2 id exposure is gated separately
-  # (`include_dhis2_ids == "countries"`), and `code` is internal to
-  # filtering, not to the public output.
+  # and the `code` needed for `country_filter` narrowing, `country_key` for
+  # joining back to the public tibble, and the WB class for the hospitals and
+  # the departments, which the public tibble does not hold where it is empty.
+  # Kept outside the public schema because DHIS2 id exposure is gated
+  # separately (`include_dhis2_ids == "countries"`), and `code` is internal
+  # to filtering, not to the public output.
   internal_map <- countries |>
-    dplyr::select(tidyselect::any_of(c("country", "code", "country_key")))
+    dplyr::select(tidyselect::any_of(
+      c("country", "code", "country_key", "world_bank_class_key")))
 
   # `country` is the raw DHIS2 org-unit id; kept only on `internal_map`
   # for orchestrator-side joins (country_filter narrowing, hospitals
@@ -550,6 +566,55 @@ read_metadata_countries <- function(metadata, dataset_options, wb_country_map)
   assert_schema(public, countries_cols, opts)
 
   list(public = public, internal_map = internal_map)
+}
+
+# Refuse metadata in which the group COUNTRY is missing or without a member,
+# and name the options that need it.
+.abort_countries_missing <- function(dataset_options) {
+  needing <- c(
+    if (length(dataset_options$country_filter) > 0L) "`country_filter`",
+    if (dataset_options$include_country != "no") "`include_country`",
+    if (dataset_options$include_world_bank_class != "no")
+      "`include_world_bank_class`")
+  rlang::abort(
+    c(gettext("Invalid DHIS2 metadata. The organisation unit group COUNTRY is missing or holds no country."),
+      i = gettextf("The dataset options need it: %s.",
+                   paste(needing, collapse = ", "))),
+    class = "neoipcr_metadata_countries_missing")
+}
+
+# Refuse metadata that place one country in 2 World Bank classes of the fiscal
+# year that the import reads. The World Bank gives a country one class for each
+# year, and DHIS2 does not prevent a second. Every department of the country
+# would then stand twice, its patients and stays several times, and the
+# validation would remove them all. `countries` holds a row for each country
+# and class group; the error names every such country by its code, which
+# get_metadata_request() asks for wherever a class is, and its groups.
+.assert_one_class_per_country <- function(countries) {
+  # An answer in which no country has a code lacks the column.
+  if (!"code" %in% names(countries))
+    countries$code <- NA_character_
+  doubles <- countries |>
+    dplyr::mutate(code = as.character(.data$code)) |>
+    dplyr::summarise(groups = list(unique(.data$group)),
+                     .by = c("country", "code")) |>
+    dplyr::filter(lengths(.data$groups) > 1L)
+  if (nrow(doubles) == 0L)
+    return(invisible())
+  n <- nrow(doubles)
+  bullets <- vapply(seq_len(n), function(i)
+    gettextf("%s stands in %d groups: %s.",
+             dplyr::coalesce(doubles$code[i], doubles$country[i]),
+             length(doubles$groups[[i]]),
+             paste(sort(doubles$groups[[i]]), collapse = ", ")),
+    character(1))
+  rlang::abort(
+    c(if (n == 1L)
+        gettext("Invalid DHIS2 metadata. One country stands in more than one World Bank class of a fiscal year, which gives each country one class.")
+      else
+        gettext("Invalid DHIS2 metadata. Some countries stand in more than one World Bank class of a fiscal year, which gives each country one class."),
+      rlang::set_names(bullets, rep("x", n))),
+    class = "neoipcr_metadata_double_world_bank_class")
 }
 
 # Read the DHIS2 custom-attribute definitions that apply to organisation

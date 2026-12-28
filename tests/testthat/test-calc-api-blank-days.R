@@ -116,18 +116,19 @@ test_that("the department frame runs the same blank-day datasets", {
   expect_true(is.na(own_blank$n_patient_days$total))
   expect_true(is.na(own_blank$metadata$kish_effective_patients))
   # The use rates are the department's own figures over patient-days, so the
-  # missing total leaves their rows no interval (§13.1.4 item 4). The Access
-  # share's row stands not in this table but in the usage-density table, and
-  # there it keeps its interval: its denominator is substance-days, which the
-  # blanks leave untouched (§13.1.4 item 3, §13.6.1).
+  # missing total leaves their rows no interval (§13.1.4 item 4). The Access, the
+  # Watch, and the Reserve share stand not in this table but in the usage-density
+  # table, and there they keep their intervals: their denominator is
+  # substance-days, which the blanks leave untouched (§13.1.4 item 3, §13.6.1).
   util <- own_blank$antibiotic_utilization_table
   expect_gt(nrow(util), 0L)
   expect_true(all(is.na(util$ci_lower)))
   expect_true(all(is.na(util$ci_upper)))
   udr <- own_blank$usage_density_rate_table
-  share <- udr[as.character(udr$factor) == usage_density_access_share_level, ]
-  expect_identical(nrow(share), 1L)
-  expect_false(anyNA(c(share$ci_lower, share$ci_upper)))
+  shares <- udr[udr$factor %in% c("access_share", "watch_share",
+                                  "reserve_share"), ]
+  expect_identical(nrow(shares), 3L)
+  expect_false(anyNA(c(shares$ci_lower, shares$ci_upper)))
 })
 
 test_that("the incidence-rate quartiles stand hidden on the blank-day dataset", {
@@ -288,10 +289,13 @@ test_that("the reference table loses the blank stay's detections with its days",
   whole$substanceDays <- whole$substanceDays[
     !(whole$substanceDays$event_key %in% ev3), ]
 
-  ref <- get_abr_infection_rate_table(blanked, use_cache = FALSE)
+  # Each department stands three times over, since a resistance that fewer than 3
+  # departments found shows no number in a reference.
+  ref <- get_abr_infection_rate_table(repeat_departments(blanked), use_cache = FALSE)
   expect_identical(
     ref,
-    get_abr_infection_rate_table(whole, use_cache = FALSE))
+    get_abr_infection_rate_table(repeat_departments(whole), use_cache = FALSE))
+  expect_false(any(ref$resistant_in_few_departments))
   # The own edition's leave-out counts read the same narrowed data as its
   # days do, so the identity holds there too and the leg is pinned in both
   # editions (§13.1.4 item 5).
@@ -406,8 +410,7 @@ test_that("the blank stay leaves the day-divided figures and stands in the rest"
   # substance-days and counts both stays' (§13.6.1).
   a_row <- udr[udr$factor == "a", ]
   expect_equal(a_row$n, 6L)
-  share <- udr[
-    as.character(udr$factor) == usage_density_access_share_level, ]
+  share <- udr[udr$factor == "access_share", ]
   expect_identical(nrow(share), 1L)
   expect_equal(share$n, 12L)
   expect_equal(share$pooled, 12 / 16 * 100)

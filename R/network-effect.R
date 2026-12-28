@@ -45,9 +45,9 @@
 # denominator stays below the minimum, where the events, or, for a share, the
 # units without one, are too few or lie in too few departments
 # (.effect_has_events()), and where nothing can be estimated, as from a 0 or a
-# share of 100%. The conditions are on the events and not on the denominator
-# because an effect tells how the events split over the patients who have one,
-# the more surely the more patients have none (§13.1.4 item 4). Beside it stand
+# share of 100%. The conditions are on the events and not on the denominator, so
+# that a row of few events stays protected however many patients have none
+# (§13.1.4 item 4). Beside it stand
 # the 2 columns by which .settle_network_effects() decides whether the reference
 # stores it: whether 1 department has more than half of the events, and of a
 # share's units without one.
@@ -228,14 +228,16 @@
 # denominator stays below the minimum, and where it withholds the row. A 0 or a
 # share of 100% from enough departments over
 # a sufficient denominator has no effect to hold back: the reference gives it
-# without an interval, though not for its few departments. The denominator is
+# without an interval, though not for its few departments, and a figure over
+# surgical site infections below the minimum of its interval tells it by its
+# value alone. The denominator is
 # `total`, which counts infections or detections, and in a density of resistant
 # infections the row's patients. The rows of the other table over days that has
 # rows above each other, the incidence densities, share one denominator, so that
 # where a 0's is too small no row above stores an effect either.
 # Only the tables of infectious agents can lack a row that a department has: that
-# of an infectious agent which nobody else found, whose parent the bundled list
-# gives. The walk ends where it comes back to a row, as on a damaged file whose
+# of an infectious agent which too few departments found (§13.8.2), whose parent
+# the bundled list gives. The walk ends where it comes back to a row, as on a damaged file whose
 # parents lead round in a circle.
 .network_row_effect <- function(network, slot) {
   tbl <- network$tables[[slot]]
@@ -252,6 +254,8 @@
       !is.na(value(row, "pooled")) &&
         isTRUE(value(row, "no_interval")) &&
         !isTRUE(value(row, "few_departments")) &&
+        (!isTRUE(value(row, "below_interval_minimum")) ||
+           value(row, "pooled") %in% c(0, 100)) &&
         enough_units(row)
     # A block without a row asks with a key that names none, for the columns
     # alone.

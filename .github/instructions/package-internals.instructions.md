@@ -35,16 +35,28 @@ neoipcr is the **single authentication authority**. All other components (PowerS
 When no explicit `token`, `username`, or `session_id` parameter is provided, `get_auth_data()` falls back to environment variables:
 
 1. `NEOIPC_DHIS2_SESSION_ID` -> session_id (Docker only)
-2. `NEOIPC_DHIS2_TOKEN` -> token (validated via `read_token()`)
+2. `NEOIPC_DHIS2_TOKEN` -> token (`token_auth_data()`, below)
 3. `NEOIPC_DHIS2_USER` + `NEOIPC_DHIS2_PASSWORD` -> username/password
-4. `interactive()` -> prompt for username/password via `readline()` + `askpass::askpass()`
-5. `!interactive()` -> `rlang::abort()` with actionable error message
+4. `can_ask()` -> prompt for username/password via `ask_username()` + `ask_password()`
+5. `!can_ask()` -> `rlang::abort()` with actionable error message
 
 The **host** resolves separately from the credentials: an explicit `hostname` argument, else the `NEOIPC_DHIS2_HOST` environment variable, else `rlang::abort()`. `neoipcr` is a public library with **no baked-in deployment host** — the Charité default lives in the Surveillance-Toolkit's report tooling (`get_connection_options()` in its `reports/common/helpers.R`), not here. With `NEOIPC_DHIS2_HOST` and credentials both in the environment, `import_dhis2()` runs argument-free.
 
-### Interactive Guard in `get_password()`
+### Who Can Be Asked
 
-When a username is known (the `username` argument, `NEOIPC_DHIS2_USER`, or the prompt) but `NEOIPC_DHIS2_PASSWORD` is not set, `get_password()` checks `interactive()` before calling `askpass::askpass()`. In non-interactive sessions, such as Quarto renders, it aborts with a clear error instead of hanging; its caller says through `username_from_env` whether the username came from `NEOIPC_DHIS2_USER`, and the message names that variable only then.
+**A question must not hold a process that nobody attends.** `can_ask()` in `R/dhis2-connect.R` decides whether anybody is asked at all:
+
+1. Never under knitr, under testthat, with `CI` set, or with the option `rlib_interactive` or `rlang_interactive` at `FALSE`.
+2. In an interactive session, always.
+3. In a script that `Rscript` runs, only at a terminal (`in_terminal()`): standard input and standard error both are one. On Windows, `isatty()` is `TRUE` for the null device and in the console of a service, so the session must also be a signed-in one (`SESSIONNAME`) whose console can be opened. No program is started to find out, since one that a service starts can hang.
+
+A terminal that nobody sees passes for one: the hidden console of a script that is started without a window in a signed-in session, and the terminal of a container (`docker run -t`). So `read_terminal_line()` gives a question 5 minutes on Linux and macOS. The shell command that reads keeps that time itself, by a process beside it, since the `timeout` of `system()` puts the command into a process group of its own, which cannot read from the terminal. On Windows a question has no limit, and the help page names the remedy, `CI=true` or `rlib_interactive = FALSE`.
+
+Input that ends without a line, or whose time is over, reads as `NULL`, nobody there, and leads to the error that stands where nobody can be asked; an empty answer is `""`, and an error of its own. `get_password()` takes `NEOIPC_DHIS2_PASSWORD`, or asks, for the account of `NEOIPC_DHIS2_USER` or of the argument `username`. Its caller says through `username_from_env` which of the two it is, and the message names that variable only for the first. The password of a typed username is always typed as well (`typed_auth_data()`), since the variable's belongs to another account. The tests replace `can_ask()`, `in_terminal()`, `ask_username()`, and `ask_password()`, never a base function.
+
+### A Token That Does Not Work
+
+Where `can_ask()` holds, `token_auth_data()` turns a token that `read_token()` cannot use, or that the server refuses, into a message and the next credentials. `token_refusal()` asks the server with one request to `/api/me`, and takes a 401 or a 400 as a refusal only with the header `WWW-Authenticate: ApiToken`; its comment gives what each supported line answers. No connection, a time-out, and any other answer, a proxy's 401 included, leave the token in place, and the import reports them. Elsewhere no request is made. An error or a message about a credential says where it came from and what is wrong with it, and holds none of it: such an error goes through `abort_without_call()`, which gives it neither a call nor a trace.
 
 ### Token Format
 

@@ -39,7 +39,8 @@ dataset carries both.}
 A table with one row per row described above: \code{level}, 0 for the
 Total, 1 for a summary row and a top-level node, and one more for each
 level below; \code{rank}, the node's concept type, \code{NA} for the Total, a summary
-row, a reporting group, and a residual row; \code{node_id}, the row's key, \code{NA}
+row, a reporting group, a residual row, and a row that stands for the
+infectious agents not shown; \code{node_id}, the row's key, \code{NA}
 for the Total, which stays the same for a node across releases of the list
 that keep it; \code{parent_id}, the \code{node_id} of the row's parent, \code{NA} for a
 top-level row; \code{group}, the row's label; \code{n}, the infectious agents (the
@@ -48,7 +49,8 @@ denominator; \code{pooled}, the rate per 100, \code{NA} without a denominator, w
 its interval, the gamma interval for the Total and Clopper-Pearson's for the
 others, the Total's limits lying between 100 and the infectious agents that
 100 forms can name in their slots, as the import's metadata give these (API
-design §13.1.4); \code{n_total_only}, on the Total only; and, for each infection type
+design §13.1.4); \code{n_total_only}, on the Total only; and, over the reporting
+groups, for each infection type
 (\code{bsi}, \code{hap}, \code{nec}, and \code{ssi}), the same measures under a \verb{_<type>} suffix
 \itemize{
 \item \verb{n_<type>}, \verb{total_<type>}, \verb{pooled_<type>}, \verb{ci_lower_<type>}, and the
@@ -99,7 +101,16 @@ among the node's children, counts them, whether or not the table has a row
 beneath the node, so that a department's rows are those a reference
 holding it gives the department.
 
-Beside the column of all infection types, each row has the same measures
+A reference's table (\code{include_quartiles = TRUE}) has a row only where at least
+3 departments found an infectious agent of it, since a rare one can point to a
+single department (API design §13.8.2). The infections of a row left out count
+in the rows above it, and beneath each node with rows left out, and at the top
+level, a last row, "Further infectious agents, not shown", stands for them: its
+\code{n} is the infections with one of these infectious agents, and it has no other
+figure.
+
+Over the reporting groups, each row has beside the column of all infection
+types the same measures
 among the confirmed infections of each type, without quartiles. A
 department enters a row's quartiles where at least 5 confirmed infections
 are in its denominator of the row, at 0 where none of them is the row's; a
@@ -116,14 +127,30 @@ clustering within the patients of a department's own table and within the
 departments of a reference (API design §13.1.4). A reference stores the
 limits at 1 decimal, the lower one rounded down and the upper one up, and
 those of a share flagged sparse in whole percents. A share is a figure in
-percent whose flag tests its denominator, no share of patient-days.
+percent whose flag tests its denominator, no share of patient-days. The upper
+limit of a rate or ratio has 1 decimal below 10 and at most 2 digits from
+there on where fewer than 8 departments contribute and where the row is
+flagged sparse, and that of the infectious agents per 100 surgical site
+infections in every row. A sparse rate of these infections has a lower limit
+of at most 2 digits, too.
 \item \code{no_interval}, \code{TRUE} where the figure has none: a row without a
 denominator, a share whose days exceed their denominator, and in a
 reference also a pooled 0, a share of 100\%, a figure to which fewer than 5
-departments contribute, and one whose clustering cannot be estimated.
+departments contribute, one over surgical site infections alone below the
+minimum of its interval, and one whose clustering cannot be estimated.
 \item \code{few_departments}, \code{TRUE} where fewer than 5 contributing departments leave
 a reference's figure without an interval, which would give the departments'
 counts back; \code{FALSE} in a department's own table.
+\item Beside a figure over surgical site infections alone, \code{below_interval_minimum},
+\code{TRUE} where at least 5 departments contribute to a reference's figure and it
+still lies below the minimum of its interval, so that it has none; \code{FALSE} in
+a department's own table. A rate of these infections needs 8 departments and
+100 procedures. Any other figure needs that the overall rate has both, and 20
+infections in its own denominator. The tables of the secondary BSIs and of the
+testing by infection type hold the column for every type, \code{FALSE} for the
+others, and those of the infectious agents detected hold it for the SSI
+columns. The \code{ssi_rate_interval_minimum} of a reference dataset's \code{metadata}
+states the 3 numbers.
 \item \code{sparse_data}, \code{TRUE} below the dataset's sparse-data threshold and for a
 figure without an interval; \code{df_low}, \code{TRUE} below 8 degrees of freedom of
 the design effect; and \code{few_patients}, \code{TRUE} where fewer than 9 patients

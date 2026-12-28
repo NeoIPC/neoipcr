@@ -31,8 +31,9 @@ A table with a row for each \code{factor} and \code{measure}: \code{n}, the expo
 patients of a share's row and the factor's days of a mean's, and \code{pooled},
 the share or the mean. A share's interval is Clopper-Pearson's; a
 department's counts each patient once, at a design effect of 1. The mean
-days' rows have \code{no_interval} TRUE, and their \code{sparse_data} and \code{df_low} rest
-on the effective number of exposed patients (API design §13.1.2). A
+days' interval is the gamma interval, whose lower limit is never below 1,
+since an exposed patient has at least 1 day, and their \code{sparse_data} tests
+the effective number of exposed patients (API design §13.1.2, §13.6.2). A
 department enters a share's quartiles with at least 5 patients and the mean
 days' with at least 5 exposed patients.
 }
@@ -45,12 +46,10 @@ the factor over all patients, in percent; the \code{mean_days} measure gives the
 factor's days over those exposed patients. The days per 100 patient-days of
 \code{\link[=get_usage_density_rate_table]{get_usage_density_rate_table()}} cannot tell breadth apart from duration;
 these two measures can. Durations are skewed, so a few long exposures raise
-the mean above the typical patient's days. The mean days have no interval,
-while their quartiles carry the order-statistic intervals every other row's
-do. A blank day count adds no days to its stay: the eight
-day counts are compulsory on a completed surveillance-end form, so a
-patient whose count of a factor is blank on every form counts as not
-exposed and stays in the denominator.
+the mean above the typical patient's days. A blank day count adds no days to
+its stay: the eight day counts are compulsory on a completed surveillance-end
+form, so a patient whose count of a factor is blank on every form counts as
+not exposed and stays in the denominator.
 }
 \section{The interval, its flags, and the quartiles}{
 
@@ -61,14 +60,30 @@ clustering within the patients of a department's own table and within the
 departments of a reference (API design §13.1.4). A reference stores the
 limits at 1 decimal, the lower one rounded down and the upper one up, and
 those of a share flagged sparse in whole percents. A share is a figure in
-percent whose flag tests its denominator, no share of patient-days.
+percent whose flag tests its denominator, no share of patient-days. The upper
+limit of a rate or ratio has 1 decimal below 10 and at most 2 digits from
+there on where fewer than 8 departments contribute and where the row is
+flagged sparse, and that of the infectious agents per 100 surgical site
+infections in every row. A sparse rate of these infections has a lower limit
+of at most 2 digits, too.
 \item \code{no_interval}, \code{TRUE} where the figure has none: a row without a
 denominator, a share whose days exceed their denominator, and in a
 reference also a pooled 0, a share of 100\%, a figure to which fewer than 5
-departments contribute, and one whose clustering cannot be estimated.
+departments contribute, one over surgical site infections alone below the
+minimum of its interval, and one whose clustering cannot be estimated.
 \item \code{few_departments}, \code{TRUE} where fewer than 5 contributing departments leave
 a reference's figure without an interval, which would give the departments'
 counts back; \code{FALSE} in a department's own table.
+\item Beside a figure over surgical site infections alone, \code{below_interval_minimum},
+\code{TRUE} where at least 5 departments contribute to a reference's figure and it
+still lies below the minimum of its interval, so that it has none; \code{FALSE} in
+a department's own table. A rate of these infections needs 8 departments and
+100 procedures. Any other figure needs that the overall rate has both, and 20
+infections in its own denominator. The tables of the secondary BSIs and of the
+testing by infection type hold the column for every type, \code{FALSE} for the
+others, and those of the infectious agents detected hold it for the SSI
+columns. The \code{ssi_rate_interval_minimum} of a reference dataset's \code{metadata}
+states the 3 numbers.
 \item \code{sparse_data}, \code{TRUE} below the dataset's sparse-data threshold and for a
 figure without an interval; \code{df_low}, \code{TRUE} below 8 degrees of freedom of
 the design effect; and \code{few_patients}, \code{TRUE} where fewer than 9 patients

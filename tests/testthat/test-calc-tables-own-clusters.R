@@ -59,16 +59,13 @@ test_that("a department's figures cluster in its patients, every table's on the 
 
 # The sparse-data flag of every figure of `tbl`, beside what it tests: each
 # flag's column names it, its effective value and `no_interval` those of the
-# same prefix and suffix. The mean days per exposed patient, the one figure
-# without an interval by rule, tests its effective number alone (§13.1.2).
+# same prefix and suffix.
 sparse_flags <- function(tbl) {
   flags <- grep("sparse_data", names(tbl), value = TRUE)
   lapply(stats::setNames(nm = flags), \(flag) {
     column <- \(name) tbl[[sub("sparse_data", name, flag, fixed = TRUE)]]
-    by_rule <- if ("measure" %in% names(tbl)) tbl$measure == "mean_days"
-      else FALSE
     tibble::tibble(sparse = tbl[[flag]], effective = column("effective_value"),
-                   no_interval = column("no_interval") & !by_rule)
+                   no_interval = column("no_interval"))
   })
 }
 
@@ -100,9 +97,10 @@ test_that("every sparse-data flag of a department's tables tests its stored effe
 test_that("every sparse-data flag of a reference's tables tests the dataset's threshold", {
   # A reference stores no effective value, so the flags show what they test by
   # turning: in every table, a figure clear at the smallest threshold, and none
-  # at a threshold no figure reaches.
+  # at a threshold no figure reaches. 20 departments bring the 100 procedures
+  # below which every rate of surgical site infections is flagged.
   clear_at <- function(threshold)
-    vapply(calculate_interval_tables(calculate_reference_data, 5L,
+    vapply(calculate_interval_tables(calculate_reference_data, 20L,
                                      sparse_threshold = threshold),
            \(tbl) sum(!unlist(dplyr::select(
              tbl, tidyselect::contains("sparse_data"))), na.rm = TRUE),

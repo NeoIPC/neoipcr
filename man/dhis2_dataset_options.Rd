@@ -271,7 +271,9 @@ whole instance, or the \code{IsTestunit} attribute of a department within the
 capture units of the DHIS2 account. The marker answers a record's own
 unit, and a unit in neither source reads \code{FALSE}: also a department that
 the attribute alone flags outside those capture units, which a record read
-through the account's wider search scope can name.}
+through the account's wider search scope can name. A test department of a
+country that \code{country_filter} leaves out stays in as well, with neither a
+country nor a World Bank class.}
 
 \item{include_ineligible_patients}{Include data from patients that don't meet
 the NeoIPC core case eligibility criteria into the dataset. The validation

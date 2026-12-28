@@ -262,7 +262,9 @@
 #'  capture units of the DHIS2 account. The marker answers a record's own
 #'  unit, and a unit in neither source reads `FALSE`: also a department that
 #'  the attribute alone flags outside those capture units, which a record read
-#'  through the account's wider search scope can name.
+#'  through the account's wider search scope can name. A test department of a
+#'  country that `country_filter` leaves out stays in as well, with neither a
+#'  country nor a World Bank class.
 #' @param include_invalid_patients Include data from patient records that
 #'  could have validation errors: `FALSE` (the default) makes the validation
 #'  pass remove each patient an error flags a record of — an error of rules

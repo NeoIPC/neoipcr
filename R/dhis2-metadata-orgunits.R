@@ -355,7 +355,9 @@ read_organisationUnits_departments <- function(x, y, dataset_options) {
         y$.hospitals_internal_map |>
           dplyr::select("orgUnit", "hospital_key"),
         dplyr::join_by("orgUnit")) |>
-      dplyr::select(!c("orgUnit","parent"))
+      # Where the request asks for the parent's id alone, hoisting it has
+      # used the column up.
+      dplyr::select(!tidyselect::any_of(c("orgUnit", "parent")))
   }
 
   cols <- names(x)

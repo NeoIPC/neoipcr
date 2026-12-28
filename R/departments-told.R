@@ -231,7 +231,7 @@
                \(slot) of_entries(slot, units_of(slot))),
     dplyr::filter(
       of_entries(usage, units_of(usage)),
-      .data$set == units_of(usage)(usage_density_access_share_level)),
+      .data$set %in% units_of(usage)(usage_density_aware_share_levels)),
     purrr::map(c(secondary, testing), \(slot) of_entries(slot, infections)),
     purrr::map(unname(resistance),
                \(slot) of_entries(slot, \(row) members(slot, row))),
@@ -270,15 +270,23 @@
       nested(of("events")[!is.na(outer)],
              of("events", outer[!is.na(outer)])))
   })
-  access <- .effect_set(usage, usage_density_access_share_level)
+  aware_shares <- purrr::imap(
+    usage_density_aware_share_levels, function(share, category) {
+      others <- setdiff(usage_density_aware_share_levels, share)
+      dplyr::bind_rows(
+        nested(.effect_set(usage, category), .effect_set(usage, share)),
+        within(.effect_set(usage, c(setdiff(aware_levels, category), others)),
+               .effect_set(usage, share, "rest")),
+        within(units_of(usage)(others), units_of(usage)(share)))
+    }) |>
+    purrr::list_rbind()
   of_tables <- dplyr::bind_rows(
-    # The days of a device are the denominator of its infections, and those of
-    # the Access category the numerator of its share.
+    # The days of a device are the denominator of its infections.
     same(.effect_set(usage, rows_of(devices)),
          units_of(devices)(rows_of(devices))),
-    nested(.effect_set(usage, "a"), access),
-    within(.effect_set(usage, c("w", "r", "nc")),
-           .effect_set(usage, usage_density_access_share_level, "rest")),
+    # The days of an AWaRe category are the numerator of its share and none of
+    # another category's, and all substance-days the denominator of each share.
+    aware_shares,
     # The infections of a type: in the density, among those associated with a
     # device, followed up, and tested.
     nested(.effect_set(density, c("bsi", "hap", "nec")),

@@ -8,6 +8,12 @@ own_engine_cols <- c("effective_value", "ci_df", "no_interval",
                      "few_departments", "sparse_data", "df_low",
                      "few_patients", "n_contributing_patients")
 reference_engine_cols <- setdiff(own_engine_cols, c("effective_value", "ci_df"))
+# Of the tables by infection type, which hold the minimum of an SSI figure's
+# interval (§13.1.4 item 2).
+own_type_engine_cols <- append(own_engine_cols, "below_interval_minimum",
+                               match("few_departments", own_engine_cols))
+reference_type_engine_cols <- setdiff(own_type_engine_cols,
+                                      c("effective_value", "ci_df"))
 
 calc_ds <- make_calc_test_ds()
 
@@ -40,7 +46,10 @@ make_fig_trim_ds <- function(bw, dept = seq_along(bw), ga = NULL, stay = dept) {
       list(n, department_key = dept, birth_weight = bw), ga_arg)),
     enrollments = make_test_enrollments(n,
       patient_keys = seq_len(n), department_key = stay,
-      enrolledAt = rep(as.Date("2024-01-01"), n)))
+      enrolledAt = rep(as.Date("2024-01-01"), n)),
+    events = make_test_events(n, enrollment_keys = seq_len(n),
+      patient_keys = seq_len(n), department_key = stay),
+    admissionData = make_test_admission_data(seq_len(n)))
 }
 
 # The two case-mix figures' builders and the widths of their bins, by the
@@ -249,31 +258,57 @@ test_that("a reference of fewer than 10 records stores the bars of its span like
   }
 })
 
-test_that("a class has no bar in the bins its bounds cut, and its other bars are the overall reference's", {
+test_that("a class shows its own infants in the bins its bounds cut where they pass the department test, and its other bars are the overall reference's", {
   # The classes cut the bins of 500, 1000, and 1500 g, whose records stand on
-  # either side of the bound. Such a bin is the outermost one of its class and
-  # so in an end, which always holds records. Every bin a class prints lies
-  # whole within it.
+  # either side of the bound. Such a bin is the outermost one of its class,
+  # whose bar holds the class's infants alone; every other bin lies whole
+  # within the class.
   bw <- c(400L, 410L, 420L, 480L, 490L, 500L, 510L, 520L, rep(seq(550L, 950L, 50L), 3L),
-          980L, 990L, 995L, 1000L, 1010L, rep(seq(1050L, 1450L, 50L), 3L),
-          1480L, 1490L, 1500L, 1510L, 1600L, 1700L, 1800L)
-  ds <- make_fig_trim_ds(bw, dept = rep_len(1:7, length(bw)))
+          980L, 990L, 995L, 1000L, 1005L, 1010L, 1020L, rep(seq(1050L, 1450L, 50L), 3L),
+          1480L, 1490L, 1495L, 1500L, 1510L, 1600L, 1700L, 1800L)
+  dept <- rep_len(1:7, length(bw))
+  figure_of <- function(ds, bounds) neoipcr:::get_birthweight_figure_data(
+    neoipcr:::.narrow_edition_import(ds, bounds), reference = TRUE)
+  ds <- make_fig_trim_ds(bw, dept = dept)
   overall <- neoipcr:::get_birthweight_figure_data(ds, reference = TRUE)$frequency
   bars <- stats::setNames(overall$n, overall$birth_weight_cat)
   expect_true(all(c("500", "1000", "1500") %in% names(bars)))
-  classes <- list("500–999 g" = c(500L, 999L), "1000–1499 g" = c(1000L, 1499L))
-  for (class in names(classes)) {
-    figure <- neoipcr:::get_birthweight_figure_data(
-      neoipcr:::.narrow_edition_import(ds, neoipcr:::.reference_editions[[class]]),
-      reference = TRUE)
-    bounds <- classes[[class]]
-    whole <- seq(bounds[1L] + 50L, bounds[2L] - 49L, 50L)
-    expect_gt(nrow(figure$frequency), 0L)
-    expect_true(all(figure$frequency$birth_weight_cat %in% whole), label = class)
-    expect_identical(figure$frequency$n,
-                     unname(bars[as.character(figure$frequency$birth_weight_cat)]),
-                     label = class)
+  cut <- list("500–999 g" = c(`500` = 3L, `1000` = 3L),
+              "1000–1499 g" = c(`1000` = 4L, `1500` = 3L))
+  for (class in names(cut)) {
+    figure <- figure_of(ds, neoipcr:::.reference_editions[[class]])
+    shown <- stats::setNames(figure$frequency$n, figure$frequency$birth_weight_cat)
+    ends <- names(cut[[class]])
+    expect_identical(names(shown), as.character(seq(
+      as.numeric(ends[1]), as.numeric(ends[2]), 50)), label = class)
+    expect_identical(shown[ends], cut[[class]], label = class)
+    within <- setdiff(names(shown), ends)
+    expect_identical(shown[within], bars[within], label = class)
+    expect_equal(range(figure$density$birth_weight),
+                 c(figure$scale$min, figure$scale$max), label = class)
   }
+
+  # The class's 3 infants of 975 to 999 g lie in one department: that end takes
+  # in the bin beside it, as an end of the overall report does, and the other
+  # keeps its bar.
+  dept[bw %in% c(980L, 990L, 995L)] <- 1L
+  figure <- figure_of(make_fig_trim_ds(bw, dept = dept),
+                      neoipcr:::.reference_editions[["500–999 g"]])
+  expect_equal(range(figure$frequency$birth_weight_cat), c(500, 900))
+  expect_lt(max(figure$density$birth_weight), figure$scale$max - 50)
+
+  # An end that the range leaves open leaves out its extremes, and so does the
+  # figure of the gestational ages in a class.
+  open <- figure_of(ds, list(birth_weight_to = 999L))
+  expect_equal(max(open$frequency$birth_weight_cat), 1000)
+  expect_gt(min(open$density$birth_weight), open$scale$min)
+  weeks <- neoipcr:::get_gestational_age_figure_data(
+    neoipcr:::.narrow_edition_import(
+      make_fig_trim_ds(rep(seq(550L, 950L, 50L), each = 7L), dept = rep(1:7, 9L),
+                       ga = rep(168L + 7L * (0:8), each = 7L)),
+      neoipcr:::.reference_editions[["500–999 g"]]), reference = TRUE,
+    overall_weeks = 171.5 + 7 * (0:8))
+  expect_equal(range(weeks$frequency$gestational_age_cat), c(178.5, 220.5))
 })
 
 test_that("the figure counts the records it reads, and reads the text when the total is missing", {
@@ -638,6 +673,98 @@ test_that("a reference gestational-age curve is stored only between its trim poi
   expect_lt(min(curve$gestational_age), 241.5)
   expect_lte(max(curve$gestational_age), 262.5)
   expect_gt(max(curve$gestational_age), 255.5)
+})
+
+# A dataset of `counts` infants per completed week, from the week 22 on, each
+# week's in the departments `dept` names, or one in each of the first ones; the
+# birth weights rise with the weeks.
+make_weeks_ds <- function(counts, dept = list()) {
+  weeks <- 21L + seq_along(counts)
+  of <- lapply(seq_along(counts), \(i)
+    dept[[as.character(weeks[i])]] %||% rep_len(1:7, counts[i]))
+  week <- rep(weeks, lengths(of))
+  make_fig_trim_ds(500L + 50L * (week - 22L), dept = unlist(of), ga = week * 7L)
+}
+# The completed weeks whose bars a reference's figure of the gestational ages
+# holds: the overall one's, or a range's within an edition of the import.
+weeks_shown <- function(figure) (figure$frequency$gestational_age_cat - 3.5) / 7
+overall_weeks_figure <- function(ds)
+  neoipcr:::get_gestational_age_figure_data(ds, reference = TRUE)
+range_figure <- function(ds, bounds)
+  neoipcr:::get_gestational_age_figure_data(
+    neoipcr:::.narrow_edition_import(ds, bounds), reference = TRUE,
+    overall_weeks = overall_weeks_figure(ds)$frequency$gestational_age_cat)
+weeks_24_to_27 <- list(gestational_age_from = 24L, gestational_age_to = 27L)
+
+test_that("a range's figure of the gestational ages shows its outermost weeks where the overall report does", {
+  # Of the weeks 22 to 33, the overall report leaves out 22 and 23 together, and
+  # 33. Each other holds an infant in each of 7 departments.
+  ds <- make_weeks_ds(c(1L, 3L, rep(7L, 9L), 3L), dept = list(`33` = 4:6))
+  overall <- overall_weeks_figure(ds)
+  expect_equal(weeks_shown(overall), 24:32)
+  for (bounds in list(24:27, 28:31)) {
+    figure <- range_figure(ds, list(
+      gestational_age_from = min(bounds), gestational_age_to = max(bounds)))
+    expect_equal(weeks_shown(figure), bounds)
+    expect_identical(
+      figure$frequency$n,
+      overall$frequency$n[weeks_shown(overall) %in% bounds])
+    # The curve then runs over the whole axis.
+    expect_equal(range(figure$density$gestational_age),
+                 c(figure$scale$min, figure$scale$max))
+  }
+
+  # The other variable's figure of the range keeps leaving out its ends, as the
+  # overall report's does, and so does the end that a range leaves open.
+  weights <- neoipcr:::get_birthweight_figure_data(
+    neoipcr:::.narrow_edition_import(ds, weeks_24_to_27), reference = TRUE)
+  expect_equal(weights$frequency$birth_weight_cat, c(650, 700))
+  open <- range_figure(ds, list(gestational_age_to = 27L))
+  expect_equal(weeks_shown(open), 24:27)
+  expect_gt(min(open$density$gestational_age), open$scale$min + 7)
+})
+
+test_that("a range's figure leaves out an outermost week that does not pass the department test, or that the overall report leaves out", {
+  # 5 of the 7 infants of the week 27 lie in one department, so that the end
+  # takes in the week 26, as an end of the overall report does.
+  uneven <- make_weeks_ds(c(1L, 3L, rep(7L, 9L), 3L),
+                          dept = list(`27` = c(1, 1, 1, 1, 1, 2, 3), `33` = 4:6))
+  expect_true(27 %in% weeks_shown(overall_weeks_figure(uneven)))
+  figure <- range_figure(uneven, weeks_24_to_27)
+  expect_equal(weeks_shown(figure), 24:25)
+  expect_equal(min(figure$density$gestational_age), figure$scale$min)
+  expect_lt(max(figure$density$gestational_age), figure$scale$max - 7)
+
+  # The week 24 passes by itself, but the overall report leaves it out together
+  # with the two before it.
+  small <- make_weeks_ds(
+    c(1L, 1L, 3L, rep(7L, 9L)),
+    dept = list(`22` = 1, `23` = 1, `24` = 2:4, `27` = c(1, 1, 1, 1, 1, 2, 3)))
+  expect_equal(min(weeks_shown(overall_weeks_figure(small))), 25)
+  expect_equal(weeks_shown(range_figure(small, weeks_24_to_27)), 25)
+
+  # An import with the bounds of its own has no overall report beside it: the
+  # test alone decides.
+  bound <- neoipcr:::get_gestational_age_figure_data(
+    neoipcr:::.narrow_edition_import(small, weeks_24_to_27), reference = TRUE)
+  expect_equal(weeks_shown(bound), 24:25)
+})
+
+test_that("the reference of a gestational-age range takes the weeks that the overall reference shows", {
+  # The infants of the week 24, in 3 departments, pass the department test as
+  # those of the week 27 do, but the overall reference leaves that week out
+  # together with the two infants before it, who lie in 1 other department.
+  week <- c(22L, 23L, rep(24L, 3L), rep(25:33, each = 7L))
+  ds <- make_row_test_ds(
+    c(1L, 1L, 2:4, rep(1:7, 9L)), 500L + 60L * (week - 22L),
+    gest_texts = paste0(week, "+3"))
+  ds$patients$total_gestation_days <- week * 7L + 3L
+  overall <- calculate_reference_data(ds, use_cache = FALSE)$gestational_age_figure
+  range <- calculate_reference_data(
+    ds, edition = "24–27 weeks", use_cache = FALSE)$gestational_age_figure
+  expect_equal(weeks_shown(overall), 25:32)
+  expect_equal(weeks_shown(range), 25:27)
+  expect_identical(range$frequency$n, rep(7L, 3L))
 })
 
 test_that("a department's case-mix curves store their mass per grid point", {
@@ -1231,10 +1358,10 @@ test_that("usage_density_rate_table CVC days match fixture", {
   expect_equal(cvc_row$n, 9L)
 })
 
-test_that("usage_density_rate_table has 14 factor rows", {
+test_that("usage_density_rate_table has 16 factor rows", {
   result <- get_usage_density_rate_table(calc_ds, use_cache = FALSE,
     include_quartiles = FALSE)
-  expect_equal(nrow(result), 14L)
+  expect_equal(nrow(result), 16L)
 })
 
 test_that("the usage density table holds the not-classified factor at 0 with its interval", {
@@ -1536,12 +1663,9 @@ test_that("procedures count for the stay's department, not the recording desk's"
   dept_table <- get_surgery_rate_table(ds, use_cache = FALSE)
   expect_equal(
     dept_table$n_operations[dept_table$pro_cat == "overall"], 1L)
-  ref_table <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
-  expect_equal(
-    ref_table$n_operations[ref_table$pro_cat == "overall"], 1L)
-  ref <- calculate_reference_data(ds, use_cache = FALSE)
-  expect_equal(as.integer(ref$n_surgical_departments), 1L)
-  expect_equal(ref$n_surgical_procedures$total, 1L)
+  own <- calculate_department_data(ds, use_cache = FALSE)
+  expect_equal(as.integer(own$n_surgical_departments), 1L)
+  expect_equal(own$n_surgical_procedures$total, 1L)
   counts <- get_surgery_counts(
     ds, group_cols = "enrollment_department_key", use_cache = FALSE)
   expect_equal(as.integer(counts$enrollment_department_key), 2L)
@@ -1725,11 +1849,10 @@ test_that("patients_exposed_table gives the exposed patients and their mean days
   cvc_days <- result[result$factor == "cvc" & result$measure == "mean_days", ]
   expect_equal(cvc_days$n, 31L)
   expect_equal(cvc_days$pooled, 31 / 7, tolerance = 0.01)
-  # This table gives the mean days no interval: a Poisson interval on the
-  # exposed patients as exposures treats every day of one stay as an
-  # independent event.
+  # From 3 departments the mean has no interval either.
   expect_true(is.na(cvc_days$ci_lower))
   expect_true(is.na(cvc_days$ci_upper))
+  expect_true(cvc_days$few_departments)
 
   hm <- result[result$factor == "human_milk" & result$measure == "patients_exposed", ]
   hm_days <- result[result$factor == "human_milk" & result$measure == "mean_days", ]
@@ -1738,6 +1861,73 @@ test_that("patients_exposed_table gives the exposed patients and their mean days
   expect_true(hm$few_departments)
   expect_equal(hm_days$n, 55L)
   expect_equal(hm_days$pooled, 55 / 8, tolerance = 0.01)
+})
+
+# The CVC's row of mean days, over patients whose CVC-days `days` holds, a vector
+# for each department.
+mean_cvc_days <- function(days, reference) {
+  table <- get_patients_exposed_table(
+    make_clustered_calc_test_ds(tibble::tibble(
+      patient_key = seq_along(unlist(days)),
+      department_key = rep(seq_along(days), lengths(days)),
+      patient_days = 40L, cvc_days = as.integer(unlist(days)))),
+    use_cache = FALSE, include_quartiles = reference)
+  table[table$factor == "cvc" & table$measure == "mean_days", ]
+}
+
+test_that("a department's mean days have the gamma interval on effective counts, its exposed patients the clusters", {
+  # The limits are worked out in matrices by the 7 steps of §13.1.4, apart from
+  # the package. A patient without a CVC-day is no exposed one.
+  days <- c(1, 2, 2, 3, 4, 5, 6, 8, 10, 13, 20, 34)
+  row <- mean_cvc_days(list(c(days, 0, 0)), reference = FALSE)
+  # The upper limit rests on the design effect that it has there: 24.08 in place
+  # of the 12.89 of the figure, whose limit of 17.47 is 1.94 times the mean.
+  expect_equal(c(row$pooled, row$ci_lower, row$ci_upper),
+               c(9, 3.976326, 21.952082), tolerance = 1e-6)
+  # The flag rests on the number of exposed patients, 12, as without an interval.
+  expect_equal(row$effective_value, 12)
+  expect_identical(
+    unlist(row[c("no_interval", "sparse_data", "df_low", "few_patients")], use.names = FALSE),
+    c(FALSE, TRUE, FALSE, FALSE))
+
+  # 4 patients leave 3 degrees of freedom: the larger of their own effect and of
+  # that of an effective count equal to their number. The own one is larger
+  # here, and its lower limit, 0.62, stands at the least mean there can be, 1.
+  # Its part above 1 doubles at the upper limit, no more.
+  row <- mean_cvc_days(list(c(2, 3, 5, 14)), reference = FALSE)
+  expect_equal(c(row$ci_lower, row$ci_upper), c(1, 34.737217), tolerance = 1e-6)
+  expect_true(row$df_low)
+  expect_true(row$few_patients)
+  # 4 alike patients: the effective count of 4.
+  row <- mean_cvc_days(list(c(6, 6, 6, 6)), reference = FALSE)
+  expect_equal(c(row$ci_lower, row$ci_upper), c(1.634798, 20.657088), tolerance = 1e-6)
+  # 1 patient, an effective count of 1.
+  row <- mean_cvc_days(list(7), reference = FALSE)
+  expect_equal(c(row$ci_lower, row$ci_upper), c(1, 61.694322), tolerance = 1e-6)
+})
+
+test_that("the pooled mean days have the gamma interval on effective counts, the departments the clusters", {
+  days <- list(c(1, 4, 7), c(2, 2, 9, 11), c(3, 5), c(1, 1, 2, 6, 20), c(8, 12), c(5, 5, 6))
+  row <- mean_cvc_days(days, reference = TRUE)
+  expect_equal(row$pooled, 110 / 19)
+  # 4.23 and 7.94, rounded outwards as a reference stores them.
+  expect_equal(c(row$ci_lower, row$ci_upper), c(4.2, 8))
+  expect_false(row$no_interval)
+  # 3.9 degrees of freedom.
+  expect_true(row$df_low)
+  # Fewer than 5 departments leave no interval, and say so.
+  row <- mean_cvc_days(days[1:4], reference = TRUE)
+  expect_true(all(is.na(c(row$ci_lower, row$ci_upper))))
+  expect_identical(unlist(row[c("no_interval", "few_departments", "sparse_data", "df_low")],
+                          use.names = FALSE), c(TRUE, TRUE, TRUE, FALSE))
+  # The sparse-data flag rests on the effective number of exposed patients and
+  # not on that of their days: 8 patients in 8 departments have far more than 16
+  # days, and 64 of them alike in their days are enough.
+  row <- mean_cvc_days(as.list(rep(c(10, 12), 4L)), reference = TRUE)
+  expect_false(row$no_interval)
+  expect_true(row$sparse_data)
+  row <- mean_cvc_days(rep(list(rep(c(10, 12), 4L)), 8L), reference = TRUE)
+  expect_false(row$sparse_data)
 })
 
 test_that("the exposed patients' share rests on the departments' clustering, and counts a patient of two departments once", {
@@ -1873,13 +2063,12 @@ test_that("patients_exposed_table gives the departments' quartiles where 15 ente
                       result$measure == "mean_days", ]
   expect_equal(hm_mean$quartile_departments, 15L)
   expect_equal(c(hm_mean$q1, hm_mean$q2, hm_mean$q3), c(2, 3, 4))
-  # The mean days' pooled figure carries no interval over the exposed patients
-  # as exposures (§13.1.2); their quartiles carry the order-statistic intervals
-  # §13.1.4 gives, which count each department's mean once. Of 15 means, the
-  # first quartile's upper limit and the third's lower one are the 8th lowest,
-  # 3, and the median's limits the 4th and the 12th, 2 and 4; the first
-  # quartile's lower end and the third's upper one are open.
-  expect_true(is.na(hm_mean$ci_lower))
+  # The pooled mean's gamma interval, 2.268 to 4.004, stands beside the quartiles'
+  # order-statistic intervals of §13.1.4, which count each department's mean
+  # once. Of 15 means, the first quartile's upper limit and the third's lower
+  # one are the 8th lowest, 3, and the median's limits the 4th and the 12th, 2
+  # and 4; the first quartile's lower end and the third's upper one are open.
+  expect_equal(c(hm_mean$ci_lower, hm_mean$ci_upper), c(2.2, 4.1))
   expect_identical(is.na(hm_mean$q1_ci_lower), hm_mean$q1_ci_lower_open)
   expect_equal(hm_mean$q1_ci_upper, 3)
   expect_false(hm_mean$q2_ci_lower_open)
@@ -1957,13 +2146,15 @@ test_that("exposed mean days over equal exposure stand at the design effect's co
     make_exposure_mean_equal_test_ds(), use_cache = FALSE)
   mean_days <- result[result$factor == "cvc" &
                         result$measure == "mean_days", ]
-  # Every exposed patient shares four days, so the design effect is 1 on no
-  # degrees of freedom: the effective number is the twenty exposed patients,
-  # and the figure prints without an interval but is not sparse.
+  # Every exposed patient shares four days, so the design effect of the patients
+  # is 1: the effective number is the twenty exposed patients, and the figure is
+  # not sparse. Its interval, 2.86 to 5.60, takes the design effect of the days,
+  # 1 widened for the 4 degrees of freedom of the 5 departments, and at the upper
+  # limit the one that it has there.
   expect_equal(mean_days$pooled, 4)
-  expect_equal(mean_days$ci_lower, NA_real_)
-  expect_equal(mean_days$ci_upper, NA_real_)
-  expect_true(mean_days$no_interval)
+  expect_equal(c(mean_days$ci_lower, mean_days$ci_upper), c(2.8, 5.6))
+  expect_false(mean_days$no_interval)
+  expect_true(mean_days$df_low)
   expect_false(mean_days$sparse_data)
   # A threshold above the twenty flags it: the flag tests that number.
   ds <- make_exposure_mean_equal_test_ds()
@@ -2005,8 +2196,9 @@ test_that("exposed mean days across differing department means flag on the effec
   # departments' far-apart means divide them below it: the flag rides the
   # effective number, not the raw count.
   expect_equal(share$n, 20L)
-  expect_true(mean_days$no_interval)
-  expect_equal(mean_days$ci_lower, NA_real_)
+  # The interval is wide: 0.70, below the least mean there can be, to 38.69.
+  expect_false(mean_days$no_interval)
+  expect_equal(c(mean_days$ci_lower, mean_days$ci_upper), c(1, 39))
   expect_gt(design$effect, 2)
   expect_true(mean_days$sparse_data)
   expect_true(mean_days$df_low)
@@ -2041,9 +2233,10 @@ test_that("a department's own exposed mean days flag on its count of exposed pat
     include_quartiles = FALSE)
   mean_days <- result[result$factor == "cvc" &
                         result$measure == "mean_days", ]
-  # The department's own mean takes its seven exposed patients as its effective
-  # number with no design effect, below the threshold and below nine.
-  expect_true(mean_days$no_interval)
+  # The flag of the department's own mean tests its seven exposed patients with
+  # no design effect, below the threshold and below nine, though its interval
+  # rests on its days over one.
+  expect_false(mean_days$no_interval)
   expect_equal(mean_days$effective_value, 7)
   expect_true(mean_days$sparse_data)
   expect_true(mean_days$few_patients)
@@ -2214,7 +2407,8 @@ test_that("secondary_bsi_rate_table has 3 types, all zero", {
 # --- Reference surgery rate table ---
 
 test_that("get_ref_surgery_rate_table returns tibble with quartile columns", {
-  result <- get_ref_surgery_rate_table(calc_ds, use_cache = FALSE)
+  result <- get_ref_surgery_rate_table(
+    make_ssi_min_ds(rep("PAM.MK.AA", 3L), 1:3), use_cache = FALSE)
   expect_s3_class(result, "tbl_df")
   expect_true(all(c("pro_cat", "n_patients", "n_patients_operated",
     "n_operations", "pooled_share", "pooled_operations",
@@ -2224,7 +2418,7 @@ test_that("get_ref_surgery_rate_table returns tibble with quartile columns", {
   # Same base data as surgery_rate_table: the nine standing rows.
   expect_equal(nrow(result), 9L)
   overall <- result[result$pro_cat == "overall", ]
-  expect_equal(overall$n_operations, 1L)
+  expect_equal(overall$n_operations, 3L)
   # No department reaches the five-patient entry → both quartile families
   # stand dropped
   expect_true(is.na(overall$q1_share))
@@ -3042,10 +3236,10 @@ test_that("the reference per-type table gives each share the departments' quarti
   expect_equal(
     names(r),
     c("inf", "n", "tested", "pooled", "ci_lower", "ci_upper",
-      reference_engine_cols,
+      reference_type_engine_cols,
       neoipcr:::department_quartile_cols,
       "total", "tested_pooled", "tested_ci_lower", "tested_ci_upper",
-      paste0("tested_", reference_engine_cols),
+      paste0("tested_", reference_type_engine_cols),
       paste0("tested_", neoipcr:::department_quartile_cols)))
   hap <- r[r$inf == "hap", ]
   expect_equal(c(hap$n, hap$tested, hap$total), c(120L, 222L, 312L))
@@ -3079,8 +3273,8 @@ test_that("the reference per-type table gives each share the departments' quarti
   limits <- function(y, w) {
     de <- neoipcr:::.design_effect(y, w, family = "binomial")
     expect_gt(sum(w) / de$effect, 16)
-    ci <- neoipcr:::.clopper_pearson_ci(sum(y) / de$effect, sum(w) / de$effect,
-                                        scale = 100)
+    ci <- neoipcr:::.pooled_limits(sum(y), sum(w), de$effect, "binomial",
+                                   multiplier = 100)
     c(floor(ci$lower * 10), ceiling(ci$upper * 10)) / 10
   }
   expect_equal(c(hap$ci_lower, hap$ci_upper),
@@ -3327,6 +3521,16 @@ test_that("the Total counts every infectious agent once per infection, those out
     # "Not listed", "Unidentifiable", and the code the list lacks, which no
     # row counts.
     expect_equal(total$n_total_only, 3L)
+    # Every other row's share is over the 12 infections with an infectious
+    # agent in the tree.
+    expect_true(all(r$total[-1] == 12L))
+    expect_true(all(is.na(r$n_total_only[-1])))
+    if (rows == "ontology") {
+      # The table over the full ontology has no columns by infection type.
+      expect_false(any(grepl("_(bsi|hap|nec|ssi)$", names(r))))
+      next
+    }
+    expect_true(all(r$total_bsi[-1] == 7L))
     # Per type, infectious agents per 100 confirmed infections of the type.
     expect_equal(
       unlist(total[c("n_bsi", "n_hap", "n_nec", "n_ssi")], use.names = FALSE),
@@ -3341,30 +3545,8 @@ test_that("the Total counts every infectious agent once per infection, those out
     expect_equal(total$ci_upper_hap, ci$ci_upper)
     expect_equal(total$ci_lower_hap, 100)
     expect_equal(total$n_contributing_patients_hap, 1L)
-    # Every other row's share is over the 12 infections with an infectious
-    # agent in the tree.
-    expect_true(all(r$total[-1] == 12L))
-    expect_true(all(r$total_bsi[-1] == 7L))
-    expect_true(all(is.na(r$n_total_only[-1])))
   }
 })
-
-# `ds` with the data elements of the forms' slots for infectious agents in its
-# metadata, as an import has them: 3 for a primary sepsis/BSI, 3 for the
-# secondary BSI of a NEC, and 3 of each kind for a pneumonia and an SSI. A slot's
-# resistance and name are data elements of their own and no slots, and a data
-# element that stands twice is one slot.
-with_agent_slots <- function(ds) {
-  slots <- c(paste0(c("BSI", "HAP", "SSI"), "_PATHOGEN"),
-             paste0(c("HAP", "NEC", "SSI"), "_SEC_BSI_PATHOGEN"))
-  codes <- c(paste0("NEOIPC_", rep(slots, each = 3L), "_", 1:3),
-             "NEOIPC_BSI_PATHOGEN_1_MRSA", "NEOIPC_SSI_PATHOGEN_2_NAME",
-             "NEOIPC_BSI_DEV_ASS")
-  ds$metadata$dataElements <- tibble::tibble(
-    dataElement = as.character(seq_along(codes)), code = codes)[
-      c(seq_along(codes), 1L), ]
-  neoipcr:::new_cache(ds)
-}
 
 test_that("a department's Total ends at the most infectious agents that a form can name", {
   # Two patients with one infection of each type each, one infectious agent in
@@ -3389,6 +3571,12 @@ test_that("a department's Total ends at the most infectious agents that a form c
       x, use_cache = FALSE, include_quartiles = FALSE, rows = rows)
     uncut <- of(ds)
     cut <- of(with_agent_slots(ds))
+    if (rows == "ontology") {
+      # Without columns by infection type, the limit over all types alone.
+      expect_equal(cut$ci_upper[[1L]], 600)
+      expect_equal(cut[-1L, ], uncut[-1L, ])
+      next
+    }
     expect_equal(unlist(cut[1L, names(most)]), most)
     # Without the forms' data elements, no most is known and none is taken.
     expect_equal(uncut$total_ssi[[1L]], 2L)
@@ -3412,7 +3600,7 @@ test_that("a department's Total ends at the most infectious agents that a form c
   }
 })
 
-test_that("a reference's Total ends there too in every column, and keeps a limit below", {
+test_that("a reference's Total ends there too in the column of every type, and keeps a limit below", {
   total_row <- function(ds) get_infectious_agent_detection_rate_per_agent_table(
     ds, use_cache = FALSE)[1L, ]
   # In each of 5 departments, `each` infections of every one of `types`, naming
@@ -3438,8 +3626,10 @@ test_that("a reference's Total ends there too in every column, and keeps a limit
   every_type <- records(c("bsi", "hap", "nec", "ssi"))
   uncut <- total_row(every_type)
   cut <- total_row(with_agent_slots(every_type))
-  most <- c(ci_upper_bsi = 300, ci_upper_hap = 600, ci_upper_nec = 300,
-            ci_upper_ssi = 600)
+  # The SSIs, of which an interval needs more, have a test of their own
+  # (test-calc-tables-ssi-figures.R).
+  most <- c(ci_upper_bsi = 300, ci_upper_hap = 600, ci_upper_nec = 300)
+  expect_true(uncut$below_interval_minimum_ssi)
   expect_true(all(unlist(uncut[names(most)]) > most))
   expect_equal(unlist(cut[names(most)]), most)
   # With every slot of a sepsis filled, the figure reaches its limit.
@@ -3572,10 +3762,6 @@ test_that("over the full ontology, every level of a path has a row, with a resid
   # Synonyms count as their concept: form 10's two codes give one infection
   # with one species, Simplexvirus humanalpha1, keyed by its IctvId.
   expect_equal(r$n[r$node_id %in% "ICTV|19710176"], 1L)
-  # The type columns of the genus: sepsis 1, 2, and 14.
-  expect_equal(r$n_bsi[staphylococcus], 3L)
-  expect_equal(r$pooled_bsi[staphylococcus], 3 / 7 * 100)
-  expect_equal(r$n_hap[staphylococcus], 0L)
   # No summary block over the full ontology.
   expect_false(any(grepl("^(gram_reaction|oxygen_requirement)\\|",
                          r$node_id)))
@@ -3762,9 +3948,9 @@ test_that("the per-type table counts the golden infections positive within each 
   expect_equal(
     names(r),
     c("inf", "n", "tested", "pooled", "ci_lower", "ci_upper",
-      own_engine_cols,
+      own_type_engine_cols,
       "total", "tested_pooled", "tested_ci_lower", "tested_ci_upper",
-      paste0("tested_", own_engine_cols)))
+      paste0("tested_", own_type_engine_cols)))
   expect_equal(as.character(r$inf), c("bsi", "hap", "ssi"))
   # Sepsis 16 and 17 are in the sepsis denominators but not positive; NECs 7
   # and 8 have no row.
@@ -4039,26 +4225,27 @@ test_that("a resistance block's Total counts as its own an infection whose depar
   # rows of the block above it; and Escherichia coli (1807) without a 3GCR
   # result, which takes the department out of every row of the block, each
   # holding E. coli. Department 2: E. coli, not 3GCR resistant. So the Total
-  # counts department 1's infection, which no row counts.
-  ds <- make_sepsis_findings_test_ds(tibble::tribble(
+  # counts department 1's infection, which no row counts. Both departments stand
+  # 3 times, since a reference shows a row from 3 departments on.
+  ds <- repeat_departments(make_sepsis_findings_test_ds(tibble::tribble(
     ~form, ~pathogen_key, ~`3gcr`,
        1L,            0L,    "no",
        2L,          934L,   "yes",
        3L,         1807L,      NA,
        4L,         1807L,    "no"),
-    department_key = c(1L, 1L, 1L, 2L))
+    department_key = c(1L, 1L, 1L, 2L)))
   for (rows in c("groups", "ontology")) {
     r <- get_abr_infection_rate_table(ds, use_cache = FALSE, rows = rows)
     gcr <- r[r$abr == "3gcr", ]
     total <- gcr[gcr$group == "Total", ]
     expect_equal(
       c(total$n, total$total, total$quartile_departments, total$n_total_only),
-      c(1L, 200L, 2L, 1L), info = rows)
+      c(3L, 600L, 6L, 3L), info = rows)
     node_rows <- gcr[gcr$group != "Total", ]
     expect_gt(nrow(node_rows), 0L)
     expect_true(all(node_rows$n == 0L), info = rows)
-    expect_true(all(node_rows$total == 100L), info = rows)
-    expect_true(all(node_rows$quartile_departments == 1L), info = rows)
+    expect_true(all(node_rows$total == 300L), info = rows)
+    expect_true(all(node_rows$quartile_departments == 3L), info = rows)
   }
 
   # Department 1: Candida albicans (2273), recorded MRSA resistant, which no
@@ -4066,18 +4253,18 @@ test_that("a resistance block's Total counts as its own an infection whose depar
   # takes the department out of the MRSA Total. Department 2: S. aureus, not
   # MRSA resistant. The Total leaves department 1's infection out of its count
   # of its own as well.
-  ds <- make_sepsis_findings_test_ds(tibble::tribble(
+  ds <- repeat_departments(make_sepsis_findings_test_ds(tibble::tribble(
     ~form, ~pathogen_key, ~mrsa,
        1L,         2273L, "yes",
        2L,          934L,    NA,
        3L,          934L,  "no"),
-    department_key = c(1L, 1L, 2L))
+    department_key = c(1L, 1L, 2L)))
   for (rows in c("groups", "ontology")) {
     r <- get_abr_infection_rate_table(ds, use_cache = FALSE, rows = rows)
     total <- r[r$abr == "mrsa" & r$group == "Total", ]
     expect_equal(
       c(total$n, total$total, total$quartile_departments, total$n_total_only),
-      c(0L, 100L, 1L, 0L), info = rows)
+      c(0L, 300L, 3L, 0L), info = rows)
   }
 })
 
@@ -4217,7 +4404,8 @@ test_that("the completeness of antimicrobial susceptibility testing counts each 
   expect_equal(
     names(r),
     c("abr", "cond", "n", "total", "pooled", "ci_lower", "ci_upper",
-      reference_engine_cols, neoipcr:::department_quartile_cols))
+      reference_engine_cols, neoipcr:::department_quartile_cols,
+      "resistant_in_few_departments"))
   expect_s3_class(r, "neoipcr_tbl_rtr_ref")
 })
 
@@ -4269,31 +4457,32 @@ test_that("a department leaves a density row's quartiles and pooled figures by i
   #      (390), 3GCR blank;
   #   2. E. coli, 3GCR not resistant;
   #   3. "Not listed" (0), 3GCR blank, its only detection.
-  ds <- make_sepsis_findings_test_ds(
+  # Each stands 3 times, since a reference shows a row from 3 departments on.
+  ds <- repeat_departments(make_sepsis_findings_test_ds(
     tibble::tribble(
       ~form, ~pathogen_key, ~`3gcr`,
          1L,         1807L,   "yes",
          2L,          390L,      NA,
          3L,         1807L,    "no",
          4L,            0L,      NA),
-    department_key = c(1L, 1L, 2L, 3L))
+    department_key = c(1L, 1L, 2L, 3L)))
   r <- get_abr_infection_rate_table(ds, use_cache = FALSE, rows = "ontology")
   row <- function(group) r[r$abr == "3gcr" & r$group == group, ]
   figures <- function(row) c(row$n, row$total, row$quartile_departments)
 
   # Department 1 tested its E. coli, so it enters E. coli's rows and their
   # parents; department 3 has no E. coli and enters at 0.
-  expect_equal(figures(row("Escherichia coli")), c(1L, 300L, 3L))
-  expect_equal(figures(row("Enterobacterales")), c(1L, 300L, 3L))
+  expect_equal(figures(row("Escherichia coli")), c(3L, 900L, 9L))
+  expect_equal(figures(row("Enterobacterales")), c(3L, 900L, 9L))
   # Department 1 tested none of its K. pneumoniae, so it leaves the rows of
   # Klebsiella, quartiles and pooled density alike, which departments 2 and 3,
   # without K. pneumoniae, enter at 0.
-  ci <- neoipcr:::.wired_rate_figure(c(0, 0), c(100, 100), multiplier = 1000,
+  ci <- neoipcr:::.wired_rate_figure(rep(0, 6), rep(100, 6), multiplier = 1000,
                             role = "reference", family = "poisson",
                             basis = "count")
   for (group in c("Klebsiella", "Klebsiella pneumoniae")) {
     k <- row(group)
-    expect_equal(figures(k), c(0L, 200L, 2L), info = group)
+    expect_equal(figures(k), c(0L, 600L, 6L), info = group)
     expect_equal(k$pooled, 0, info = group)
     expect_equal(c(k$ci_lower, k$ci_upper),
                  c(ci$ci_lower, ci$ci_upper), info = group)
@@ -4301,13 +4490,13 @@ test_that("a department leaves a density row's quartiles and pooled figures by i
   # The Total tests all of a department's detections to which 3GCR applies:
   # department 3's "Not listed" has no result, so it leaves the Total, and
   # only the Total.
-  expect_equal(figures(row("Total")), c(1L, 200L, 2L))
+  expect_equal(figures(row("Total")), c(3L, 600L, 6L))
 
   r <- get_abr_infection_rate_table(ds, use_cache = FALSE, rows = "groups")
   gcr <- r[r$abr == "3gcr", ]
-  expect_equal(figures(gcr[gcr$group == "Total", ]), c(1L, 200L, 2L))
+  expect_equal(figures(gcr[gcr$group == "Total", ]), c(3L, 600L, 6L))
   expect_equal(figures(gcr[gcr$group == "Enterobacterales", ]),
-               c(1L, 300L, 3L))
+               c(3L, 900L, 9L))
 })
 
 test_that("the resistance rates per infectious agent and the testing's completeness take the departments with 5 infections or detections in a row's denominator", {
@@ -5672,10 +5861,11 @@ test_that("the device-associated reference figures come from the wired engine, d
   row <- ref[ref$dev == "cvc", ]
   expect_equal(row$pooled, 30)
   de <- neoipcr:::.design_effect(1:5, rep(100, 5), family = "poisson")
-  ci <- neoipcr:::.gamma_rate_ci(15 / de$effect, 500 / de$effect,
+  ci <- neoipcr:::.pooled_limits(15, 500, de$effect, "poisson",
                                  multiplier = 1000)
+  # The upper limit has 2 digits from 5 departments.
   expect_equal(c(row$ci_lower, row$ci_upper),
-               c(floor(ci$lower * 10), ceiling(ci$upper * 10)) / 10)
+               c(floor(ci$lower * 10) / 10, ceiling(ci$upper)))
   expect_false(row$no_interval)
   pvc <- ref[ref$dev == "pvc", ]
   expect_true(pvc$no_interval)
@@ -6084,7 +6274,7 @@ test_that("the utilization table marks a substance of no AWaRe category, and its
 
 test_that("the secondary-BSI quartiles take each row's followed-up infections as denominator and count", {
   # Each of these seven departments stands three times: five of 7 followed-up
-  # SSIs each, 2 with a secondary BSI, save that department 3 has 8;
+  # NECs each, 2 with a secondary BSI, save that department 3 has 8;
   # department 6 has 2, none followed up, below the minimum either way;
   # department 7 has 6, none followed up, which the followed-up denominator
   # keeps out. Were the infections the minimum and the share's denominator,
@@ -6104,7 +6294,7 @@ test_that("the secondary-BSI quartiles take each row's followed-up infections as
             rep(6L, 2), rep(7L, 6))
   ds <- make_infection_calc_test_ds(
     forms = tibble::tibble(
-      event_type_key = rep("ssi", length(dept)),
+      event_type_key = rep("nec", length(dept)),
       department_key = dept,
       sec_bsi = sec),
     findings = tibble::tibble(
@@ -6116,21 +6306,21 @@ test_that("the secondary-BSI quartiles take each row's followed-up infections as
   ds <- repeat_departments(ds)
 
   r <- get_secondary_bsi_rate_table(ds, use_cache = FALSE)
-  ssi <- r[r$event_type_key == "ssi", ]
+  nec <- r[r$event_type_key == "nec", ]
   # 30 secondary BSIs of the 108 followed-up infections, department 6's and
   # 7's unfollowed-up ones excluded from both sides of the rate.
-  expect_equal(ssi$n, 30L)
-  expect_equal(ssi$followup_n, 108L)
-  expect_equal(ssi$pooled, 10 / 36 * 100)
-  expect_equal(ssi$quartile_departments, 15L)
-  expect_equal(ssi$q1, round(2 / 7 * 100, 1))
-  expect_equal(ssi$q2, round(2 / 7 * 100, 1))
-  expect_equal(ssi$q3, round(2 / 7 * 100, 1))
+  expect_equal(nec$n, 30L)
+  expect_equal(nec$followup_n, 108L)
+  expect_equal(nec$pooled, 10 / 36 * 100)
+  expect_equal(nec$quartile_departments, 15L)
+  expect_equal(nec$q1, round(2 / 7 * 100, 1))
+  expect_equal(nec$q2, round(2 / 7 * 100, 1))
+  expect_equal(nec$q3, round(2 / 7 * 100, 1))
   # Fifteen departments are too few to bound the lower quartile from below:
   # its lower limit prints open with its flag, as the order statistic would
   # rest on the lowest share alone there.
-  expect_true(is.na(ssi$q1_ci_lower))
-  expect_true(ssi$q1_ci_lower_open)
+  expect_true(is.na(nec$q1_ci_lower))
+  expect_true(nec$q1_ci_lower_open)
 })
 
 test_that("the usage-density table gives the not-classified category its own row", {
@@ -6385,21 +6575,22 @@ test_that("on a stay split across departments, the departments' days sum to the 
   derived_days <- c(
     cvc = 3L, pvc = 2L, vs = 2L, inv = 1L, niv = 1L, ab = 5L,
     a = 3L, w = 0L, r = 0L, nc = 0L,
-    access_share = 3L,
+    access_share = 3L, watch_share = 0L, reserve_share = 0L,
     human_milk = 8L, probiotic = 6L, kangaroo_care = 4L)
   expect_equal(as.character(udr$factor), names(derived_days))
   expect_equal(udr$n, as.integer(derived_days))
   # The Access share counts its 3 Access days over the stay's 3 substance-
-  # days: 100 per cent, and no interval at 100 per cent. Its 3 substance-days
-  # fall below the 50 the row's quartiles ask for, so the department enters
-  # none of them, while it enters every row over patient-days.
+  # days: 100 per cent, and no interval at 100 per cent. The 3 substance-days
+  # fall below the 50 the quartiles of the shares ask for, so the department
+  # enters none of them, while it enters every row over patient-days.
+  shares <- c("access_share", "watch_share", "reserve_share")
+  over_days <- !udr$factor %in% shares
   expect_equal(
-    udr$pooled[udr$factor != "access_share"],
-    as.numeric(derived_days[names(derived_days) != "access_share"]))
-  expect_equal(udr$pooled[udr$factor == "access_share"], 100)
-  expect_equal(
-    udr$quartile_departments[udr$factor != "access_share"], rep(1L, 13L))
-  expect_equal(udr$quartile_departments[udr$factor == "access_share"], 0L)
+    udr$pooled[over_days],
+    as.numeric(derived_days[!names(derived_days) %in% shares]))
+  expect_equal(udr$pooled[!over_days], c(100, 0, 0))
+  expect_equal(udr$quartile_departments[over_days], rep(1L, 13L))
+  expect_equal(udr$quartile_departments[!over_days], rep(0L, 3L))
   expect_true(all(is.na(udr$q1)))
 
   # Antibiotic utilization: the substance row and the group row of no
@@ -6594,9 +6785,9 @@ test_that("the utilization table gives the departments' quartiles of the share w
   expect_equal(group$ci_lower_share, floor(
     stats::qbeta(0.025, 3 / effect$effect,
                  90 / effect$effect - 3 / effect$effect + 1) * 1000) / 10)
-  expect_equal(group$ci_upper_share, ceiling(
-    stats::qbeta(0.975, 3 / effect$effect + 1,
-                 90 / effect$effect - 3 / effect$effect) * 1000) / 10)
+  limits <- neoipcr:::.pooled_limits(3, 90, effect$effect, "binomial",
+                                     multiplier = 100)
+  expect_equal(group$ci_upper_share, ceiling(limits$upper * 10) / 10)
 })
 
 test_that("the share's zero note rides the order-statistic interval on a row whose first quartile stands at 0", {
@@ -7045,10 +7236,11 @@ test_that("the usage-density table gives the reference Access share no interval 
   t <- get_usage_density_rate_table(ds, use_cache = FALSE)
   row <- t[t$factor == "access_share", ]
   expect_equal(nrow(row), 1L)
-  # The row stands after Not classified, beside the categories whose days it
-  # divides.
-  expect_equal(as.character(t$factor)[t$factor %in% c("nc", "access_share")],
-               c("nc", "access_share"))
+  # The shares stand after Not classified, beside the categories whose days they
+  # divide.
+  expect_equal(
+    as.character(t$factor)[match("nc", t$factor) + 0:3],
+    c("nc", "access_share", "watch_share", "reserve_share"))
   expect_equal(row$n, 20L)
   expect_equal(row$pooled, 20)
   expect_true(is.na(row$ci_lower))
@@ -7188,8 +7380,60 @@ test_that("the Access share's quartiles take each department's own substance-day
   expect_false(row$sparse_data)
   expect_equal(row$ci_lower, floor(
     stats::qbeta(0.025, effective, whole - effective + 1) * 1000) / 10)
-  expect_equal(row$ci_upper, ceiling(
-    stats::qbeta(0.975, effective + 1, whole - effective) * 1000) / 10)
+  limits <- neoipcr:::.pooled_limits(450, 1920, effect$effect, "binomial",
+                                     multiplier = 100)
+  expect_equal(row$ci_upper, ceiling(limits$upper * 10) / 10)
+})
+
+test_that("the Watch and the Reserve share follow the Access share's rules, each over the days of its own category", {
+  # The 21 departments of the test above: 18 with 100 substance-days, 15 of them
+  # with 20 days of the category and 3 with 40, and 3 with only 40, 10 of them
+  # the category's. Whichever category that is, its share is the same row, and
+  # the other 2 shares stand at 0 over the same substance-days.
+  usage_of <- function(code)
+    get_usage_density_rate_table(
+      repeat_departments(make_patient_entry_test_ds(
+        n_dep = 7L, patients_per_department = 1L, stay_days = 100L,
+        entries = tibble::tibble(
+          patient_key = rep(1:7, each = 2L),
+          substance_code = rep(c(code, "J01CF04"), 7L),
+          days = c(rep(c(20L, 80L), 5L), 40L, 60L, 10L, 30L)))),
+      use_cache = FALSE)
+  codes <- c(access_share = "J01CA04", watch_share = "J01XA02",
+             reserve_share = "J01XA03")
+  rows <- lapply(codes, \(code) {
+    t <- usage_of(code)
+    lapply(rlang::set_names(names(codes)),
+           \(share) dplyr::select(t[t$factor == share, ], !"factor"))
+  })
+  access <- rows$access_share$access_share
+  expect_equal(access$pooled, 150 / 640 * 100)
+  expect_false(is.na(access$ci_lower))
+  expect_identical(access$quartile_departments, 18L)
+  for (share in names(codes)) {
+    expect_identical(rows[[share]][[share]], access, label = share)
+    for (other in setdiff(names(codes), share)) {
+      none <- rows[[share]][[other]]
+      expect_identical(none$n, 0L, label = paste(other, "beside", share))
+      expect_equal(none$pooled, 0)
+      expect_true(none$no_interval)
+      expect_identical(none$quartile_departments, 18L)
+      expect_true(is.na(none$q1))
+    }
+  }
+
+  # With days of every category, the shares divide the same 100 substance-days.
+  mixed <- get_usage_density_rate_table(
+    make_patient_entry_test_ds(
+      n_dep = 1L, patients_per_department = 1L, stay_days = 100L,
+      entries = tibble::tibble(
+        patient_key = 1L, substance_code = c(codes, "J01CF04"),
+        days = c(20L, 35L, 5L, 40L))),
+    use_cache = FALSE)
+  shares <- mixed[mixed$factor %in% names(codes), ]
+  expect_equal(as.character(shares$factor), names(codes))
+  expect_identical(shares$n, c(20L, 35L, 5L))
+  expect_equal(shares$pooled, c(20, 35, 5))
 })
 
 test_that("a sparse Access share stores its limits in whole percents", {

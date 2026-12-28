@@ -240,7 +240,7 @@
   # bounds. The gates are the import's own, so a summary its options left
   # 0×0 stays 0×0 here.
   if (.validation_pass_runs(opts))
-    out$validationSummary <- .recount_validation_summary(x, opts)
+    out$validationSummary <- .recount_validation_summary(x, opts, out)
   if (.reconciliation_runs(opts))
     out$reconciliationSummary <- .reconciliation_summary(
       x$reconciliationLog, out)
@@ -252,8 +252,10 @@
 # the findings an import at those bounds would record, and the membership
 # is the same judgment the bounded import makes at the read — it is taken
 # from the class values the import kept, which hold the removed patients
-# the public tables no longer show.
-.recount_validation_summary <- function(x, opts) {
+# the public tables no longer show. What the pass took out of the dataset with
+# each of them stands in the numbers the import kept, and what the exempted and
+# warned records left in it is asked of `narrowed`, the dataset of the part.
+.recount_validation_summary <- function(x, opts, narrowed) {
   kept <- filter_patients(
     x$editionClassValues,
     birth_weight_from             = opts$birth_weight_from,
@@ -261,13 +263,11 @@
     gestational_age_from          = opts$gestational_age_from,
     gestational_age_to            = opts$gestational_age_to,
     include_ineligible_patients   = opts$include_ineligible_patients)
-  in_part <- function(findings)
-    findings[findings$patient_key %in% kept$patient_key, ]
-  v <- in_part(x$validationResults)
-  warned <- v$rule_id %in% .warning_rule_ids()
-  .validation_summary(
-    v[!warned, ], in_part(x$validationExempted), v[warned, ],
-    patient_rules = setdiff(validation_rule_ids(), .infection_removal_rules))
+  in_part <- function(rows)
+    rows[rows$patient_key %in% kept$patient_key, ]
+  .pass_summary(
+    in_part(x$validationResults), in_part(x$validationExempted),
+    in_part(x$validationRemovals), narrowed)
 }
 
 # The content an edition's recount of the summaries reads from, which an
@@ -291,9 +291,12 @@
   }
   missing <- character()
   if (.validation_pass_runs(opts))
-    missing <- c(missing, c("validationExempted", "editionClassValues")[
+    missing <- c(missing, c(
+      "validationExempted", "validationRemovals", "editionClassValues")[
       !c(kept("validationExempted",
               c("rule_id", "patient_key", "enrollment_key", "event_key")),
+         kept("validationRemovals",
+              c("patient_key", "n_enrollments", "n_events")),
          kept("editionClassValues",
               c("patient_key", "birth_weight", "total_gestation_days",
                 "gest_age")))])
@@ -588,6 +591,48 @@ day_denominator_columns <- c("patient_days", "vs_days",
       .known_department_count(c(
         departments_of("rest"),
         unlist(lapply(withheld_names, departments_of)))) >= 3L)
+}
+
+# The surgical procedures of a division's parts and its rest by department, the
+# rest being the filtered whole range less the 2 parts as in
+# .division_denominators().
+.surgical_denominators <- function(x, division) {
+  of <- function(ds, part)
+    get_surgery_counts(ds, group_cols = "enrollment_department_key") |>
+      dplyr::select("enrollment_department_key", "n_operations") |>
+      dplyr::mutate(part = part)
+  parts <- purrr::list_rbind(lapply(.division_names(division), \(name) of(
+    .narrow_edition_import(x, .reference_editions[[name]]), name)))
+  rest <- dplyr::bind_rows(
+    of(.whole_range_import(x), "rest"),
+    dplyr::mutate(parts, n_operations = -.data$n_operations)) |>
+    dplyr::summarise(n_operations = sum(.data$n_operations), part = "rest",
+                     .by = "enrollment_department_key")
+  dplyr::bind_rows(parts, rest)
+}
+
+# The joint rule of API-DESIGN.md §13.11.2 for the 3 surgical totals (§13.9.4) of
+# one division: a report withholds them where only 1 or 2 departments operate and
+# where its overview's counts are withheld. The parts that print none, the rest
+# always among them, must together hold the operations of at least
+# `surgery_minimum_departments` departments, or none at all; where they do not,
+# the choice runs over the reports that still print theirs, the operations
+# standing for the denominator.
+.surgical_withheld_decisions <- function(x, division, counts_withheld) {
+  parts <- .division_names(division)
+  den <- .surgical_denominators(x, division)
+  den <- den[den$n_operations > 0L, ]
+  too_few <- function(names) {
+    of <- den$part %in% names
+    any(of) && .known_department_count(den$enrollment_department_key[of]) <
+      surgery_minimum_departments
+  }
+  withheld <- !.division_publication(x, division) | counts_withheld[parts] |
+    vapply(parts, too_few, NA)
+  .joint_rule_choice(
+    parts, withheld,
+    function(part) sum(den$n_operations[den$part == part]),
+    function(withheld_names) !too_few(c("rest", withheld_names)))
 }
 
 # The row rule of API-DESIGN.md §13.11.2 for one division and the
@@ -999,7 +1044,10 @@ day_denominator_columns <- c("patient_days", "vs_days",
 # the ventilatory-support members do, and the joint rule holds the categories
 # and the share across the reports to the point no rule changes a decision,
 # the share ranked by the report's denominator over all the categories' days.
-# Each category answer further holds the `access_share`: the share's decision.
+# The Watch and the Reserve share give all substance-days as well, so they leave
+# with the Access share, and each with the row of its category, whose days it
+# counts. Each category answer further holds `access_share`, the Access share's
+# decision.
 .aware_family_withheld_decisions <- function(x, division, counts_withheld) {
   cores <- lapply(aware_levels,
                   function(u) .unit_withheld_core(x, division, u, counts_withheld))
@@ -1199,10 +1247,8 @@ day_denominator_columns <- c("patient_days", "vs_days",
 # The number of patient-days that a usage figure at 1 decimal has to hide, and
 # that no department's stays left out of its row may reach, about 2 infants'
 # stays (API-DESIGN.md §13.1.6). It is one number for every row, report, and
-# department: a line of each row's or table's own would let the figures that
-# stand and those that are withheld bracket the patient-days of the same stays
-# between them, and one for all departments' stays together would do so for a
-# department that knows its own among them, which differ from row to row.
+# department, never one of a row's or a table's own or one for all departments'
+# stays together, so that several figures together tell no more than one.
 .usage_row_open_days <- 100L
 
 # The fewest patient-days of a table in which such a figure stands: the stays
@@ -1210,35 +1256,28 @@ day_denominator_columns <- c("patient_days", "vs_days",
 # then at most 5 in 100 of them, by which the figure lies below the row's own.
 .usage_row_least_table_days <- 8000L
 
-# How a reference may store the usage figure of each factor, so that nobody can
-# work out the patient-days of stays that too few departments left blank
-# (API-DESIGN.md §13.1.6). A row's days over its figure are the patient-days of
-# the stays that answered it, so the table's patient-days, or those of another
-# row, less these are the patient-days of the stays that only one of the two
-# counts. Where the stays that a row leaves out come from fewer than 5
-# departments, its figure stands at 1 decimal, over all of the table's
+# How a reference may store the usage figure of each factor, so that the
+# patient-days of stays that too few departments left blank stay protected
+# (API-DESIGN.md §13.1.6). Where the stays that a row leaves out come from fewer
+# than 5 departments, its figure stands at 1 decimal, over all of the table's
 # patient-days, if these are at least `.usage_row_least_table_days`, 1 decimal
 # hides `.usage_row_open_days` of them, and each department left out fewer, and
 # else not at all. It then reads the same over the row's own patient-days where 1
-# department left stays out, and at most 0.4 lower where 4 did. The first 2
-# conditions rest on numbers that every reader has. The third one tells whether a
-# department's patient-days left out reach that number, and no more, since every
-# row and report draws the same line for each. Stays without a department count
-# together as those of 1 more.
+# department left stays out, and at most 0.4 lower where 4 did. Stays without a
+# department count together as those of 1 more.
 #
 # The rows are taken in the order of the patient-days they leave out, each
 # compared with the table and with the rows before it whose patient-days stand
-# exactly. Three rows tell more than their pairs: the row of any ventilatory
-# support leaves out the stays that lack either kind of days, so that it and the
-# rows of the 2 kinds together give the patient-days of the stays that lack 1
-# kind alone and of those that lack both, which are compared with the other rows
-# as well.
+# exactly. The row of any ventilatory support, which leaves out the stays that
+# lack either kind of days, is judged together with the rows of the 2 kinds: the
+# stays that lack 1 kind alone and those that lack both are compared with the
+# other rows as well.
 #
 # Returns a row per factor: `figure`, "calculated", "rounded", or "withheld";
 # `contributors`, whether the row's number of contributing departments and
 # patients stays; and `counts`, whether its days do: those of any ventilatory
-# support go where its 2 kinds' days together less these give days that fewer
-# than 5 departments' stays state of 1 kind beside a blank of the other.
+# support go where fewer than 5 departments have stays that state days of 1 kind
+# beside a blank of the other.
 .usage_row_storage <- function(stays) {
   of_few <- function(of)
     any(of) && length(unique(stats::na.omit(stays$department[of]))) <
@@ -1383,7 +1422,7 @@ day_denominator_columns <- c("patient_days", "vs_days",
 # class's gestational-age figure is judged. The device-associated rates of §13.4
 # keep their own test over device-days and fall to no counts' cascade, while the
 # §13.6 block of a unit is a rate over patient-days and follows the counts, and
-# the Access share follows the whole AWaRe family; the count of patients with a
+# the AWaRe shares follow their whole family; the count of patients with a
 # severe infection leaves with the §13.3 severe-infection row it counts. The
 # numbers of patients in `table_contributors` leave wherever they would state a
 # withheld one, and the departments stay (§13.1.6). Each
@@ -1396,21 +1435,25 @@ day_denominator_columns <- c("patient_days", "vs_days",
   division <- target$division
   part <- target$part
   counts <- .counts_withheld_decisions(x, division)
+  if (isTRUE(counts[[part]]))
+    for (slot in c("n_patients", "n_enrollments", "n_patient_days"))
+      ds <- withhold_cells(ds, slot)
   # The surgical totals head the same overview the counts do (§13.9.4): the
   # surgery paragraph quotes the counts the withheld overview leaves out, so an
-  # unmarked total would publish what the report omits.
-  if (isTRUE(counts[[part]]))
-    for (slot in c("n_patients", "n_enrollments", "n_patient_days",
-                   "n_surgical_patients", "n_surgical_procedures",
+  # unmarked total would publish what the report omits. They leave besides where
+  # too few departments operate, which the calculation marks for the report's own.
+  if (isTRUE(.surgical_withheld_decisions(x, division, counts)[[part]]))
+    for (slot in c("n_surgical_patients", "n_surgical_procedures",
                    "n_surgical_departments"))
-      ds <- withhold_cells(ds, slot)
+      if (!withheld_is_withheld(ds$withheld, slot))
+        ds <- withhold_cells(ds, slot)
   # The contributors of most tables are all of the report's patients, those of
-  # the device-associated table a device's exposed ones, and those of the Access
-  # share the patients exposed to an antibiotic.
+  # the device-associated table a device's exposed ones, and those of the Access,
+  # the Watch, and the Reserve share the patients exposed to an antibiotic.
   without_patients <-
     if (isTRUE(counts[[part]])) unique(ds$table_contributors$table)
   usage <- "usage_density_rate_table"
-  without_treated <- FALSE
+  without_treated <- character()
   for (figure in c("birth_weight", "gestational_age"))
     if (isTRUE(.figure_withheld_decisions(x, division, figure, counts)[[part]]))
       ds <- withhold_cells(ds, paste0(figure, "_figure"))
@@ -1455,23 +1498,25 @@ day_denominator_columns <- c("patient_days", "vs_days",
       # The usage table's other entries count all patients of the report and
       # say nothing of those with an antibiotic.
       if (u == "ab")
-        without_treated <- usage_density_access_share_level %in% densities
+        without_treated <- intersect(usage_density_aware_share_levels, densities)
     }
+    # The Access share follows the whole family, and the Watch and the Reserve
+    # share follow it, since each gives all substance-days as well. A share counts
+    # the days of its category's row and leaves with that row, too.
+    share <- unname(usage_density_aware_share_levels[u])
+    if (share %in% densities &&
+        (isTRUE(unit$access_share[[part]]) || isTRUE(unit$whole[[part]]) ||
+         isTRUE(unit$exposure[[part]])))
+      ds <- withhold_cells(
+        ds, "usage_density_rate_table", keys = c(factor = share))
   }
   for (table in without_patients)
     ds <- withhold_cells(ds, "table_contributors", part = "n_patients",
                          keys = c(table = table))
-  if (without_treated && !usage %in% without_patients)
-    ds <- withhold_cells(
-      ds, "table_contributors", part = "n_patients",
-      keys = c(table = usage, row = usage_density_access_share_level))
-  # The Access share follows the whole family, whose categories carry one shared
-  # decision alike; the Access category's is taken once for the share's row.
-  if (isTRUE(.unit_withheld_decisions(
-    x, division, aware_levels[1], counts)$access_share[[part]]) &&
-    usage_density_access_share_level %in% densities)
-    ds <- withhold_cells(
-      ds, "usage_density_rate_table",
-      keys = c(factor = usage_density_access_share_level))
+  if (!usage %in% without_patients)
+    for (share in without_treated)
+      ds <- withhold_cells(
+        ds, "table_contributors", part = "n_patients",
+        keys = c(table = usage, row = share))
   ds
 }

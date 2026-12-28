@@ -58,23 +58,28 @@ list exempted from the rule, and \code{n_warned}, the distinct records a
 warning flagged and the import kept — only an error removes a record, at
 patient level or at infection level;
 and one row per record kind, with \code{rule_id}
-\code{NA}, counting the distinct records of that kind the findings concern:
-every finding concerns its patient, a finding of an enrolment- or
-event-level rule also concerns its enrolment, and a finding of an
-event-level rule also concerns its event — only the \code{patients} and
-\code{enrollments} totals count findings of the rules whose error removes a
-patient, since a rule that flags an infection keeps the record and its
-stays — so the \code{patients} row's
-\code{n_removed} is the number of patients the pass removed. An exception
+\code{NA}, which says for all rules together what became of the dataset. Its
+\code{n_removed} counts all that the pass took out: the patients it removed,
+every enrolment and event of theirs that the dataset would otherwise
+hold, and the infections that a rule removes alone. An enrolment or event
+that an error names counts even where it would have left by itself, such
+as an enrolment without an admission form, so that this row is never
+smaller than that of a rule. Its \code{n_exempted} and \code{n_warned} count a
+finding while the record on which it was made is in the dataset, with its
+enrolment and its patient; an infection exempted from a rule that would
+have removed it alone counts as an event only.
+\code{metadata$validation_summary_version} is 2 for these rows; a dataset
+without it was imported while they counted the records that the findings
+concern, in the dataset or not. An exception
 keeps a record from the rule it names, not from the others: a record
-exempted from one rule and flagged under another counts in \code{n_exempted}
-for the one and in \code{n_removed} or \code{n_warned} for the other, and an error
-removes it all the same. Nor does it keep a record from the
-dataset's shape, which the summary does not describe: a patient without
-an enrolment exempted under rule 1 is exempted in the summary and stays
+exempted from one rule and flagged under another counts in the row of the
+one as exempted and in the row of the other as removed or warned of, and an
+error removes it all the same. Nor does it keep a record from the
+dataset's shape, which the rules' rows do not describe: a patient without
+an enrolment exempted under rule 1 is exempted in the rule's row and stays
 only with \code{include_unenrolled_patients} (see \code{\link[=dhis2_dataset_options]{dhis2_dataset_options()}}),
 and an enrolment without an admission form exempted under rule 26 is
-exempted in the summary and always leaves with the orphan removal that
+exempted in the rule's row and always leaves with the orphan removal that
 follows the pass, its patient with it when nothing else remains, since
 the admission-form invariant stands aside only under
 \code{include_invalid_patients = TRUE}, which runs no pass. Both slots are
@@ -104,7 +109,9 @@ Beside the public tables the dataset keeps what an edition's recount of
 the two summaries reads from: \code{validationExempted}, the findings the
 exception list exempted, trimmed to \code{rule_id} and the three key columns
 because a finding's context carries the malformed value the exception is
-taken on; \code{editionClassValues}, the birth weight, total gestation days,
+taken on; \code{validationRemovals}, the numbers of enrolments and of events
+that the pass took out of the dataset, for each patient an error names;
+\code{editionClassValues}, the birth weight, total gestation days,
 and gestational-age text of every patient a finding names — the patients
 the pass removed included, whom no public table holds — judged as the
 pass judged them, the text alone standing for a patient whose stored
@@ -114,7 +121,7 @@ and keys, and to the records the returned dataset holds. The class values
 hold only the columns the returned patients table carries, shadowing the
 caller's selection rather than keeping an attribute the dataset dropped;
 the import refuses to return a dataset in which one of
-the three slots carries more than these columns. Each is present
+the four slots carries more than these columns. Each is present
 exactly where the summary it feeds is populated; they ride on the raw
 dataset, and the reference- and department-report datasets, which carry
 the summaries, hold none of them.

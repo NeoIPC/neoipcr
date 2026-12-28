@@ -148,7 +148,7 @@ test_that("get_benchmark_data joins a table only where the versions of its rate 
   # stops tripping the cascade falls back to the symmetric row-by-row case
   # without an edit here.
   for (table in c("usage_density_rate_table", "antibiotic_utilization_table",
-                  "surgery_rate_table", "incidence_density_rate_table",
+                  "incidence_density_rate_table",
                   "dev_ass_incidence_density_rate_table", "n_infections",
                   "secondary_bsi_rate_table",
                   "infectious_agent_detection_rate_per_inf_type_table",
@@ -174,6 +174,11 @@ test_that("get_benchmark_data joins a table only where the versions of its rate 
                      label = table)
     }
   }
+  # Of the operations, the reference of these 2 departments has the overall row
+  # alone, and the department a row for every procedure group.
+  expect_equal(nrow(ref$surgery_rate_table), 1L)
+  expect_equal(nrow(matching$value$surgery_rate_table),
+               nrow(own$surgery_rate_table))
 
   for (table in calculated_tables(own)) {
     changed <- ref

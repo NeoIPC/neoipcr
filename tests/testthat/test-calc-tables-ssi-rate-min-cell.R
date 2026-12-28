@@ -21,18 +21,18 @@ make_all_groups_pool_ds <- function() {
     ssi_cases = c(1L, 2L, 13L))
 }
 
-# Neurosurgery (16 procedures, no SSI) stands open over three departments and
-# the 9-procedure abdominal and inguinal rows pool into one of 18 procedures
-# and 16 SSIs: the pooled SSI count alone stands at the flag's minimum of 16,
-# so only the interval's department effect (5.7 on this grid) carries the
-# effective count below it and flags the row.
-make_sparse_pool_ds <- function() {
+# Neurosurgery (16 procedures) stands open over three departments. The 50
+# abdominal and the 50 inguinal procedures of 8 departments each lie mostly in
+# one, department 1 and 2, and pool into a row to which the 8 departments
+# contribute 32, 32, and 6 each. The 12 SSIs lie 4, 2, and 1 each in them.
+make_eight_department_pool_ds <- function(
+    ssi_cases = c(17L, 18L, 19L, 67L, 71L, 72L, 49L, 52L, 55L, 58L, 111L, 114L)) {
   make_ssi_min_ds(
-    code = c(rep("MAA.FA.AA", 16L), rep("PAK.FC.AA", 9L), rep("PAM.MK.AA", 9L)),
+    code = c(rep("MAA.FA.AA", 16L), rep("PAK.FC.AA", 50L), rep("PAM.MK.AA", 50L)),
     department = c(rep(1L, 6L), rep(2L, 5L), rep(3L, 5L),
-                   rep(1L, 4L), rep(2L, 3L), rep(3L, 2L),
-                   rep(1L, 4L), rep(2L, 3L), rep(3L, 2L)),
-    ssi_cases = c(17L:25L, 26L:32L))
+                   rep(1:8, c(28L, 4L, rep(3L, 6L))),
+                   rep(1:8, c(4L, 28L, rep(3L, 6L)))),
+    ssi_cases = ssi_cases)
 }
 
 # Leaves the chosen cases' stays without a department, on the enrolment and
@@ -146,20 +146,29 @@ test_that("a suppressed cell's row holds none of the engine's measure columns ei
 
 test_that("the pooled row's interval rests on the departments contributing to its counts", {
   # §13.1.4 item 2 over the pool's own grid entries: the pooled row's interval
-  # rests on the departments contributing to the pooled counts — 5, 3, 3, 3,
-  # and 2 procedures, with four of the pool's 12 SSIs in the first department
-  # and two in each other — the design effect the row
-  # stores is the patients' estimate over the pooled stays, up to the next
-  # 1 decimal, and the flag tests the effective count the interval divides by.
-  tbl <- get_ref_ssi_rate_table(make_five_department_pool_ds())
+  # rests on the departments contributing to the pooled counts, enough of them
+  # and of their procedures for an interval, which neither pooled group has a
+  # row for.
+  tbl <- get_ref_ssi_rate_table(make_eight_department_pool_ds())
   pooled <- tbl[tbl$row_kind == "pooled", ]
-  dept_effect <- neoipcr:::.design_effect(c(4, 2, 2, 2, 2), c(5, 3, 3, 3, 2),
+  expect_equal(c(pooled$n_ssi, pooled$n_procedures), c(12L, 100L))
+  dept_effect <- neoipcr:::.design_effect(c(4, 2, rep(1, 6)), c(32, 32, rep(6, 6)),
                                           family = "poisson")
   expect_identical(dept_effect$status, "ok")
-  g <- neoipcr:::.gamma_rate_ci(12 / dept_effect$effect,
-                               16 / dept_effect$effect, multiplier = 100)
+  g <- neoipcr:::.pooled_limits(12, 100, dept_effect$effect, "poisson",
+                                multiplier = 100)
+  expect_lt(g$lower, 10)
+  expect_gt(g$upper, 10)
   expect_equal(unname(pooled$ci_lower), floor(g$lower * 10) / 10)
-  expect_equal(unname(pooled$ci_upper), ceiling(g$upper * 10) / 10)
+  expect_equal(unname(pooled$ci_upper), ceiling(g$upper))
+
+  # Of 5 departments with 16 procedures, the pooled row has a rate and no
+  # interval. The design effect the row stores is the patients' estimate over
+  # the pooled stays, up to the next 1 decimal, whatever the interval needs.
+  tbl <- get_ref_ssi_rate_table(make_five_department_pool_ds())
+  pooled <- tbl[tbl$row_kind == "pooled", ]
+  expect_true(is.finite(pooled$pooled))
+  expect_true(pooled$below_interval_minimum)
   # The 16 pooled procedures are one per patient, six of them with two SSIs
   # each, whose effect by the 7 steps of §13.1.4 is 1.577.
   expect_equal(unname(pooled$design_effect), 1.6)
@@ -178,11 +187,14 @@ test_that("the pooled row's flag tests the effective count, not its raw SSIs", {
   # §13.10.4 tests its minimum on the effective count: this pool holds 16
   # SSIs, so a flag on the raw count would stand at the minimum of 16 and
   # read FALSE; only the interval's department design effect carries the
-  # effective count below the minimum, and it flags the row.
-  tbl <- get_ref_ssi_rate_table(make_sparse_pool_ds())
+  # effective count below the minimum, and it flags the row. The row has its
+  # interval, so that no missing one raises the flag.
+  tbl <- get_ref_ssi_rate_table(make_eight_department_pool_ds(ssi_cases = c(
+    17:20, 67L, 71:74, 49L, 52L, 102L, 55L, 58L, 111L, 114L)))
   pooled <- tbl[tbl$row_kind == "pooled", ]
   expect_identical(nrow(pooled), 1L)
   expect_identical(pooled$n_ssi, 16L)
+  expect_false(unname(pooled$no_interval))
   expect_true(unname(pooled$sparse_data))
 })
 
@@ -254,12 +266,11 @@ test_that("a pool holding every group with procedures prints no row of its own",
 })
 
 test_that("a suppressed overall row withholds every row beneath it", {
-  # One department's five procedures: the overall cell is below the minimum,
+  # Three departments' five procedures: the overall cell is below the minimum,
   # so the depths and the one group with procedures and its remainder are
-  # suppressed with it; a printed row beneath it would give the suppressed
-  # overall row's SSIs back less the rest (§13.10.4).
+  # suppressed with it (§13.10.4).
   tbl <- get_ref_ssi_rate_table(make_ssi_min_ds(
-    code = rep("PAK.FC.AA", 5L), department = rep(1L, 5L),
+    code = rep("PAK.FC.AA", 5L), department = c(1L, 1L, 2L, 2L, 3L),
     ssi_cases = c(1L, 2L)))
   printed <- tbl$row_kind == "overall" | tbl$row_kind == "depth" |
     (tbl$row_kind == "group" & as.character(tbl$level) == "abdominal_surgery") |
@@ -285,9 +296,10 @@ test_that("a suppressed overall row holds no quartiles", {
   # row shows the quartiles, and this fixture's display test stands, its 33
   # SSIs giving one in 4.3 procedures against the median denominator of 5 —
   # outside the dataset edition's blanked column block; the suppression must
-  # reach them with the rest. The control's department 15 holds 8 procedures
-  # instead of 71, which opens the overall cell over the same departments;
-  # its standing quartiles pin the blanking to suppressed cells alone.
+  # reach them with the rest. The control's department 15 holds 30 procedures
+  # instead of 71, which opens the overall cell over the same departments, at
+  # the 100 procedures that the quartiles need; its standing quartiles pin the
+  # blanking to suppressed cells alone.
   # Departments 1 to 14 hold five procedures each, the first two of them with
   # an SSI, and department 15 has an SSI after its first five.
   ssi_cases <- c(which(rep(1L:5L, 14L) <= 2L), 71L:75L)
@@ -296,8 +308,8 @@ test_that("a suppressed overall row holds no quartiles", {
     department = c(rep(1L:14L, each = 5L), rep(15L, 71L)),
     ssi_cases = ssi_cases))
   open <- get_ref_ssi_rate_table(make_ssi_min_ds(
-    code = rep("PAK.FC.AA", 78L),
-    department = c(rep(1L:14L, each = 5L), rep(15L, 8L)),
+    code = rep("PAK.FC.AA", 100L),
+    department = c(rep(1L:14L, each = 5L), rep(15L, 30L)),
     ssi_cases = ssi_cases))
   overall_suppressed <- suppressed[suppressed$row_kind == "overall", ]
   expect_true(is.na(overall_suppressed$pooled))
@@ -318,7 +330,7 @@ test_that("the suppressed overall row marks every non-empty row and no empty one
   # one group with procedures and its remainder. The seven empty groups print
   # their zeros and stand marked nowhere (§13.10.4).
   ref <- calculate_reference_data(make_ssi_min_ds(
-    code = rep("PAK.FC.AA", 5L), department = rep(1L, 5L),
+    code = rep("PAK.FC.AA", 5L), department = c(1L, 1L, 2L, 2L, 3L),
     ssi_cases = c(1L, 2L)), use_cache = FALSE)
   idx <- ref$withheld[ref$withheld$table == "ssi_rate_table", ]
   cells <- split(idx, idx$cell)

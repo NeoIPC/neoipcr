@@ -496,6 +496,9 @@ infectious_agent_infection_types <- c("bsi", "hap", "nec", "ssi")
 #   * `n_total_only`: the infectious agents counted in the Total only, no row
 #     counting them: "Not listed", "Unidentifiable", and the codes the list
 #     lacks, each once per infection.
+# With `reference`, `rows` and `layout` hold the rows a reference shows
+# (`.reference_agent_rows()`), the layout also those that stand for the others,
+# whose `node_id` and infections `n` a further element, `not_shown`, gives.
 # The cache-key suffix naming a non-default cluster column of the counts
 # behind the infectious-agent tables: the departments of a reference table
 # need not stand in one cache entry with the patients of a department's own.
@@ -508,10 +511,11 @@ infectious_agent_infection_types <- c("bsi", "hap", "nec", "ssi")
 
 get_infectious_agent_detection_rates <- function(
     x, rows = c("groups", "ontology"), use_cache = TRUE,
-    cluster_col = "enrollment_department_key") {
+    cluster_col = "enrollment_department_key", reference = FALSE) {
   rows <- rlang::arg_match(rows)
   cache_key <- paste0("infectious_agent_detection_rates_", rows,
-                      .cluster_cache_suffix(cluster_col))
+                      .cluster_cache_suffix(cluster_col),
+                      if (reference) ".reference")
 
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
@@ -562,6 +566,12 @@ get_infectious_agent_detection_rates <- function(
     dplyr::summarise(
       n = dplyr::n(),
       .by = c("node_id", "department_key", "event_type_key"))
+  not_shown <- NULL
+  if (reference) {
+    of_reference <- .reference_agent_rows(x, rows, use_cache = use_cache)
+    counts <- counts[counts$node_id %in% of_reference$shown, ]
+    not_shown <- of_reference$not_shown
+  }
   counts <- denominators |>
     dplyr::cross_join(tibble::tibble(node_id = unique(counts$node_id))) |>
     dplyr::left_join(
@@ -574,9 +584,11 @@ get_infectious_agent_detection_rates <- function(
   layout <- counts |>
     dplyr::summarise(n = sum(.data$n), .by = "node_id") |>
     dplyr::mutate(rate = .data$n / pooled_total) |>
+    dplyr::bind_rows(not_shown["node_id"]) |>
     .infectious_agent_layout(rows)
 
   list(
+    not_shown = not_shown,
     total = infections |>
       dplyr::summarise(
         n = sum(.data$n),
@@ -897,12 +909,15 @@ get_infectious_agent_detections <- function(
 #     block, such as a fungus recorded resistant in a category the list
 #     applies to bacteria alone, or only in rows its department is untested
 #     in.
+# `blocks` names the rows by category where a reference leaves others out
+# (`.reference_agent_rows()`), which then count as no row in `n_total_only`.
 get_infectious_agent_resistance_rates <- function(
     x, rows = c("groups", "ontology"), use_cache = TRUE,
-    cluster_col = "enrollment_department_key") {
+    cluster_col = "enrollment_department_key", blocks = NULL) {
   rows <- rlang::arg_match(rows)
   cache_key <- paste0("infectious_agent_resistance_rates_", rows,
-                      .cluster_cache_suffix(cluster_col))
+                      .cluster_cache_suffix(cluster_col),
+                      if (!is.null(blocks)) ".reference")
 
   if(use_cache && !is.null(r <- get_cached(x, cache_key)))
     return(r)
@@ -922,6 +937,8 @@ get_infectious_agent_resistance_rates <- function(
         applicable = any(.data[[applies]]),
         applicable_tested = any(.data[[applies]] & .data[[tested]]),
         .by = c("node_id", "event_key", "department_key"))
+    if (!is.null(blocks))
+      members <- members[members$node_id %in% blocks[[category]], ]
     counts <- members |>
       dplyr::summarise(
         resistant = sum(.data$resistant),
@@ -1047,7 +1064,7 @@ get_resistance_test_counts <- function(
 # rows. Every count reads the frames the table builders pool over —
 # `get_risk_time()` (patient-days, or the five device-days for the
 # device-associated table, or the substance-days beside them for the usage
-# table, whose Access share row divides substance-days),
+# table, whose AWaRe share rows divide substance-days),
 # `get_risk_population()`,
 # `get_substance_receiving_patients()`,
 # `get_infectious_agent_detection_rates()`,
@@ -1107,9 +1124,9 @@ get_resistance_test_counts <- function(
     length(unique(days$patient_key[
       days$enrollment_department_key %in% departments]))
 
-  # The usage-density table pools one row more than the day rule reaches: the
-  # Access share divides Access substance-days by all substance-days
-  # (§13.6.1), so a department with substance-days stands in that row's
+  # The usage-density table pools 3 rows more than the day rule reaches: the
+  # Access, the Watch, and the Reserve share divide substance-days by all
+  # substance-days (§13.6.1), so a department with substance-days stands in their
   # denominator beside the counted departments, and a stay with antibiotic
   # days and no patient-day, a known 0 or a blank, joins it too. The level
   # columns of the risk time hold no blanks: `get_substance_days()` sums away
@@ -1246,8 +1263,8 @@ get_resistance_test_counts <- function(
   # widest denominator its rows divide, so some rows count fewer than it: the
   # usage table's patient-day rows each hold the contributors of their own
   # denominator, the stays that answered the row's day count, while its own
-  # entry joins them with the patients holding substance-days and its
-  # Access-share row divides substance-days; the per-agent tables' node rows divide the in-tree infections
+  # entry joins them with the patients holding substance-days, which its AWaRe
+  # share rows divide; the per-agent tables' node rows divide the in-tree infections
   # while the Total and the table's own entry divide every confirmed infection;
   # the device table's per-device rows divide their device's days; the
   # secondary-BSI and per-infection-type rows count by type, and the completeness
@@ -1261,22 +1278,31 @@ get_resistance_test_counts <- function(
     x, use_cache = use_cache, include_quartiles = FALSE)$inf)
   exposed_rows <- as.character(unique(get_patients_exposed_table(
     x, use_cache = use_cache, include_quartiles = FALSE)$factor))
-  surgery_rows <- as.character(
-    get_surgery_rate_table(x, use_cache = use_cache)$pro_cat)
+  operations <- .surgery_reference_rows(x, use_cache = use_cache)
+  surgery_rows <- .surgery_reference_levels(operations)
   # The SSI rate table's per-row denominators, each a procedure scope: its
   # contributors are the departments and patients standing in that scope, read
   # through `.ssi_rate_contributors()`, the same scope the row's printed
   # `n_procedures` divides (§13.1.6). The overall row is the table's widest
-  # denominator and so carries its whole-table counts.
+  # denominator and so carries its whole-table counts, and it stands alone where
+  # only 1 or 2 departments operate.
   ssi_contrib <- .ssi_rate_contributors(x, use_cache = use_cache)
   ssi_whole <- ssi_contrib[ssi_contrib$row_id == "overall", ]
+  if (operations$withheld)
+    ssi_contrib <- ssi_whole
 
   # The two per-agent tables' node rows all divide the same pooled in-tree
   # denominator, so each carries its contributors keyed by node id; the Total
   # row divides every confirmed infection and carries the broad counts.
+  # The rows of infectious agents a reference shows, whose contributors alone it
+  # states.
+  agent_rows <- lapply(
+    stats::setNames(nm = names(infectious_agent_detection_table_names)),
+    \(rows) .reference_agent_rows(x, rows, use_cache = use_cache))
   agent_entries <- function(rows, table) {
     tbl <- get_infectious_agent_detection_rate_per_agent_table(
       x, use_cache = use_cache, include_quartiles = FALSE, rows = rows)
+    tbl <- tbl[is.na(tbl$node_id) | tbl$node_id %in% agent_rows[[rows]]$shown, ]
     keys <- as.character(tbl$node_id)
     total <- is.na(tbl$node_id)
     keys[total] <- "Total"
@@ -1292,8 +1318,9 @@ get_resistance_test_counts <- function(
   # patient-days of the stays that answered that row's day count — a stay
   # whose form left the count blank leaves the row with its patient-days and
   # counts nowhere in it, and only a row whose every stay so left counts
-  # none. The Access-share row divides substance-days and carries the
-  # departments and patients that hold any substance-days. These rows are
+  # none. The rows of the Access, the Watch, and the Reserve share divide
+  # substance-days and carry the departments and patients that hold any
+  # substance-days. These rows are
   # §13.1.6's mixed-denominator per-row case (the table has no single whole
   # denominator). A table whose rows pool over one whole denominator keeps
   # carrying the table's counts under each row id.
@@ -1305,7 +1332,7 @@ get_resistance_test_counts <- function(
     tbl <- get_usage_density_rate_table(
       x, use_cache = use_cache, include_quartiles = FALSE)
     lapply(as.character(tbl$factor), \(f) {
-      if (identical(f, usage_density_access_share_level))
+      if (f %in% usage_density_aware_share_levels)
         entry("usage_density_rate_table",
               count_departments(substance$enrollment_department_key),
               length(unique(substance$patient_key)), row = f)
@@ -1418,11 +1445,16 @@ get_resistance_test_counts <- function(
         if_3gcr = applicable & resistant_3gcr,
         `if_3gcr&car` = applicable & resistant_car)
     }
-    purrr::pmap(resistance_test_rows, \(abr, cond) {
+    # The contributors of a row whose detections are all resistant and come from
+    # few departments say how many found the resistance.
+    few <- .few_resistant_test_rows(
+      get_resistance_test_counts(x, use_cache = use_cache))
+    purrr::pmap(dplyr::mutate(resistance_test_rows, few = few), \(abr, cond, few) {
       keep <- held(abr, cond)
       entry("resistance_test_rate_table",
-            count_departments(detections$department_key[keep]),
-            length(unique(det_patient[keep])), abr = abr, row = cond)
+            if (few) NA else count_departments(detections$department_key[keep]),
+            if (few) NA else length(unique(det_patient[keep])),
+            abr = abr, row = cond)
     })
   }
 
@@ -1435,7 +1467,8 @@ get_resistance_test_counts <- function(
     entries <- list()
     for (category in infectious_agent_resistance_categories) {
       members <- .resistance_block_members(in_tree, category, rows)
-      for (node in unique(members$node_id)) {
+      for (node in intersect(members$node_id,
+                             agent_rows[[rows]]$blocks[[category]])) {
         node_events <- members$event_key[members$node_id == node]
         entries[[length(entries) + 1L]] <- entry(
           table,
@@ -1479,6 +1512,8 @@ get_resistance_test_counts <- function(
     for (i in seq_len(nrow(nodes))) {
       category <- as.character(nodes$abr[i])
       node <- as.character(nodes$node_id[i])
+      if (!node %in% agent_rows[[rows]]$blocks[[category]])
+        next
       keep <- setdiff(
         days_departments,
         unique(untested$department_key[
@@ -1917,25 +1952,27 @@ classify_infectious_agent_findings <- function(findings) {
 infectious_agent_residual_suffix <- "~n.o.s."
 
 # The sibling order of the infectious-agent tables' rows: `rate` descending,
-# ties by `group` and `node_id`, and a residual row last among its siblings. A
+# ties by `group` and `node_id`, a residual row last among its siblings, and the
+# row that stands for those a reference leaves out after it (`kind`,
+# `.infectious_agent_row_kind()`). A
 # row without a rate — one whose rate a withheld mark blanked — stands after
 # every row that has one, ordered among such rows by label and `node_id`. The
 # build's layout and the re-ordering after a withheld mark share this one
 # comparator, so the order a table carries after the marks is always the order
 # the figures now printed give.
-.infectious_agent_sibling_order <- function(rate, residual, group, node_id)
-  order(residual, is.na(rate), -rate, group, node_id,
+.infectious_agent_sibling_order <- function(rate, kind, group, node_id)
+  order(kind, is.na(rate), -rate, group, node_id,
         method = "radix", na.last = FALSE)
 
 # The rows of the tree `nodes` (the layout columns `node_id` and `parent_id`,
 # `group`, and the order inputs the comparator reads: the rate `value`, and
-# `residual`) in pre-order, siblings in the comparator's order: every child
+# `kind`) in pre-order, siblings in the comparator's order: every child
 # follows its parent. A parent whose sibling set was re-ordered carries its
 # children with it, in the same order they stand in now.
 .infectious_agent_tree_preorder <- function(nodes) {
   if (nrow(nodes) == 0L)
     return(integer())
-  sibs <- .infectious_agent_sibling_order(nodes$value, nodes$residual,
+  sibs <- .infectious_agent_sibling_order(nodes$value, nodes$kind,
                                           nodes$group, nodes$node_id)
   nodes <- nodes[sibs, , drop = FALSE]
   parent <- match(nodes$parent_id, nodes$node_id)
@@ -2039,17 +2076,190 @@ infectious_agent_residual_suffix <- "~n.o.s."
     })))
 }
 
+# The least number of departments that found an infectious agent of a row for a
+# reference to show the row (§13.8.2).
+infectious_agent_minimum_departments <- 3L
+
+# The suffix of the `node_id` of the row that stands for the rows a reference
+# leaves out beneath the node of its parent (`.reference_agent_rows()`).
+infectious_agent_not_shown_suffix <- "~not_shown"
+
+# The place of the rows `node_id` among their siblings, which stand by their
+# rates: 0 for a node, 1 for a residual row, last among them, and 2 for the row
+# that stands for those a reference leaves out, after it.
+.infectious_agent_row_kind <- function(node_id) {
+  node_id <- dplyr::coalesce(as.character(node_id), "")
+  endsWith(node_id, infectious_agent_residual_suffix) +
+    2L * endsWith(node_id, infectious_agent_not_shown_suffix)
+}
+
+# The node a row's `node_id` names, that of its parent for a residual row and for
+# the row that stands for the rows left out, empty for the latter at the top.
+.infectious_agent_row_node <- function(node_id)
+  sub("~(n\\.o\\.s\\.|not_shown)$", "", node_id)
+
+# The rows whose infectious agents a reference of `x` shows in the version `rows`
+# of its tables, so that single departments stay protected (§13.8.2): those of at
+# least `infectious_agent_minimum_departments` departments in which an infectious
+# agent of the row was found, over all infection types. A list:
+#   * `shown`: the `node_id`s of these rows, the residual and the summary rows
+#     among them. The parent of a row that is shown is shown.
+#   * `not_shown`: for each node beneath which rows are left out, and for the top
+#     level (`node_id` "~not_shown"), the row that stands for them: its `node_id`
+#     and the infections `n` with an infectious agent in one of them.
+#   * `blocks`: for each resistance category, the `node_id`s among `shown` of which
+#     as many departments found an infectious agent that the list applies the
+#     category to.
+#   * `categories`: the resistance categories that apply to an infectious agent
+#     found in as many departments, which a category's own figures name. "Not
+#     listed" and the like count for none, since the Total states their number.
+#   * `few_resistant`: for each resistance category, the rows of its block, "Total"
+#     for its Total, in which fewer departments, but some, found the resistance.
+.reference_agent_rows <- function(x, rows, use_cache = TRUE) {
+  cache_key <- paste0("reference_agent_rows_", rows)
+  if (use_cache && !is.null(r <- get_cached(x, cache_key)))
+    return(r)
+
+  detections <- get_infectious_agent_detections(x, use_cache = use_cache)
+  in_tree <- detections[detections$in_tree, ]
+  enough <- \(department_keys) .known_department_count(department_keys) >=
+    infectious_agent_minimum_departments
+  in_enough <- function(members, found = TRUE) {
+    rows <- tapply(members$department_key, members$node_id, enough)
+    names(rows)[rows == found]
+  }
+  members <- .infectious_agent_memberships(in_tree, rows)
+  tree <- .infectious_agent_shown_tree(
+    members[!.is_summary_row(members$node_id), ], rows,
+    in_enough(members))
+  categories <- stats::setNames(nm = infectious_agent_resistance_categories)
+  applicable <- lapply(
+    categories, \(category) in_tree[in_tree[[paste0("applies_", category)]], ])
+  list(
+    shown = tree$shown,
+    not_shown = tree$not_shown,
+    blocks = lapply(categories, \(category) intersect(
+      in_enough(.resistance_block_members(applicable[[category]], category,
+                                          rows)),
+      tree$shown)),
+    categories = names(Filter(\(detected) enough(detected$department_key),
+                              applicable)),
+    few_resistant = lapply(categories, \(category) {
+      resistant <- paste0("resistant_", category)
+      found <- detections$department_key[detections[[resistant]]]
+      members <- .resistance_block_members(in_tree, category, rows)
+      c(if (length(found) > 0L && !enough(found)) "Total",
+        in_enough(members[members[[resistant]], ], found = FALSE))
+    })) |>
+    cache(x, cache_key)
+}
+
+# `tbl`, a reference's table of resistances, whose rows `few` are those in which
+# fewer than `infectious_agent_minimum_departments` departments, but some, found
+# the resistance: `resistant_in_few_departments` says so, and the rows' measures
+# but `keep` are empty (§13.8.2).
+.blank_few_resistant <- function(tbl, few, keep) {
+  layout <- c("abr", "cond", "level", "rank", "node_id", "parent_id", "group")
+  for (column in setdiff(names(tbl), c(layout, keep)))
+    tbl[[column]][few] <- NA
+  dplyr::mutate(tbl, resistant_in_few_departments = few)
+}
+
+# Which rows of `resistance_test_rows` hold detections, all resistant, of fewer
+# than `infectious_agent_minimum_departments` departments, by `counts`, the counts
+# of `get_resistance_test_counts()` by department.
+.few_resistant_test_rows <- function(counts) {
+  departments <- purrr::pmap_int(resistance_test_rows, \(abr, cond)
+    .known_department_count(
+      counts$department_key[counts$abr == abr & counts$cond == cond]))
+  held <- purrr::pmap_lgl(resistance_test_rows, \(abr, cond)
+    any(counts$abr == abr & counts$cond == cond))
+  resistance_test_rows$cond != "routine" & held &
+    departments < infectious_agent_minimum_departments
+}
+
+# The rows of the tree among `shown`, and those that stand for the rest
+# (`.reference_agent_rows()`). `members` holds an infectious agent of an infection
+# (`event_key`) per row (`node_id`) that counts it. Over the full ontology, a row
+# that stands for others could name the one infectious agent that the bundled tree
+# leaves for it, if the rows beside it show all others: the row with the fewest
+# infections beside it then joins those it stands for.
+.infectious_agent_shown_tree <- function(members, rows, shown) {
+  nodes <- internal_infectious_agent_nodes
+  nodes <- nodes[nodes$version == rows, ]
+  tree <- dplyr::summarise(
+    members, n = dplyr::n_distinct(.data$event_key), .by = "node_id") |>
+    dplyr::mutate(
+      node = .infectious_agent_row_node(.data$node_id),
+      parent_id = dplyr::if_else(
+        .infectious_agent_row_kind(.data$node_id) == 1L, .data$node,
+        nodes$parent_id[match(.data$node, nodes$node_id)]))
+  # The rows of a code of the bundle, the deepest of which names the infectious
+  # agent.
+  paths <- internal_infectious_agent_closure
+  paths <- paths[paths$version == rows, ]
+  named <- paths[order(paths$depth, decreasing = TRUE), ]
+  named <- named[!duplicated(named$input_id), ]
+  # How many infectious agents of the bundle lie beneath the node `parent` and in
+  # none of the rows shown there.
+  could_stand_for <- function(parent) {
+    beneath <- if (is.na(parent)) named$input_id else
+      paths$input_id[paths$node_id == parent]
+    beside <- tree$node_id[tree$parent_id %in% parent & tree$node_id %in% shown]
+    residual <- paste0(parent, infectious_agent_residual_suffix) %in% beside
+    left <- named[named$input_id %in% setdiff(
+      beneath, paths$input_id[paths$node_id %in% beside]), ]
+    dplyr::n_distinct(left$node_id[!(residual & left$node_id %in% parent)])
+  }
+
+  repeat {
+    out <- tree[!tree$node_id %in% shown &
+                  (is.na(tree$parent_id) | tree$parent_id %in% shown), ]
+    beside <- tree[tree$node_id %in% shown &
+                     tree$parent_id %in% out$parent_id, ]
+    alone <- if (rows == "ontology")
+      Filter(\(parent) could_stand_for(parent) < 2L, unique(beside$parent_id))
+    if (length(alone) == 0L)
+      break
+    beside <- beside[beside$parent_id %in% alone[[1L]], ]
+    joins <- beside$node_id[order(beside$n, beside$node_id)][[1L]]
+    # The row leaves with those beneath it.
+    repeat {
+      shown <- setdiff(shown, joins)
+      joins <- tree$node_id[tree$node_id %in% shown & !is.na(tree$parent_id) &
+                              !tree$parent_id %in% shown]
+      if (length(joins) == 0L)
+        break
+    }
+  }
+  list(
+    shown = shown,
+    not_shown = members |>
+      dplyr::inner_join(out[c("node_id", "parent_id")],
+                        dplyr::join_by("node_id")) |>
+      dplyr::summarise(n = dplyr::n_distinct(.data$event_key),
+                       .by = "parent_id") |>
+      dplyr::mutate(
+        node_id = paste0(dplyr::coalesce(.data$parent_id, ""),
+                         infectious_agent_not_shown_suffix),
+        n = .data$n,
+        .keep = "none"))
+}
+
 # The order and labels of the rows `rates` holds (`node_id`, and `rate`, by
 # which siblings are ordered) in the version `rows`: over the reporting
 # groups, first the summary block, a row per attribute value in the
 # classification's order of the attributes and their values; then the tree
 # in pre-order, siblings by `rate`, descending, ties by label and `node_id`,
-# and a residual row last among its siblings. Returns `level` (1 for a summary
+# a residual row last among its siblings, and the row that stands for those a
+# reference leaves out after it. Returns `level` (1 for a summary
 # row or a top-level node, one more for each node below), `rank` (the node's
-# concept type, `NA` for a reporting group, a residual row, and a summary
-# row), `node_id`, `parent_id` (`NA` for a top-level node and a summary row),
-# and `group`, the row's label: the node's name, the parent's name followed by
-# "n.o.s." for a residual row, and the value's name for a summary row.
+# concept type, `NA` for a reporting group, a residual row, a row that stands
+# for others, and a summary row), `node_id`, `parent_id` (`NA` for a top-level
+# node and a summary row), and `group`, the row's label: the node's name, the
+# parent's name followed by "n.o.s." for a residual row, "Further infectious
+# agents, not shown" for one that stands for others, and the value's name for a
+# summary row.
 .infectious_agent_layout <- function(rates, rows) {
   values <- internal_infectious_agent_attribute_values
   summary <- tibble::tibble(
@@ -2063,22 +2273,19 @@ infectious_agent_residual_suffix <- "~n.o.s."
   nodes <- internal_infectious_agent_nodes
   nodes <- nodes[nodes$version == rows, ]
   tree <- rates[!rates$node_id %in% summary$node_id, ]
-  residual <- endsWith(tree$node_id, infectious_agent_residual_suffix)
-  node <- match(
-    ifelse(residual,
-           substr(tree$node_id, 1L,
-                  nchar(tree$node_id) - nchar(infectious_agent_residual_suffix)),
-           tree$node_id),
-    nodes$node_id)
+  kind <- .infectious_agent_row_kind(tree$node_id)
+  node <- match(.infectious_agent_row_node(tree$node_id), nodes$node_id)
   tree <- tibble::tibble(
-    level = nodes$depth[node] + 1L + residual,
-    rank = dplyr::if_else(residual, NA_character_, nodes$rank[node]),
+    level = dplyr::coalesce(nodes$depth[node] + 1L, 0L) + (kind > 0L),
+    rank = dplyr::if_else(kind > 0L, NA_character_, nodes$rank[node]),
     node_id = tree$node_id,
-    parent_id = dplyr::if_else(residual, nodes$node_id[node],
+    parent_id = dplyr::if_else(kind > 0L, nodes$node_id[node],
                                nodes$parent_id[node]),
-    group = dplyr::if_else(residual, paste(nodes$name[node], "n.o.s."),
-                           nodes$name[node]),
-    residual = residual,
+    group = dplyr::case_when(
+      kind == 1L ~ paste(nodes$name[node], "n.o.s."),
+      kind == 2L ~ "Further infectious agents, not shown",
+      .default = nodes$name[node]),
+    kind = kind,
     rate = tree$rate)
   if (nrow(tree) == 0L)
     return(dplyr::bind_rows(summary, tree[names(summary)]))
@@ -2090,7 +2297,7 @@ infectious_agent_residual_suffix <- "~n.o.s."
         node_id = tree$node_id,
         parent_id = tree$parent_id,
         group = tree$group,
-        residual = tree$residual,
+        kind = tree$kind,
         value = tree$rate)),
       c("level", "rank", "node_id", "parent_id", "group")])
 }
@@ -2116,12 +2323,15 @@ infectious_agent_residual_suffix <- "~n.o.s."
 # population. `basis` is the quantity the row's sparse flag tests, its effective count or
 # its effective denominator (§13.1.2), passed to [.wired_rate_figure()].
 # `network` gives a department's row what [.table_network()] does, called with
-# the row's key and the suffix of its figure's columns.
+# the row's key and the suffix of its figure's columns, and `minimum`, called
+# alike, the minimum of a figure whose interval has one of its own, as
+# [.wired_rate_figure()] takes it: the figure then has the column
+# `below_interval_minimum`, and shows no quartiles below that minimum.
 .infectious_agent_rate_columns <- function(
     counts, keys, by, scale, interval = c("wilson", "poisson"),
     denominator = c("count", "days"), include_quartiles = FALSE,
     types = NULL, outside = NULL, basis, threshold = 16,
-    network = \(key, suffix = "") NULL) {
+    network = \(key, suffix = "") NULL, minimum = \(key, suffix = "") NULL) {
   interval <- rlang::arg_match(interval)
   denominator <- rlang::arg_match(denominator)
   check_number_decimal(threshold, min = .Machine$double.eps)
@@ -2141,6 +2351,7 @@ infectious_agent_residual_suffix <- "~n.o.s."
         .wired_rate_figure(0, 0, multiplier = scale, role = role,
                            cluster = 0L,
                            network = network(list(), suffix = suffix),
+                           minimum = minimum(list(), suffix = suffix),
                            family = family, basis = basis,
                            threshold = threshold)[0, ]))
     per_cluster <- d |>
@@ -2190,6 +2401,7 @@ infectious_agent_residual_suffix <- "~n.o.s."
             as.numeric(rows$n), as.numeric(rows$total),
             multiplier = scale, role = role, cluster = rows$department_key,
             network = network(key, suffix = suffix),
+            minimum = minimum(key, suffix = suffix),
             over_days = denominator == "days",
             family = family, basis = basis, threshold = threshold))
       }) |>
@@ -2211,7 +2423,10 @@ infectious_agent_residual_suffix <- "~n.o.s."
               denominator = sum(.data$total),
               .by = tidyselect::all_of(c(by, "department_key"))) |>
             dplyr::arrange(.data$department_key),
-          r,
+          # Without a figure to show them beside, the quartiles stay hidden.
+          if (is.null(r[["below_interval_minimum"]])) r else
+            dplyr::mutate(r, pooled = dplyr::if_else(
+              .data$below_interval_minimum, NA_real_, .data$pooled)),
           by = by,
           scale = scale,
           denominator = denominator),
@@ -2232,9 +2447,9 @@ infectious_agent_residual_suffix <- "~n.o.s."
 quartile_minimum_denominator <- c(count = 5L, days = 50L)
 
 # The least number of departments that enter a row with which it shows its
-# quartiles. They are single departments' rates or lie between two, and the
-# rows of a table together give the departments' sizes and counts back to a
-# reader who is one of them, the more closely the fewer they are (§13.1.1).
+# quartiles. They are single departments' rates or lie between two, so that the
+# departments' sizes and counts stay protected only among enough of them
+# (§13.1.1).
 quartile_minimum_departments <- 15L
 
 # The quartiles of the departments' rates `events / exposure * scale` and their
@@ -2330,7 +2545,8 @@ quartile_minimum_departments <- 15L
 # intervals every row as a pooled figure: `dept` holds the same grid by
 # (row key, department), and the row's counts are divided by the CR2 design
 # effect of their clustering in the departments, with no interval from fewer
-# than 5 contributing departments, over a pooled 0, or on a degenerate estimate
+# than 5 contributing departments, below the minimum of
+# [ssi_rate_interval_minimum], over a pooled 0, or on a degenerate estimate
 # (item 2). Beside the figure it returns `design_effect`, the
 # patient-clustering estimate as [.stored_design_effect()] stores it, `NA`
 # where there is none or the row's SSIs are too few or lie in too few
@@ -2365,7 +2581,8 @@ quartile_minimum_departments <- 15L
   if (nrow(rows) == 0L)
     return(dplyr::select(
       .wired_figure_row(if (is.null(dept)) "own" else "reference",
-                        n_contrib = 0L, no_interval = TRUE)[0L, ],
+                        n_contrib = 0L, no_interval = TRUE,
+                        below_minimum = FALSE)[0L, ],
       !"pooled"))
 
   if (!is.null(dept))
@@ -2383,6 +2600,7 @@ quartile_minimum_departments <- 15L
       .wired_rate_figure(
         departments$n_ssi, departments$n_procedures,
         totals = c(rows$n_ssi[[i]], rows$n_procedures[[i]]),
+        minimum = ssi_rate_interval_minimum,
         multiplier = 100, role = "reference", family = "poisson",
         basis = "count", threshold = threshold) |>
         dplyr::mutate(
@@ -2400,7 +2618,7 @@ quartile_minimum_departments <- 15L
     n_procedures <- rows$n_procedures[[i]]
     if (n_procedures == 0L)
       return(.wired_figure_row("own", n_contrib = 0L, no_interval = TRUE,
-                               threshold = threshold))
+                               threshold = threshold, below_minimum = FALSE))
     patients <- of_key(clusters, i)
     own <- patient_effect(patients)
     # The network's effect for the row (§13.1.4 item 4): the reference's own,
@@ -2422,7 +2640,8 @@ quartile_minimum_departments <- 15L
     .wired_figure_row(
       "own", pooled = n_ssi / n_procedures * 100, lower = ci$lower,
       upper = ci$upper, effective = n_ssi / d, df = own$df,
-      n_contrib = nrow(patients), no_interval = FALSE, threshold = threshold)
+      n_contrib = nrow(patients), no_interval = FALSE, threshold = threshold,
+      below_minimum = FALSE)
   }) |>
     purrr::list_rbind() |>
     dplyr::select(!"pooled")
@@ -2847,13 +3066,32 @@ quartile_minimum_departments <- 15L
     dplyr::mutate(
       n_departments = dplyr::n_distinct(
         .ssi_rate_den_scope(den, den_g, den_s, .data$row_kind, .data$level,
-                            .data$parent_group)$department_key),
+                            .data$parent_group)$department_key, na.rm = TRUE),
       n_patients = dplyr::n_distinct(
         .ssi_rate_den_scope(den, den_g, den_s, .data$row_kind, .data$level,
                             .data$parent_group)$patient_key)) |>
     dplyr::ungroup() |>
     dplyr::select("row_id", "n_procedures", "n_departments", "n_patients") |>
     cache(x, cache_key)
+}
+
+# The least contributing departments and denominator of a figure of `x` that
+# counts surgical site infections alone, outside the table of their rate, as
+# [.wired_rate_figure()] takes them for a reference (§13.1.4 item 2): the
+# infections of [ssi_rate_interval_minimum], and no number of departments suffices
+# where the overall rate has too few departments or procedures for an interval,
+# so that the figures stand and fall with it. The upper limit of a ratio, the
+# infectious agents per 100 infections, has at most 2 digits. A department's own
+# figure (`reference` `FALSE`) needs none of this.
+.ssi_figure_minimum <- function(x, reference, use_cache = TRUE) {
+  if (!reference)
+    return(list(departments = 0, denominator = 0))
+  rate <- .ssi_rate_contributors(x, use_cache = use_cache)
+  rate <- rate[rate$row_id == "overall", ]
+  enough <- rate$n_departments >= ssi_rate_interval_minimum$departments &&
+    rate$n_procedures >= ssi_rate_interval_minimum$procedures
+  list(departments = if (enough) 0 else Inf,
+       denominator = ssi_rate_interval_minimum$infections, coarse_ratio = TRUE)
 }
 
 # The SSI rate table's rows and counts for one dataset's unsuppressed edition
@@ -3131,6 +3369,7 @@ quartile_minimum_departments <- 15L
   decision <- NULL
   pool_group_labels <- NA_character_
   if (reference) {
+    operations <- .surgery_reference_rows(x, use_cache = use_cache)
     cell_grid_of <- function(scope) {
       grid <- dplyr::bind_rows(lapply(row_keys, function(k) {
         den_k <- scope(k)
@@ -3169,10 +3408,12 @@ quartile_minimum_departments <- 15L
       order_i[kind_i == "stratum"] <- match(rows$level[kind_i == "stratum"],
                                             .ssi_stratum_levels)
       order_i[kind_i == "remainder"] <- length(.ssi_stratum_levels) + 1L
-      decision <- decide_ssi_disclosure(.ssi_disclosure_frame(
-        tibble::tibble(key = rows$key, kind = kind_i, parent = parent_i,
-                       order = order_i),
-        cell_grid_of(den_scope), before_cells))
+      decision <- decide_ssi_disclosure(
+        .ssi_disclosure_frame(
+          tibble::tibble(key = rows$key, kind = kind_i, parent = parent_i,
+                         order = order_i),
+          cell_grid_of(den_scope), before_cells),
+        joined_groups = paste0("group:", operations$joined, recycle0 = TRUE))
       members <- decision$row[decision$is_pool]
       if (length(members) > 0L) {
         member_rows <- rows[rows$key %in% members, ]
@@ -3234,7 +3475,9 @@ quartile_minimum_departments <- 15L
     # the engine's own. The intervals are the order-statistic ones on the
     # entering departments' rates (§13.1.4 item 1), which
     # [.department_quartiles()] gives with the per-side open flags, the
-    # zero note, and the department counts of every wired table.
+    # zero note, and the department counts of every wired table. An overall row
+    # below the minimum of [ssi_rate_interval_minimum] shows none, as it has no
+    # interval: without a figure to show them beside, the engine hides them.
     # Every other row matches no quartile row on `key` and carries `NA` in
     # the block.
     quartiles <- .department_quartiles(
@@ -3247,7 +3490,9 @@ quartile_minimum_departments <- 15L
           events = .data$n_ssi,
           denominator = .data$n_procedures) |>
         dplyr::arrange(.data$department_key),
-      dplyr::filter(rows, .data$key == "overall"),
+      dplyr::filter(out, .data$key == "overall") |>
+        dplyr::mutate(pooled = dplyr::if_else(
+          .data$below_interval_minimum, NA_real_, .data$pooled)),
       by = "key", scale = 100, denominator = "count")
     out <- out |> dplyr::left_join(quartiles, by = "key", na_matches = "na")
   }
@@ -3255,6 +3500,12 @@ quartile_minimum_departments <- 15L
   if (reference) {
     out$pooled_groups <- dplyr::if_else(out$key == "pooled",
                                         pool_group_labels, NA_character_)
+    # Where only 1 or 2 departments operate, the overall row stands alone, as in
+    # the table of the operations (§13.9.3), and withheld, since its procedures
+    # come from fewer departments than any cell needs, or 0 where no completed
+    # procedure stands behind it.
+    if (operations$withheld)
+      out <- out[out$key == "overall", ]
     status_of <- if (is.null(decision))
       character(nrow(out))
     else

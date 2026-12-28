@@ -46,23 +46,28 @@
 #'  warning flagged and the import kept — only an error removes a record, at
 #'  patient level or at infection level;
 #'  and one row per record kind, with `rule_id`
-#'  `NA`, counting the distinct records of that kind the findings concern:
-#'  every finding concerns its patient, a finding of an enrolment- or
-#'  event-level rule also concerns its enrolment, and a finding of an
-#'  event-level rule also concerns its event — only the `patients` and
-#'  `enrollments` totals count findings of the rules whose error removes a
-#'  patient, since a rule that flags an infection keeps the record and its
-#'  stays — so the `patients` row's
-#'  `n_removed` is the number of patients the pass removed. An exception
+#'  `NA`, which says for all rules together what became of the dataset. Its
+#'  `n_removed` counts all that the pass took out: the patients it removed,
+#'  every enrolment and event of theirs that the dataset would otherwise
+#'  hold, and the infections that a rule removes alone. An enrolment or event
+#'  that an error names counts even where it would have left by itself, such
+#'  as an enrolment without an admission form, so that this row is never
+#'  smaller than that of a rule. Its `n_exempted` and `n_warned` count a
+#'  finding while the record on which it was made is in the dataset, with its
+#'  enrolment and its patient; an infection exempted from a rule that would
+#'  have removed it alone counts as an event only.
+#'  `metadata$validation_summary_version` is 2 for these rows; a dataset
+#'  without it was imported while they counted the records that the findings
+#'  concern, in the dataset or not. An exception
 #'  keeps a record from the rule it names, not from the others: a record
-#'  exempted from one rule and flagged under another counts in `n_exempted`
-#'  for the one and in `n_removed` or `n_warned` for the other, and an error
-#'  removes it all the same. Nor does it keep a record from the
-#'  dataset's shape, which the summary does not describe: a patient without
-#'  an enrolment exempted under rule 1 is exempted in the summary and stays
+#'  exempted from one rule and flagged under another counts in the row of the
+#'  one as exempted and in the row of the other as removed or warned of, and an
+#'  error removes it all the same. Nor does it keep a record from the
+#'  dataset's shape, which the rules' rows do not describe: a patient without
+#'  an enrolment exempted under rule 1 is exempted in the rule's row and stays
 #'  only with `include_unenrolled_patients` (see [dhis2_dataset_options()]),
 #'  and an enrolment without an admission form exempted under rule 26 is
-#'  exempted in the summary and always leaves with the orphan removal that
+#'  exempted in the rule's row and always leaves with the orphan removal that
 #'  follows the pass, its patient with it when nothing else remains, since
 #'  the admission-form invariant stands aside only under
 #'  `include_invalid_patients = TRUE`, which runs no pass. Both slots are
@@ -92,7 +97,9 @@
 #'  the two summaries reads from: `validationExempted`, the findings the
 #'  exception list exempted, trimmed to `rule_id` and the three key columns
 #'  because a finding's context carries the malformed value the exception is
-#'  taken on; `editionClassValues`, the birth weight, total gestation days,
+#'  taken on; `validationRemovals`, the numbers of enrolments and of events
+#'  that the pass took out of the dataset, for each patient an error names;
+#'  `editionClassValues`, the birth weight, total gestation days,
 #'  and gestational-age text of every patient a finding names — the patients
 #'  the pass removed included, whom no public table holds — judged as the
 #'  pass judged them, the text alone standing for a patient whose stored
@@ -102,7 +109,7 @@
 #'  hold only the columns the returned patients table carries, shadowing the
 #'  caller's selection rather than keeping an attribute the dataset dropped;
 #'  the import refuses to return a dataset in which one of
-#'  the three slots carries more than these columns. Each is present
+#'  the four slots carries more than these columns. Each is present
 #'  exactly where the summary it feeds is populated; they ride on the raw
 #'  dataset, and the reference- and department-report datasets, which carry
 #'  the summaries, hold none of them.
@@ -1067,21 +1074,20 @@ import_dhis2 <- function(
     warned <- v$rule_id %in% .warning_rule_ids()
     errors <- v[!warned, ]
     r$validationResults <- v
-    r$validationSummary <- .validation_summary(
-      errors, exempted, v[warned, ],
-      patient_rules = setdiff(validation_rule_ids(), .infection_removal_rules))
-    # What an edition's recount of these summaries reads from, kept beside
-    # the public tables: the exempted findings trimmed to rule and keys —
-    # their context carries the malformed value the exception is taken on,
-    # which is why they left the public findings — and the bound's class
-    # values of every patient a finding names, the patients about to be
-    # removed included, whom no public table will hold. The values are the
+    # What the validation summary and an edition's recount of it read from,
+    # kept beside the public tables: the exempted findings trimmed to rule and
+    # keys — their context carries the malformed value the exception is taken
+    # on, which is why they left the public findings — how many enrolments and
+    # events of each patient the pass takes out, whom no public table will
+    # hold, and the bound's class values of every patient a finding names, the
+    # patients about to be removed included. The values are the
     # ones this pass judged the records by: the reconciled ones, before the
     # schema narrowing below and before these removals; only the columns
     # the returned patients table keeps stand in the end, with that
     # narrowing.
     r$validationExempted <- exempted |>
       dplyr::select("rule_id", "patient_key", "enrollment_key", "event_key")
+    r$validationRemovals <- .validation_removals(narrow, errors)
     named_patients <- unique(c(v$patient_key, exempted$patient_key))
     class_values <- r$patients |>
       dplyr::filter(.data$patient_key %in% named_patients) |>
@@ -1185,6 +1191,13 @@ import_dhis2 <- function(
   r <- r |>
     apply_postfilter()
 
+  # The rows for all rules say what became of the dataset, so the summary is
+  # counted once the removals and the orphan removal have run.
+  r$metadata$validation_summary_version <- validation_summary_version
+  if (.validation_pass_runs(dataset_options))
+    r$validationSummary <- .pass_summary(
+      r$validationResults, r$validationExempted, r$validationRemovals, r)
+
   # The reconciliations count the records the dataset holds now, after the
   # reporting period, the filters, the pass and the orphan removal.
   if (.reconciliation_runs(dataset_options)) {
@@ -1205,7 +1218,6 @@ import_dhis2 <- function(
   # resolve_validation_exceptions (uses .departments_internal_map) and
   # apply_postfilter.
   # Hierarchy order: metadata → fact entities
-  r$metadata$.wb_country_map               <- NULL
   r$metadata$.orgUnitAttributes_internal_map <- NULL
   r$metadata$.trials_internal_map      <- NULL
   r$metadata$.countries_internal_map   <- NULL

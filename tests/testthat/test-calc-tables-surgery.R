@@ -533,17 +533,6 @@ test_that("the share quartiles stand on the table's own percent scale", {
 })
 
 test_that("no reference interval stands where no variance can be estimated", {
-  # A single department leaves no variance between departments to
-  # estimate a design effect from (§13.1.4, item 2).
-  single <- make_surgery_ds(c(5L), c(2L), c(3L))
-  ref <- get_ref_surgery_rate_table(single, use_cache = FALSE)
-  overall <- ref[ref$pro_cat == "overall", ]
-  expect_equal(overall$pooled_share, 40)
-  expect_identical(overall$ci_lower_share, NA_real_)
-  expect_identical(overall$ci_upper_share, NA_real_)
-  expect_identical(overall$ci_lower_operations, NA_real_)
-  expect_identical(overall$ci_upper_operations, NA_real_)
-
   # A pooled share of 100% and a pooled 0 alike leave none.
   full <- make_surgery_ds(rep(3L, 3), rep(3L, 3), rep(3L, 3))
   ref_full <- get_ref_surgery_rate_table(full, use_cache = FALSE)
@@ -585,14 +574,267 @@ test_that("the operations per infant operated on never prints below one
   expect_equal(own_overall$ci_lower_operations, 1)
 })
 
+# A dataset with 1 patient and 1 operation per element of `groups`, a named list
+# of the departments that operate in each procedure group.
+make_groups_ds <- function(groups) {
+  codes <- c(neurosurgery = "MAA.FA.AA", abdominal_surgery = "PAK.FC.AA",
+             inguinal_umbilical_hernia_repair = "PAM.MK.AA")
+  make_ssi_min_ds(code = rep(unname(codes[names(groups)]), lengths(groups)),
+                  department = unlist(groups, use.names = FALSE))
+}
+
+# The rows of a reference's table with operations, or without a value, by their
+# number of operations.
+operations_by_row <- function(ds) {
+  tbl <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
+  shown <- !tbl$n_operations %in% 0L
+  stats::setNames(tbl$n_operations[shown], tbl$pro_cat[shown])
+}
+
+test_that("a reference joins the procedure groups of fewer than 3 departments into one row", {
+  # Abdominal surgery in departments 1 and 2, hernias in 3 alone: together 3.
+  ds <- make_groups_ds(list(
+    neurosurgery = c(1:4, 1:4), abdominal_surgery = c(1L, 1L, 2L),
+    inguinal_umbilical_hernia_repair = 3L))
+  tbl <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
+  expect_identical(operations_by_row(ds),
+                   c(overall = 12L, neurosurgery = 8L, joined = 4L))
+  # The joined row stands last and names its groups in their fixed order. Neither
+  # of them has a row, a contributors entry, or any other trace of its own; a
+  # group without an operation keeps its row at 0.
+  joined <- c("abdominal_surgery", "inguinal_umbilical_hernia_repair")
+  expect_identical(
+    as.character(tbl$pro_cat),
+    c("overall", setdiff(neoipcr:::.procedure_group_levels, joined), "joined"))
+  expect_identical(tbl$joined_groups,
+                   c(rep(NA, 7L), paste(joined, collapse = ",")))
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  entries <- ref$table_contributors
+  expect_setequal(stats::na.omit(entries$row[entries$table == "surgery_rate_table"]),
+                  as.character(tbl$pro_cat))
+  expect_identical(calculate_unwithheld_reference_data(ds, use_cache = FALSE)$surgery_rate_table,
+                   ref$surgery_rate_table)
+})
+
+test_that("the joined row takes the smallest further groups until it holds 2 groups and 3 departments", {
+  # One group alone: the smaller of the two others joins it.
+  expect_identical(
+    operations_by_row(make_groups_ds(list(
+      neurosurgery = c(1:5, 1:3), abdominal_surgery = 1:4,
+      inguinal_umbilical_hernia_repair = c(1L, 1L, 2L)))),
+    c(overall = 15L, neurosurgery = 8L, joined = 7L))
+  # Two groups of the same 2 departments: a third one joins, and its
+  # departments make 3, though the table then says no more than its overall row.
+  expect_identical(
+    operations_by_row(make_groups_ds(list(
+      neurosurgery = 1:3, abdominal_surgery = 1:2,
+      inguinal_umbilical_hernia_repair = 1:2))),
+    c(overall = 7L, joined = 7L))
+  # Of 2 groups with as many operations, the earlier one joins.
+  tbl <- get_ref_surgery_rate_table(make_groups_ds(list(
+    neurosurgery = 1:4, abdominal_surgery = 1:4,
+    inguinal_umbilical_hernia_repair = 1L)), use_cache = FALSE)
+  expect_identical(tbl$joined_groups[tbl$pro_cat == "joined"],
+                   "neurosurgery,inguinal_umbilical_hernia_repair")
+  # Nothing joins where each group has 3 departments.
+  each_three <- make_groups_ds(list(
+    neurosurgery = 1:3, abdominal_surgery = 1:3,
+    inguinal_umbilical_hernia_repair = 2:4))
+  tbl <- get_ref_surgery_rate_table(each_three, use_cache = FALSE)
+  expect_identical(as.character(tbl$pro_cat), neoipcr:::.surgery_row_levels)
+  expect_true(all(is.na(tbl$joined_groups)))
+})
+
+test_that("the joined row counts a patient operated on in several of its groups once, and forms its figures like any other row", {
+  # Departments 1 to 6 with 4 patients each: hernias in 1 and 2, abdominal
+  # surgery in 3 to 6 but 1 operation, which is a second one of a patient of
+  # department 1 with a hernia.
+  ds <- make_ssi_min_ds(
+    code = c(rep(c("PAM.MK.AA", "PAM.MK.AA", "PAK.FC.AA", "PAK.FC.AA"), 6L)),
+    department = rep(1:6, each = 4L))
+  pro <- ds$surgeryData$event_key
+  ds$surgeryData$main_procedure_code <- rep(
+    c("PAM.MK.AA", "MAA.FA.AA"), c(8L, 16L))
+  # The second operation of department 1's first patient, a neurosurgical one.
+  second <- ds$events$event_key == pro[[2L]]
+  ds$events$patient_key[second] <- 1L
+  ds$events$enrollment_key[second] <- 1L
+  ds$surgeryData$main_procedure_code[[2L]] <- "PAK.FC.AA"
+  tbl <- get_ref_surgery_rate_table(neoipcr:::new_cache(ds), use_cache = FALSE)
+  # Hernias and abdominal surgery stand in 1 and 2 departments, so the 16
+  # neurosurgical operations of the 4 others join them: 24 operations on 23
+  # patients.
+  row <- tbl[tbl$pro_cat == "joined", ]
+  overall <- tbl[tbl$pro_cat == "overall", ]
+  expect_identical(c(row$n_operations, row$n_patients_operated), c(24L, 23L))
+  columns <- setdiff(names(tbl), c("pro_cat", "joined_groups",
+                                   "quartile_departments_operations"))
+  expect_equal(as.list(row[columns]), as.list(overall[columns]))
+})
+
+test_that("the joined row does not say how many departments enter the quartiles of its operations", {
+  # Abdominal surgery in 3 departments with 1 operation each, hernias in 1 with
+  # 20, neurosurgery in all: 1 department enters in the joined row.
+  few <- make_groups_ds(list(
+    neurosurgery = rep(1:4, 6L), abdominal_surgery = 1:3,
+    inguinal_umbilical_hernia_repair = rep(4L, 20L)))
+  # Hernias in 2 of 20 departments, each of which does 5 abdominal operations,
+  # so that the joined row, the abdominal ones among it, has its quartiles.
+  many <- make_groups_ds(list(
+    neurosurgery = rep(1:20, 6L), abdominal_surgery = rep(1:20, 5L),
+    inguinal_umbilical_hernia_repair = 1:2))
+  for (ds in list(few, many)) {
+    tbl <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
+    number <- stats::setNames(tbl$quartile_departments_operations, tbl$pro_cat)
+    expect_identical(number[["joined"]], NA_integer_)
+    expect_false(anyNA(number[names(number) != "joined"]))
+  }
+  # The quartiles themselves stand wherever enough departments enter.
+  expect_identical(tbl$q2_operations[tbl$pro_cat == "joined"], 1)
+})
+
+test_that("a reference withholds its numbers of operations where fewer than 3 departments operate", {
+  ds <- make_groups_ds(list(neurosurgery = c(1L, 1L, 2L), abdominal_surgery = 2L))
+  # A third department that does not operate.
+  idle <- make_surgery_ds(c(4L, 4L, 4L), c(2L, 1L, 0L), c(3L, 1L, 0L))
+  totals <- c("n_surgical_departments", "n_surgical_patients",
+              "n_surgical_procedures")
+  shown <- calculate_reference_data(make_groups_ds(list(neurosurgery = 1:3)),
+                                    use_cache = FALSE)$surgery_rate_table
+  for (few in list(ds, idle)) {
+    ref <- calculate_reference_data(few, use_cache = FALSE)
+    tbl <- ref$surgery_rate_table
+    expect_identical(as.character(tbl$pro_cat), "overall")
+    expect_true(all(is.na(tbl[setdiff(names(tbl), "pro_cat")])))
+    expect_identical(lapply(tbl, typeof), lapply(shown, typeof))
+    expect_true(all(is.na(unlist(ref[totals]))))
+    expect_true(neoipcr:::withheld_is_withheld(
+      ref$withheld, "surgery_rate_table", keys = c(pro_cat = "overall")))
+    for (slot in totals)
+      expect_true(neoipcr:::withheld_is_withheld(ref$withheld, slot), label = slot)
+    # The department keeps its own numbers, and the benchmark fills nothing in.
+    own <- calculate_department_data(few, use_cache = FALSE, ref = ref)
+    bench <- get_benchmark_data(own = own, ref = ref)
+    expect_identical(bench$surgery_rate_table$n_operations_own,
+                     own$surgery_rate_table$n_operations)
+    expect_true(all(is.na(bench$surgery_rate_table$n_operations_ref)))
+    expect_true(all(is.na(bench$surgery_rate_table$pooled_share_ref)))
+    expect_identical(bench$n_surgical_patients$total_ref, NA_integer_)
+  }
+  # Where nobody operates, a 0 tells nothing of a single department.
+  none <- calculate_reference_data(
+    make_surgery_ds(c(4L, 4L, 4L), integer(3), integer(3)), use_cache = FALSE)
+  expect_identical(unlist(none[totals], use.names = FALSE), c(0L, 0L, 0L))
+  expect_identical(nrow(none$surgery_rate_table), 9L)
+})
+
+test_that("a reference's table of the surgical site infections has the withheld overall row alone where fewer than 3 departments operate", {
+  # Abdominal surgery alone, in 2 of 4 departments.
+  ds <- make_surgery_ds(c(4L, 4L, 4L, 4L), c(3L, 2L, 0L, 0L), c(4L, 2L, 0L, 0L))
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  for (tbl in list(ref$ssi_rate_table, get_ref_ssi_rate_table(ds, use_cache = FALSE))) {
+    expect_identical(as.character(tbl$row_kind), "overall")
+    expect_true(all(is.na(tbl[setdiff(names(tbl), c("row_kind", "row_id"))])))
+  }
+  # Neither the contributors nor the index of the withheld cells names a group.
+  entries <- ref$table_contributors
+  expect_setequal(entries$row[entries$table == "ssi_rate_table"], c(NA, "overall"))
+  expect_true(neoipcr:::withheld_is_withheld(
+    ref$withheld, "ssi_rate_table",
+    keys = c(row_kind = "overall", level = NA, parent_group = NA)))
+  named <- unlist(ref$withheld[ref$withheld$table == "ssi_rate_table",
+                               c("key_column", "key_value")])
+  expect_false(any(neoipcr:::.procedure_group_levels %in% named))
+
+  # A department keeps its own rows, and the benchmark fills nothing in beside
+  # them.
+  own <- calculate_department_data(ds, use_cache = FALSE, ref = ref)
+  bench <- get_benchmark_data(own = own, ref = ref)$ssi_rate_table
+  expect_identical(bench$n_procedures_own, own$ssi_rate_table$n_procedures)
+  expect_true(all(is.na(bench$n_procedures_ref)))
+  expect_true(all(is.na(bench$pooled_ref)))
+
+  # Where nobody operates, every group stands at 0, as in the other table.
+  none <- calculate_reference_data(
+    make_surgery_ds(c(4L, 4L, 4L), integer(3), integer(3)), use_cache = FALSE)
+  groups <- none$ssi_rate_table$row_kind == "group"
+  expect_identical(none$ssi_rate_table$n_procedures[groups], integer(8))
+})
+
+test_that("a department's own table joins no groups, and its benchmark leaves empty what the reference joined", {
+  ds <- make_groups_ds(list(
+    neurosurgery = c(1:4, 1:4), abdominal_surgery = c(1L, 1L, 2L),
+    inguinal_umbilical_hernia_repair = 3L))
+  ref <- calculate_reference_data(ds, use_cache = FALSE)
+  own <- calculate_department_data(
+    make_groups_ds(list(neurosurgery = 1L, abdominal_surgery = c(1L, 1L))),
+    use_cache = FALSE, ref = ref)
+  expect_identical(as.character(own$surgery_rate_table$pro_cat),
+                   neoipcr:::.surgery_row_levels)
+  expect_false("joined_groups" %in% names(own$surgery_rate_table))
+  for (bench in list(get_benchmark_data(own = own, ref = ref),
+                     get_benchmark_data(ref = ref, own = own))) {
+    tbl <- bench$surgery_rate_table
+    expect_identical(as.character(tbl$pro_cat),
+                     c(neoipcr:::.surgery_row_levels, "joined"))
+    of <- \(row, column) tbl[[column]][tbl$pro_cat == row]
+    # The joined group: the department's own numbers, and nothing of the
+    # reference, no 0 either.
+    expect_identical(of("abdominal_surgery", "n_operations_own"), 2L)
+    expect_identical(of("abdominal_surgery", "n_operations_ref"), NA_integer_)
+    expect_identical(of("abdominal_surgery", "pooled_share_ref"), NA_real_)
+    # The joined row: the reference's numbers, and nothing of the department.
+    expect_identical(of("joined", "n_operations_ref"), 4L)
+    expect_identical(of("joined", "n_operations_own"), NA_integer_)
+    expect_identical(of("joined", "pooled_share_own"), NA_real_)
+    # A group in which the network did not operate keeps its true 0.
+    expect_identical(of("cardiac_great_vessel_surgery", "n_operations_ref"), 0L)
+  }
+})
+
+test_that("a group that the table of the operations joins has no row of its own in the table of the surgical site infections", {
+  # Neurosurgery and abdominal surgery have enough departments and procedures for
+  # a row there; hernias in 2 departments pull the smaller abdominal one along.
+  ds <- make_groups_ds(list(
+    neurosurgery = rep(1:5, 8L), abdominal_surgery = rep(1:5, 5L),
+    inguinal_umbilical_hernia_repair = rep(1:2, 2L)))
+  surgery <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
+  joined <- "abdominal_surgery,inguinal_umbilical_hernia_repair"
+  expect_identical(surgery$joined_groups[surgery$pro_cat == "joined"], joined)
+  ssi <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  expect_identical(ssi$pooled_groups[ssi$row_kind == "pooled"], joined)
+  expect_identical(ssi$n_procedures[ssi$row_kind == "pooled"], 29L)
+  expect_true(is.na(ssi$n_procedures[ssi$row_kind == "group" &
+                                       ssi$level == "abdominal_surgery"]))
+  # Without the hernias, both have their rows.
+  both <- get_ref_ssi_rate_table(make_groups_ds(list(
+    neurosurgery = rep(1:5, 8L), abdominal_surgery = rep(1:5, 5L))),
+    use_cache = FALSE)
+  expect_false("pooled" %in% both$row_kind)
+  expect_identical(both$n_procedures[both$row_kind == "group" &
+                                       both$level == "abdominal_surgery"], 25L)
+
+  # Neurosurgery in 1 department goes with abdominal surgery in 3, this one among
+  # them, whose 17 procedures would keep their row by this table's own minimum.
+  ds <- make_groups_ds(list(
+    neurosurgery = rep(1L, 10L), abdominal_surgery = rep(1:3, c(8L, 5L, 4L)),
+    inguinal_umbilical_hernia_repair = rep(1:5, 6L)))
+  surgery <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
+  expect_identical(surgery$joined_groups[surgery$pro_cat == "joined"],
+                   "neurosurgery,abdominal_surgery")
+  ssi <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
+  expect_true(is.na(ssi$n_procedures[ssi$row_kind == "group" &
+                                       ssi$level == "abdominal_surgery"]))
+})
+
 test_that("the surgical counts come from the surgery table's overall row", {
-  # Two departments operate, one does not; one of the patients operated
+  # Three departments operate, one does not; one of the patients operated
   # on is in a stay whose surveillance-end form is missing, which no
   # rule of this table asks for.
   ds <- make_surgery_ds(
-    dept_pats = c(6L, 6L, 6L),
-    dept_operated = c(2L, 3L, 0L),
-    dept_ops = c(4L, 3L, 0L))
+    dept_pats = c(6L, 6L, 6L, 6L),
+    dept_operated = c(2L, 3L, 1L, 0L),
+    dept_ops = c(4L, 3L, 1L, 0L))
   # The second patient of the first department is operated on; its stay's
   # surveillance-end form goes, and the surgical counts stand regardless.
   end_keys <- ds$events$event_key[ds$events$event_type_key == "end"]
@@ -602,11 +844,11 @@ test_that("the surgical counts come from the surgery table's overall row", {
   tab <- get_surgery_rate_table(ds, use_cache = FALSE)
   overall <- tab[tab$pro_cat == "overall", ]
   # The totals are the overall row's, the orphaned operation included.
-  expect_equal(as.integer(ref$n_surgical_departments), 2L)
+  expect_equal(as.integer(ref$n_surgical_departments), 3L)
   expect_equal(ref$n_surgical_patients$total, overall$n_patients_operated)
   expect_equal(ref$n_surgical_procedures$total, overall$n_operations)
   # And the table its slots stand on.
-  expect_equal(tab$n_patients[tab$pro_cat == "overall"], 18L)
+  expect_equal(tab$n_patients[tab$pro_cat == "overall"], 24L)
 })
 
 test_that("the surgery tables survive empty data", {
@@ -688,8 +930,8 @@ test_that("a reference's surgery figures rest on the design effect of its depart
   # Equal denominators leave the departments less one, below the eight the
   # flag tests; a change in the effect's degrees of freedom turns the row red.
   expect_equal(de$df, 4)
-  ci <- neoipcr:::.clopper_pearson_ci(30 / de$effect, 100 / de$effect,
-                                      scale = 100)
+  ci <- neoipcr:::.pooled_limits(30, 100, de$effect, "binomial",
+                                 multiplier = 100)
   expect_false(overall$no_interval_share)
   # The effective 20.9 patients are not sparse, so the limits keep 1 decimal.
   expect_equal(overall$ci_lower_share, floor(ci$lower * 10) / 10)
@@ -703,9 +945,11 @@ test_that("a reference's surgery figures rest on the design effect of its depart
   expect_identical(overall$n_contributing_patients_operations, NA_integer_)
   expect_false(overall$few_patients_operations)    # never for a reference
 
-  # Two departments are fewer than an interval needs, whatever they leave to
-  # estimate; the ratio there rests on a single patient operated on.
-  few <- get_ref_surgery_rate_table(make_calc_test_ds(), use_cache = FALSE)
+  # Four departments are fewer than an interval needs, whatever they leave to
+  # estimate.
+  few <- get_ref_surgery_rate_table(
+    make_surgery_ds(rep(20L, 4), c(2L, 4L, 6L, 8L), c(3L, 4L, 6L, 8L)),
+    use_cache = FALSE)
   few <- few[few$pro_cat == "overall", ]
   for (measure in c("_share", "_operations")) {
     expect_false(is.na(few[[paste0("pooled", measure)]]), info = measure)
@@ -737,7 +981,7 @@ test_that("a reference's operations ratio takes its departments' estimable effec
   overall <- tab[tab$pro_cat == "overall", ]
   expect_equal(overall$n_patients_operated, 25L)
   expect_equal(overall$n_operations, 50L)
-  g <- neoipcr:::.gamma_rate_ci(50 / de$effect, 25 / de$effect, multiplier = 1)
+  g <- neoipcr:::.pooled_limits(50, 25, de$effect, "poisson")
   expect_equal(overall$ci_upper_operations, ceiling(g$upper * 10) / 10)
   expect_equal(overall$ci_lower_operations, max(1, floor(g$lower * 10) / 10))
   # The flags test what the reference does not store: 50 operations over the
@@ -756,7 +1000,8 @@ test_that("the surgery editions carry the open-side quartile storage by edition"
   # the six open flags, the zero-note, and the zero and entering department
   # counts the note names, and an open side is exactly a missing limit.
   own <- get_surgery_rate_table(make_calc_test_ds(), use_cache = FALSE)
-  ref <- get_ref_surgery_rate_table(make_calc_test_ds(), use_cache = FALSE)
+  ref <- get_ref_surgery_rate_table(
+    make_groups_ds(list(neurosurgery = 1:4)), use_cache = FALSE)
   openside <- paste0("q", rep(1:3, each = 2L), "_ci_",
                      rep(c("lower", "upper"), 3L), "_open")
   expect_false(any(paste0(openside, "_share") %in% names(own)))
@@ -911,7 +1156,8 @@ test_that("pretty_names renames the reference surgery table's twelve measured co
   # untranslated, as under `R CMD check`'s C locale, by the LANGUAGE the
   # gettext catalogues select on.
   withr::local_envvar(LANGUAGE = "C")
-  ds <- make_calc_test_ds()
+  ds <- make_groups_ds(list(neurosurgery = 1:4, abdominal_surgery = 1:4,
+                            inguinal_umbilical_hernia_repair = 1L))
   ref <- calculate_reference_data(ds, use_cache = FALSE)
   pretty <- pretty_names(ref$surgery_rate_table)
   renamed <- c(
@@ -938,29 +1184,30 @@ test_that("pretty_names renames the reference surgery table's twelve measured co
                     "quartile_departments_operations") %in% names(pretty)))
   expect_false("overall" %in% pretty[["Procedure category"]])
   expect_true("Overall" %in% pretty[["Procedure category"]])
+  expect_true("Other procedures" %in% pretty[["Procedure category"]])
 })
 
 test_that("a reference's category figure divides by every department holding patients, entering at 0", {
-  # Five departments of 10 patients each; department 1 operates on 4 patients
-  # for a hernia, the others on none. A department that never operated a
-  # category still enters that category's reference figure at 0 over its
+  # Five departments of 10 patients each; departments 1 to 3 operate on 4, 1, and
+  # 1 patients for a hernia, the others on none. A department that never operated
+  # a category still enters that category's reference figure at 0 over its
   # patients, as its zero rows do everywhere else: the category pools over all
   # five, whose clustering its interval rests on. Dropping the never-operated
-  # departments from the category's denominator would leave it a single
-  # cluster, no variance, and no interval.
-  ds <- make_surgery_ds(rep(10L, 5), c(4L, 0L, 0L, 0L, 0L),
-                        c(4L, 0L, 0L, 0L, 0L))
+  # departments from the category's denominator would leave it too few clusters
+  # for an interval.
+  ds <- make_surgery_ds(rep(10L, 5), c(4L, 1L, 1L, 0L, 0L),
+                        c(4L, 1L, 1L, 0L, 0L))
   ref <- get_ref_surgery_rate_table(ds, use_cache = FALSE)
   hernia <- ref[ref$pro_cat == "inguinal_umbilical_hernia_repair", ]
-  de <- neoipcr:::.design_effect(c(4, 0, 0, 0, 0), rep(10, 5), "binomial")
-  ci <- neoipcr:::.clopper_pearson_ci(4 / de$effect, 50 / de$effect,
-                                      scale = 100)
-  expect_equal(hernia$pooled_share, 8)
+  de <- neoipcr:::.design_effect(c(4, 1, 1, 0, 0), rep(10, 5), "binomial")
+  ci <- neoipcr:::.pooled_limits(6, 50, de$effect, "binomial",
+                                 multiplier = 100)
+  expect_equal(hernia$pooled_share, 12)
   expect_false(hernia$no_interval_share)
   # The share is sparse and its limits stand in whole percents.
   expect_true(hernia$sparse_data_share)
   expect_equal(hernia$ci_upper_share, ceiling(ci$upper))
-  # The operations per patient operated on have the one department's patients
+  # The operations per patient operated on have the three departments' patients
   # as their denominator, too few departments for an interval.
   expect_true(hernia$no_interval_operations)
   expect_true(hernia$few_departments_operations)

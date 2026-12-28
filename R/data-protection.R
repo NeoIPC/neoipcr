@@ -25,10 +25,11 @@
 #'    trials (`include_trials`), and `departmentTrials` also unless
 #'    departments are present.
 #' 5. **Slots beside the public tables** -- `validationExempted`,
-#'    `editionClassValues`, and `reconciliationLog`, the content an
-#'    edition's recount reads from, and `filteredAdmissions`, which rule 75
-#'    reads, must hold no column beyond what the import keeps there:
-#'    exempted findings without the value their exception is taken on, class
+#'    `validationRemovals`, `editionClassValues`, and `reconciliationLog`, the
+#'    content an edition's recount reads from, and `filteredAdmissions`, which
+#'    rule 75 reads, must hold no column beyond what the import keeps there:
+#'    exempted findings without the value their exception is taken on, two
+#'    numbers for each patient of whom the pass took a record out, class
 #'    values only as the returned patients table carries them, the log
 #'    without repaired values or audit fields, and the filtered admissions
 #'    as the keys of their events alone.
@@ -450,14 +451,17 @@ assert_serializable_dataset_options <- function(opts, allow_department_filter)
 #' Assert that the slots beside the public tables carry no column beyond what
 #' the import keeps there.
 #'
-#' Three of the slots exist so an edition's recount can rebuild the summaries
+#' Four of the slots exist so an edition's recount can rebuild the summaries
 #' from content no public table holds: findings the public findings lost,
-#' patients the pass removed, repairs counted away. The fourth names the
+#' the records the pass took out and the patients it removed, repairs counted
+#' away. The fifth names the
 #' admission events whose form the eligibility filter took out, by their key
 #' alone, since the form's day of life and type left with it. Each is kept
 #' trimmed — the exempted findings to rule and keys,
 #' because an exempted record's context holds the malformed value its
-#' exception is taken on; `editionClassValues` to the four judge columns —
+#' exception is taken on; `validationRemovals` to the number of enrolments and
+#' of events of each patient, because the keys or dates of a removed record
+#' name what the dataset no longer holds; `editionClassValues` to the four judge columns —
 #' patient key, birth weight, total gestation days and the gestational-age
 #' text — the three attributes among them only when the returned patients
 #' table carries them, because a column beyond them is a value the recount
@@ -472,6 +476,7 @@ assert_serializable_dataset_options <- function(opts, allow_department_filter)
   allowed <- list(
     validationExempted = c("rule_id", "patient_key", "enrollment_key",
                            "event_key"),
+    validationRemovals = c("patient_key", "n_enrollments", "n_events"),
     # The key sits outside the intersection so a slot is never refused for
     # carrying its own key, even a patients table that omits it.
     editionClassValues = c(

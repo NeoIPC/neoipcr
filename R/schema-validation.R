@@ -4,10 +4,12 @@ NULL
 # Schema declarations for the two validation slots of a dataset:
 #   validationResults — one row per finding of the import's validation pass
 #   validationSummary — one row per rule that flagged or exempted a record,
-#                       and one per record kind, counting the distinct
-#                       records the pass removed, the ones the exception
-#                       list exempted, and the ones a warning flagged, which
-#                       the pass kept unless an error flagged their patient
+#                       counting the distinct records it removed, the ones the
+#                       exception list exempted from it, and the ones it warned
+#                       of, which the pass kept unless an error removed them;
+#                       and one per record kind for all rules together, counting
+#                       what the pass took out of the dataset, and the exempted
+#                       and warned records that are still in it
 #
 # Both slots exist on every dataset. Their entity gate is the validation pass
 # itself: the pass runs when patients are imported and

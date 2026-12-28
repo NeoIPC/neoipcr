@@ -55,9 +55,14 @@ get_risk_population <- function(x, group_cols = NULL, use_cache = TRUE) {
 # the rest of the hierarchy. The surgery table and the dataset's surgical
 # counts both stand on this denominator and no other, so neither joins the
 # surveillance-end forms or any substance data: a patient operated on counts
-# whether or not the stay records an antibiotic.
-get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
-  v <- paste0(".v", .surgical_definitions_version())
+# whether or not the stay records an antibiotic. The procedures of the groups
+# `joined` count in 1 group, "joined", so that a patient operated on in several of
+# them counts once there.
+get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE,
+                               joined = character()) {
+  v <- paste0(".v", .surgical_definitions_version(),
+              if (length(joined) > 0L)
+                paste0(".joined.", paste(joined, collapse = "+")))
   if(is.null(group_cols))
     cache_key <- paste0("surgery_counts", v)
   else
@@ -74,6 +79,10 @@ get_surgery_counts <- function(x, group_cols = NULL, use_cache = TRUE) {
       .data$side_procedure_code_2))
   surgeryData <- dplyr::filter(
     surgeryData, as.character(.data$pro_cat) %in% .procedure_group_levels)
+  if (length(joined) > 0L)
+    surgeryData <- dplyr::mutate(
+      surgeryData, pro_cat = dplyr::if_else(
+        .data$pro_cat %in% joined, "joined", as.character(.data$pro_cat)))
 
   # On the event tier, once the department and patient links stand, the
   # events table carries, under these very names, the stay-leg hierarchy

@@ -599,26 +599,26 @@ test_that("get_ssi_rate_table computes from a genuinely narrowed pseudonymized i
 })
 
 test_that("the SSI rate table's per-row contributors are the units in its own procedure scope", {
-  # Four procedures of one surgical group across two departments and three
-  # patients, so the table's widest denominator is two departments and three
+  # Five procedures of one surgical group across three departments and four
+  # patients, so the table's widest denominator is three departments and four
   # patients, and a count that swapped the two is red here. Contributors count the
   # units in each row's procedure scope; the SSI below is not present at surgery,
-  # so it removes no procedure and changes no scope count. All four procedures are
+  # so it removes no procedure and changes no scope count. All five procedures are
   # the group's remainder, so the group and its remainder carry the whole
-  # two-and-three, while an empty group carries neither (§13.1.6).
+  # three-and-four, while an empty group carries neither (§13.1.6).
   ds <- make_test_ds(
-    patients = make_test_patients(3),
+    patients = make_test_patients(4),
     enrollments = make_test_enrollments(
-      3, patient_keys = c(1L, 2L, 3L), department_key = c(1L, 1L, 2L)),
+      4, patient_keys = 1:4, department_key = c(1L, 1L, 2L, 3L)),
     events = make_test_events(
-      n = 5, enrollment_keys = c(1L, 2L, 3L, 3L, 1L),
-      patient_keys = c(1L, 2L, 3L, 3L, 1L),
-      event_type_keys = c("pro", "pro", "pro", "pro", "ssi"),
-      occurredAt = as.Date("2024-01-01") + c(0L, 0L, 0L, 1L, 10L),
-      enrollment_department_key = c(1L, 1L, 2L, 2L, 1L)),
-    surgeryData = make_test_surgery_data(1:4),
+      n = 6, enrollment_keys = c(1L, 2L, 3L, 3L, 4L, 1L),
+      patient_keys = c(1L, 2L, 3L, 3L, 4L, 1L),
+      event_type_keys = c("pro", "pro", "pro", "pro", "pro", "ssi"),
+      occurredAt = as.Date("2024-01-01") + c(0L, 0L, 0L, 1L, 0L, 10L),
+      enrollment_department_key = c(1L, 1L, 2L, 2L, 3L, 1L)),
+    surgeryData = make_test_surgery_data(1:5),
     ssiData = make_test_ssi_data(
-      5L, infection_type = attrib_ssi_type("1"), infection_present = FALSE))
+      6L, infection_type = attrib_ssi_type("1"), infection_present = FALSE))
   contrib <- neoipcr:::.ssi_rate_contributors(ds, use_cache = FALSE)
   tbl <- get_ssi_rate_table(ds, use_cache = FALSE)
 
@@ -632,19 +632,19 @@ test_that("the SSI rate table's per-row contributors are the units in its own pr
   ref_tbl <- get_ref_ssi_rate_table(ds, use_cache = FALSE)
   expect_identical(tbl$row_id, ref_tbl$row_id[match(tbl$row_id, ref_tbl$row_id)])
 
-  # The whole-table (overall) contributors: two departments, three patients.
+  # The whole-table (overall) contributors: three departments, four patients.
   overall <- contrib[contrib$row_id == "overall", ]
-  expect_identical(overall$n_departments, 2L)
-  expect_identical(overall$n_patients, 3L)
+  expect_identical(overall$n_departments, 3L)
+  expect_identical(overall$n_patients, 4L)
   # The group and its remainder hold every procedure, so they carry the whole.
   for (row in c("group|inguinal_umbilical_hernia_repair",
                 "remainder|inguinal_umbilical_hernia_repair")) {
     hit <- contrib[contrib$row_id == row, ]
-    expect_identical(c(hit$n_departments, hit$n_patients), c(2L, 3L), info = row)
+    expect_identical(c(hit$n_departments, hit$n_patients), c(3L, 4L), info = row)
   }
   # A group the dataset holds no procedure of divides nothing, so it states no
-  # contributor — a count copied from the dataset's population would stand its two
-  # departments and three patients, not the zero of an empty scope, and go red.
+  # contributor — a count copied from the dataset's population would stand its three
+  # departments and four patients, not the zero of an empty scope, and go red.
   empty <- contrib[contrib$row_id == "group|neurosurgery", ]
   expect_identical(c(empty$n_departments, empty$n_patients), c(0L, 0L))
   # The public slot path carries the same counts: an `entry()` call at the SSI call
@@ -654,10 +654,10 @@ test_that("the SSI rate table's per-row contributors are the units in its own pr
   wired <- neoipcr:::.table_contributors(ds, use_cache = FALSE)
   ssi_all <- wired[wired$table == "ssi_rate_table", ]
   ssi_overall <- ssi_all[is.na(ssi_all$row), ]
-  expect_identical(c(ssi_overall$n_departments, ssi_overall$n_patients), c(2L, 3L))
+  expect_identical(c(ssi_overall$n_departments, ssi_overall$n_patients), c(3L, 4L))
   ssi_group <- ssi_all[!is.na(ssi_all$row) &
                          ssi_all$row == "group|inguinal_umbilical_hernia_repair", ]
-  expect_identical(c(ssi_group$n_departments, ssi_group$n_patients), c(2L, 3L))
+  expect_identical(c(ssi_group$n_departments, ssi_group$n_patients), c(3L, 4L))
 })
 
 test_that("the SSI rate table's per-row contributors split stratum and remainder by unit", {
