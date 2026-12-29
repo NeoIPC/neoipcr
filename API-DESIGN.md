@@ -2333,16 +2333,15 @@ opens each category's block with one; the resistance rates per infectious agent 
   category or that has a result for it. Whether it has a row thus depends only on its infectious agents at or beneath
   it. `get_benchmark_data()` gives a department's dataset each row of a joined table that it lacks, at 0 events over its
   own denominator of the row, a rate of 0 where it has that denominator and none where it lacks it (§13.1.3).
-- **A reference's rows:** a rare infectious agent can point to a single department, so a reference has a row only where
-  at least 3 departments found an infectious agent of it, over all infection types, a residual or a summary row
-  included. The infections of a row left out count in the rows above it. Beneath each node with rows left out, and at the
-  top level, 1 last row, "Further infectious agents, not shown", stands for them. Its `n` is the number of infections
-  with an infectious agent of 1 of them, each infection once, and it has no other figure. The table over the full
-  ontology names none of them by itself: where the list leaves a single infectious agent that the row could stand for
-  there, the row beside it with the fewest infections joins those it stands for. No such row stands for summary rows. In
-  a resistance category's block, at least 3 departments must have found an infectious agent of the row to which the list
-  applies the category, and no row stands for the others. A category names its infectious agents, MRSA 1 species complex and VRE 1 genus: where fewer than 3
-  departments found one of them, none included, its Totals (§13.8.5) and its rows of §13.8.7 are withheld.
+- **A reference's rows:** a rare infectious agent can point to a single department, so a reference has a row where at
+  least 3 departments found an infectious agent of it, over all infection types, a residual or a summary row included,
+  and only there. The infections of a row left out count in the rows above it. Beneath each node with rows left out, and
+  at the top level, 1 last row, "Further infectious agents, not shown", stands for them. Its `n` is the number of
+  infections with an infectious agent of 1 of them, each infection once, and it has no other figure. No such row stands
+  for summary rows. In a resistance category's block, at least 3 departments must have found an infectious agent of the
+  row to which the list applies the category, and no row stands for the others. A category names its infectious agents,
+  MRSA 1 species complex and VRE 1 genus: where fewer than 3 departments found one of them, none included, its Totals
+  (§13.8.5) and its rows of §13.8.7 are withheld.
   `metadata$infectious_agent_minimum_departments` gives the 3 for the note beneath the tables. In the benchmark, the
   reference's side of a row that it lacks stays empty, since the row's absence does not say that no department found the
   infectious agent, and a row that stands for others is empty on the department's side, whose rows are all shown.

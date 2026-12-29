@@ -89,24 +89,91 @@ test_that("a department's own table shows every infectious agent", {
   expect_equal(paste(few$group, few$n), c("Total 3", paste(not_shown, 3)))
 })
 
-test_that("no row stands for a single infectious agent of the list", {
-  # Clostridioides difficile (219) is the only species of its genus (1382) in the
-  # list. With the genus itself recorded in 3 departments, a row beside its
-  # residual row could stand for this species alone.
-  beneath <- function(agents) {
-    r <- detected(make_agents_ds(agents), "ontology")
-    r <- r[r$parent_id %in% "LPSN|genus/clostridioides", ]
-    stats::setNames(r$n, r$group)
-  }
-  expect_equal(beneath(list(`1382` = 1:3, `219` = 4:5)),
-               stats::setNames(5L, not_shown))
-  expect_equal(beneath(list(`1382` = 1:3, `219` = 4:6)),
+# The infections of each row beneath the node `parent`, by the row's label.
+beneath <- function(tbl, parent) {
+  tbl <- tbl[tbl$parent_id %in% parent, ]
+  stats::setNames(tbl$n, tbl$group)
+}
+
+# Staphylococcus aureus (934) in 5 departments, and in another one Staphylococcus
+# argenteus (2778), of the same complex.
+beside_a_rare_one <- list(`934` = 1:5, `2778` = 6)
+
+test_that("an infectious agent of 3 departments keeps its row beside a rare one", {
+  ref <- calculate_reference_data(make_agents_ds(beside_a_rare_one),
+                                  use_cache = FALSE)
+  species <- ref$infectious_agent_detection_rate_per_agent_ontology_table
+  expect_equal(species$n[species$node_id %in% "NeoIPC|103"], 6L)
+  expect_equal(beneath(species, "NeoIPC|103"),
+               stats::setNames(c(5L, 1L), c("Staphylococcus aureus", not_shown)))
+  # The tables of resistances and the contributors have the row as well.
+  aureus <- "LPSN|species/staphylococcus-aureus"
+  for (slot in c("abr_infection_rate_ontology_table",
+                 "infectious_agent_resistance_rate_ontology_table"))
+    expect_equal(sum(ref[[slot]]$node_id %in% aureus), 1L, label = slot)
+  resistance <- ref$infectious_agent_resistance_rate_ontology_table
+  expect_equal(resistance$tested_total[resistance$node_id %in% aureus], 5L)
+  entries <- ref$table_contributors
+  expect_equal(
+    sum(entries$row %in% aureus &
+          entries$table == "infectious_agent_detection_rate_per_agent_ontology_table"),
+    1L)
+  expect_false(grepl("argenteus", as.character(write_json(ref)), fixed = TRUE))
+
+  # So does a residual row, beside Clostridioides difficile (219), a species of the
+  # genus (1382).
+  clostridioides <- function(agents)
+    beneath(detected(make_agents_ds(agents), "ontology"),
+            "LPSN|genus/clostridioides")
+  expect_equal(
+    clostridioides(list(`1382` = 1:3, `219` = 4:5)),
+    stats::setNames(c(3L, 2L), c("Clostridioides n.o.s.", not_shown)))
+  expect_equal(clostridioides(list(`1382` = 1:3, `219` = 4:6)),
                c(`Clostridioides difficile` = 3L, `Clostridioides n.o.s.` = 3L))
-  # Beside Klebsiella pneumoniae (390), many species of the genus are left.
-  r <- detected(make_agents_ds(list(`390` = 1:4, `1451` = 5)), "ontology")
-  r <- r[r$parent_id %in% "LPSN|genus/klebsiella", ]
-  expect_equal(stats::setNames(r$n, r$group),
-               stats::setNames(c(4L, 1L), c("Klebsiella pneumoniae", not_shown)))
+  # A residual row that is left out counts beneath the node that it is of.
+  expect_equal(
+    clostridioides(list(`1382` = 1:2, `219` = 3:5)),
+    stats::setNames(c(3L, 2L), c("Clostridioides difficile", not_shown)))
+})
+
+test_that("an infection with two infectious agents that are not shown counts once in the row that stands for them", {
+  # Klebsiella pneumoniae (390) in 3 departments, and in a 4th one sepsis with
+  # both Klebsiella oxytoca (1451) and Klebsiella variicola (2264).
+  x <- make_clustered_calc_test_ds(
+    tibble::tibble(patient_key = 1:4, department_key = 1:4, patient_days = 100L),
+    forms = tibble::tibble(event_type_key = "bsi", stay = 1:4),
+    findings = tibble::tibble(form = c(1:4, 4L),
+                              pathogen_key = c(390L, 390L, 390L, 1451L, 2264L)))
+  expect_equal(beneath(detected(x, "ontology"), "LPSN|genus/klebsiella"),
+               stats::setNames(c(3L, 1L), c("Klebsiella pneumoniae", not_shown)))
+})
+
+test_that("no row stands for summary rows that are left out", {
+  # Beside Escherichia coli (1807) in 3 departments, Clostridioides difficile (219)
+  # in 1, whose Gram reaction and oxygen requirement no other has.
+  groups <- detected(make_agents_ds(list(`1807` = 1:3, `219` = 4)), "groups")
+  others <- groups[groups$group == not_shown, ]
+  expect_equal(others$parent_id, "bacteria")
+  expect_equal(others$n, 1L)
+})
+
+test_that("one row stands for a node of fewer than 3 departments and all beneath it", {
+  # Serratia marcescens (1827) and Serratia liquefaciens (1456) in 1 department
+  # each; Klebsiella pneumoniae (390), oxytoca (1451), and variicola (2264) in 1
+  # each, together in 3; and Escherichia coli (1807) in 3.
+  species <- detected(
+    make_agents_ds(list(`1827` = 1, `1456` = 2, `390` = 1, `1451` = 2,
+                        `2264` = 3, `1807` = 4:6)), "ontology")
+  # The genus Serratia has no row, and neither has a species of it.
+  expect_false(any(grepl("serratia", species$node_id)))
+  expect_equal(beneath(species, "LPSN|order/enterobacterales"),
+               stats::setNames(c(6L, 2L), c("Enterobacteriaceae", not_shown)))
+  # The genus Klebsiella has one, and no species of it.
+  expect_equal(beneath(species, "LPSN|family/enterobacteriaceae"),
+               c(Escherichia = 3L, Klebsiella = 3L))
+  expect_equal(beneath(species, "LPSN|genus/klebsiella"),
+               stats::setNames(3L, not_shown))
+  expect_equal(sum(species$group == not_shown), 2L)
 })
 
 test_that("no name of an infectious agent that a reference does not show stands anywhere in its dataset", {
@@ -188,6 +255,27 @@ test_that("the benchmark leaves the reference empty where it does not show a dep
   expect_true(all(is.na(others[grep("_own$", names(t))])))
   # The department's row that the reference lacks stands before the row that
   # stands for it.
-  beneath <- t$group[t$parent_id %in% "LPSN|family/enterobacteriaceae"]
-  expect_equal(beneath, c("Escherichia", "Klebsiella", not_shown))
+  expect_equal(t$group[t$parent_id %in% "LPSN|family/enterobacteriaceae"],
+               c("Escherichia", "Klebsiella", not_shown))
+})
+
+test_that("the benchmark holds both sides of a row beside a rare infectious agent", {
+  ref <- calculate_reference_data(make_agents_ds(beside_a_rare_one),
+                                  use_cache = FALSE)
+  # A department with both species, and one with the frequent one alone.
+  joined <- function(agents) {
+    own <- calculate_department_data(make_agents_ds(agents, 1L),
+                                     use_cache = FALSE)
+    t <- get_benchmark_data(own = own, ref = ref)[[
+      "infectious_agent_detection_rate_per_agent_ontology_table"]]
+    t <- t[t$parent_id %in% "NeoIPC|103", ]
+    list(group = t$group, own = t$n_own, ref = t$n_ref)
+  }
+  expect_equal(
+    joined(list(`934` = 1, `2778` = 1)),
+    list(group = c("Staphylococcus aureus", "Staphylococcus argenteus", not_shown),
+         own = c(1L, 1L, NA), ref = c(5L, NA, 1L)))
+  expect_equal(joined(list(`934` = 1)),
+               list(group = c("Staphylococcus aureus", not_shown),
+                    own = c(1L, NA), ref = c(5L, 1L)))
 })

@@ -2129,19 +2129,16 @@ infectious_agent_not_shown_suffix <- "~not_shown"
     names(rows)[rows == found]
   }
   members <- .infectious_agent_memberships(in_tree, rows)
-  tree <- .infectious_agent_shown_tree(
-    members[!.is_summary_row(members$node_id), ], rows,
-    in_enough(members))
+  shown <- in_enough(members)
   categories <- stats::setNames(nm = infectious_agent_resistance_categories)
   applicable <- lapply(
     categories, \(category) in_tree[in_tree[[paste0("applies_", category)]], ])
   list(
-    shown = tree$shown,
-    not_shown = tree$not_shown,
-    blocks = lapply(categories, \(category) intersect(
-      in_enough(.resistance_block_members(applicable[[category]], category,
-                                          rows)),
-      tree$shown)),
+    shown = shown,
+    not_shown = .infectious_agents_not_shown(
+      members[!.is_summary_row(members$node_id), ], rows, shown),
+    blocks = lapply(categories, \(category) in_enough(
+      .resistance_block_members(applicable[[category]], category, rows))),
     categories = names(Filter(\(detected) enough(detected$department_key),
                               applicable)),
     few_resistant = lapply(categories, \(category) {
@@ -2178,72 +2175,28 @@ infectious_agent_not_shown_suffix <- "~not_shown"
     departments < infectious_agent_minimum_departments
 }
 
-# The rows of the tree among `shown`, and those that stand for the rest
-# (`.reference_agent_rows()`). `members` holds an infectious agent of an infection
-# (`event_key`) per row (`node_id`) that counts it. Over the full ontology, a row
-# that stands for others could name the one infectious agent that the bundled tree
-# leaves for it, if the rows beside it show all others: the row with the fewest
-# infections beside it then joins those it stands for.
-.infectious_agent_shown_tree <- function(members, rows, shown) {
+# The rows that stand for those a reference leaves out (`.reference_agent_rows()`):
+# one beneath each row among `shown`, and one at the top level, where a row directly
+# beneath it is left out. `members` holds an infectious agent of an infection
+# (`event_key`) per row (`node_id`) of the tree that counts it.
+.infectious_agents_not_shown <- function(members, rows, shown) {
   nodes <- internal_infectious_agent_nodes
   nodes <- nodes[nodes$version == rows, ]
-  tree <- dplyr::summarise(
-    members, n = dplyr::n_distinct(.data$event_key), .by = "node_id") |>
+  members |>
+    dplyr::filter(!.data$node_id %in% shown) |>
     dplyr::mutate(
       node = .infectious_agent_row_node(.data$node_id),
       parent_id = dplyr::if_else(
         .infectious_agent_row_kind(.data$node_id) == 1L, .data$node,
-        nodes$parent_id[match(.data$node, nodes$node_id)]))
-  # The rows of a code of the bundle, the deepest of which names the infectious
-  # agent.
-  paths <- internal_infectious_agent_closure
-  paths <- paths[paths$version == rows, ]
-  named <- paths[order(paths$depth, decreasing = TRUE), ]
-  named <- named[!duplicated(named$input_id), ]
-  # How many infectious agents of the bundle lie beneath the node `parent` and in
-  # none of the rows shown there.
-  could_stand_for <- function(parent) {
-    beneath <- if (is.na(parent)) named$input_id else
-      paths$input_id[paths$node_id == parent]
-    beside <- tree$node_id[tree$parent_id %in% parent & tree$node_id %in% shown]
-    residual <- paste0(parent, infectious_agent_residual_suffix) %in% beside
-    left <- named[named$input_id %in% setdiff(
-      beneath, paths$input_id[paths$node_id %in% beside]), ]
-    dplyr::n_distinct(left$node_id[!(residual & left$node_id %in% parent)])
-  }
-
-  repeat {
-    out <- tree[!tree$node_id %in% shown &
-                  (is.na(tree$parent_id) | tree$parent_id %in% shown), ]
-    beside <- tree[tree$node_id %in% shown &
-                     tree$parent_id %in% out$parent_id, ]
-    alone <- if (rows == "ontology")
-      Filter(\(parent) could_stand_for(parent) < 2L, unique(beside$parent_id))
-    if (length(alone) == 0L)
-      break
-    beside <- beside[beside$parent_id %in% alone[[1L]], ]
-    joins <- beside$node_id[order(beside$n, beside$node_id)][[1L]]
-    # The row leaves with those beneath it.
-    repeat {
-      shown <- setdiff(shown, joins)
-      joins <- tree$node_id[tree$node_id %in% shown & !is.na(tree$parent_id) &
-                              !tree$parent_id %in% shown]
-      if (length(joins) == 0L)
-        break
-    }
-  }
-  list(
-    shown = shown,
-    not_shown = members |>
-      dplyr::inner_join(out[c("node_id", "parent_id")],
-                        dplyr::join_by("node_id")) |>
-      dplyr::summarise(n = dplyr::n_distinct(.data$event_key),
-                       .by = "parent_id") |>
-      dplyr::mutate(
-        node_id = paste0(dplyr::coalesce(.data$parent_id, ""),
-                         infectious_agent_not_shown_suffix),
-        n = .data$n,
-        .keep = "none"))
+        nodes$parent_id[match(.data$node, nodes$node_id)])) |>
+    dplyr::filter(is.na(.data$parent_id) | .data$parent_id %in% shown) |>
+    dplyr::summarise(n = dplyr::n_distinct(.data$event_key),
+                     .by = "parent_id") |>
+    dplyr::mutate(
+      node_id = paste0(dplyr::coalesce(.data$parent_id, ""),
+                       infectious_agent_not_shown_suffix),
+      n = .data$n,
+      .keep = "none")
 }
 
 # The order and labels of the rows `rates` holds (`node_id`, and `rate`, by
