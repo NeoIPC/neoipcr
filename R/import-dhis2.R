@@ -282,7 +282,7 @@ import_dhis2 <- function(
     httr2::req_url_path_append("tracker") |>
     httr2::req_url_query(
       !!!dhis2_paging_query(metadata$system$version),
-      includeDeleted = tolower(dataset_options$include_deleted))
+      includeDeleted = .fold_identifier_lower(dataset_options$include_deleted))
 
   # Push org unit filters to the API to reduce network traffic and memory use.
   # metadata$departments and metadata$countries are already filtered during

@@ -6191,7 +6191,7 @@ test_that("the settings read asks the server for the plain value", {
   m <- new_dhis2_mock(
     fx,
     status = list(systemSettings = function(req) {
-      acc <- req$headers[tolower(names(req$headers)) == "accept"]
+      acc <- req$headers[neoipcr:::.fold_identifier_lower(names(req$headers)) == "accept"]
       seen_accept <<- if (length(acc)) acc[[1]] else NULL
       if (identical(seen_accept, "text/plain")) 200L else 406L
     }))

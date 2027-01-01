@@ -159,7 +159,7 @@
   dhis2_suffix <- field_name
   if (!is.null(renames) && field_name %in% names(renames))
     dhis2_suffix <- renames[[field_name]]
-  paste0("NEOIPC_", prefix, "_", toupper(dhis2_suffix))
+  paste0("NEOIPC_", prefix, "_", neoipcr:::.fold_identifier_upper(dhis2_suffix))
 }
 
 # Generate a stable fake UID for a data element given its DHIS2 code.
@@ -430,7 +430,7 @@ build_raw_pathogen_events <- function(event_keys, event_type_keys,
           de_code <- sprintf("NEOIPC_%s_PATHOGEN_%s", prefix, idx_str)
         } else {
           de_code <- sprintf("NEOIPC_%s_PATHOGEN_%s_%s",
-                             prefix, idx_str, toupper(sfx))
+                             prefix, idx_str, neoipcr:::.fold_identifier_upper(sfx))
         }
         dvs[[length(dvs) + 1L]] <- list(
           dataElement = .de_uid(de_code),

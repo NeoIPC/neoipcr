@@ -141,7 +141,7 @@ read_patients <- function(trackedEntities, metadata, dataset_options)
   # Match against the normalized code (lowercase, NEOIPC_[TEA_]
   # prefix stripped) — same extraction that will run below.
   normalized_code <- stringr::str_extract(
-    tolower(attribute_values$code), "^neoipc_(tea_)?(.+)$", group = 2)
+    .fold_identifier_lower(attribute_values$code), "^neoipc_(tea_)?(.+)$", group = 2)
   attribute_values <- attribute_values |>
     dplyr::filter(normalized_code %in% allowed_codes)
 
@@ -194,7 +194,7 @@ read_patients <- function(trackedEntities, metadata, dataset_options)
         .data$attributes_value, .data$valueType, .data$levels),
       code = factor(
         stringr::str_extract(
-          tolower(.data$code), "^neoipc_(tea_)?(.+)$", group = 2),
+          .fold_identifier_lower(.data$code), "^neoipc_(tea_)?(.+)$", group = 2),
         levels = expected_codes)
     ) |>
     tidyr::pivot_wider(

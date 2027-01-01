@@ -229,7 +229,7 @@ token_refusal <- function(url, token)
 
   status <- httr2::resp_status(resp)
   challenge <- httr2::resp_header(resp, "WWW-Authenticate", default = "")
-  if(!status %in% c(400L, 401L) || !startsWith(tolower(challenge), "apitoken"))
+  if(!status %in% c(400L, 401L) || !startsWith(.fold_identifier_lower(challenge), "apitoken"))
     return(NULL)
 
   refusal <- function(problem, account = FALSE)
@@ -306,7 +306,7 @@ can_ask <- function()
 {
   unattended <- isTRUE(as.logical(getOption("knitr.in.progress"))) ||
     identical(Sys.getenv("TESTTHAT"), "true") ||
-    !tolower(Sys.getenv("CI")) %in% c("", "false") ||
+    !.fold_identifier_lower(Sys.getenv("CI")) %in% c("", "false") ||
     isFALSE(getOption("rlib_interactive")) ||
     isFALSE(getOption("rlang_interactive"))
   !unattended && (interactive() || in_terminal())

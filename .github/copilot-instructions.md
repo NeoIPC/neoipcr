@@ -152,7 +152,7 @@ When adding or renaming an `R/*.R` file, update its line below and its [R code r
 - `infectious-agent-ontology.R`: bundled-table derivation
 - `ichi.R`: `is_valid_ichi_code()`
 - `json.R`: `write_json()`
-- `types-check.R`: class predicates, calculation preconditions
+- `types-check.R`: class predicates, calculation preconditions, ASCII-only folding of identifiers
 - `log.R`: logging
 - `neoipcr-package.R`: package documentation, namespace imports
 - `import-standalone-obj-type.R`: vendored rlang code

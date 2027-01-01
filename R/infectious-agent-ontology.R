@@ -1248,6 +1248,16 @@ infectious_agent_id <- function(x)
   as.integer(x)
 }
 
+# The ASCII letters folded to their lower case, the same literal table as the
+# package's fold of identifiers in R/types-check.R. This file needs its own:
+# data-raw/sysdata.R loads it alone, through sys.source(), with the package
+# unloaded, so a call of the package's helper is a missing function there.
+# R's tolower() is no substitute either: it follows the machine's letter-case
+# setting, whose Turkish rules answer the dotless ı for "I", while
+# bool.TryParse() reads the ASCII letters alone.
+infectious_agent_ascii_lower <- function(x)
+  chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", x)
+
 # A flag as the toolkit's walkers read one: a Boolean, or a text that
 # bool.TryParse() reads, true or false in any letter case between blanks; NA
 # for any other value.
@@ -1258,7 +1268,7 @@ infectious_agent_flag <- function(x)
   if (is.logical(x))
     return(x)
   if (is.character(x) && !is.na(x)) {
-    text <- tolower(trimws(x))
+    text <- infectious_agent_ascii_lower(trimws(x))
     if (text == "true")
       return(TRUE)
     if (text == "false")

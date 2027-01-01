@@ -234,6 +234,67 @@ jobs:
       - name: Compare R/sysdata.rda with the tables the pinned files give
         run: Rscript data-raw/sysdata.R --check
 
+  turkish-locale-tests:
+    # The import, the calculations, and the exception list fold DHIS2 codes and identifiers between letter
+    # cases, and R's tolower() and toupper() follow the machine's letter-case setting: under tr_TR.UTF-8 they
+    # map "I" and "i" to the dotless and dotted forms, and every match against a code silently drops what it
+    # folded. The tests of test-locale-independent-identifiers.R drive the package under that setting and
+    # guard R/ against new calls of the setting-dependent operations. They need the checkout, not an
+    # installation — R CMD check runs the tests of the installed package, where R/ is absent and the guard
+    # skips — and the setting is not to be had on the Windows matrix entry. Its own job, outside the matrix
+    # below, for the same reason text-hygiene is: the letter-case setting is a property of the run.
+    name: Tests under the Turkish letter-case setting
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          needs: check
+
+      - name: Generate the Turkish setting and see that R folds under it
+        shell: bash
+        run: |
+          sudo locale-gen tr_TR.UTF-8
+          # What the tests of the next step stand on: under the setting,
+          # tolower("I") answers the dotless i. Both `locale -a` and
+          # Sys.getlocale fall back to reporting "C" on a missing locale, so
+          # the fold itself is what proves the setting works.
+          if [ "$(LC_ALL=tr_TR.UTF-8 Rscript -e 'cat(identical(tolower("I"), "\u0131"))')" != "TRUE" ]; then
+            echo "::error::R does not fold I to the dotless i under LC_ALL=tr_TR.UTF-8 even after locale-gen."
+            exit 1
+          fi
+
+      # A fresh R session for the whole file, started under the setting rather than switched into it, so
+      # what any string was folded under never depends on when a test block ran. The test file's own
+      # baselines set LC_CTYPE to C explicitly, so they hold whatever this job's session starts in. The
+      # job declares the setting required through NEOIPC_TURKISH_REQUIRED, which turns the test file's
+      # skips into errors here, and stop_on_failure carries any failed test to this step's exit code, so
+      # a runner without the setting fails this job rather than passing it. Praise is off: testthat's
+      # progress reporter draws on every run whether to close it with praise (about one run in ten), and
+      # praise::praise() then answers praise on a green run and encouragement otherwise; it lowercases
+      # the names of its own template parts with the machine's letter-case rules, which under tr_TR.UTF-8
+      # misses the lookup key ("EXCLAMATION" folds to "exclamatıon"), and it stops with "invalid first
+      # argument" from sample. That line carries no test information, so the reporter runs with
+      # show_praise = FALSE.
+      - name: Run the folding tests under the Turkish setting
+        shell: bash
+        env:
+          LC_ALL: "tr_TR.UTF-8"
+          NEOIPC_TURKISH_REQUIRED: "true"
+        run: |
+          Rscript -e 'testthat::test_local(
+            filter = "locale-independent-identifiers",
+            reporter = testthat::ProgressReporter$new(show_praise = FALSE),
+            stop_on_failure = TRUE)'
+
   R-CMD-check:
     runs-on: ${{ matrix.config.os }}
 

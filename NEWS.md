@@ -14,6 +14,14 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* DHIS2 codes, identifiers, and other fixed names are now folded between letter cases by ASCII-only
+  rules, so they compare the same under every letter-case setting. R's case functions follow the setting
+  in force, and under a Turkish setting they map `"I"` to the dotless `"ı"` and `"i"` to the dotted `"İ"`,
+  while these names hold the plain ASCII letters alone. Under such a setting an import could stop with an
+  error or lose a patient's attributes, an exception list holding BSI or SSI codes was refused, and the
+  upper limit of a confidence interval could go missing. Anyone who imported or recalculated a dataset
+  under a Turkish setting should do it again.
+
 # neoipcr 0.0.0.9009
 
 This version redefines the rates of the Partner and Reference Reports, builds the infectious-agent tables from the

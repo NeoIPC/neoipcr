@@ -435,7 +435,7 @@ check_exception_list <- function(ex, header)
                    paste(.exception_list_cols, collapse = ", "), "DEPARTMENT_CODE")),
       class = "neoipcr_invalid_exception_list")
 
-  event_types <- tolower(as.character(ex$EVENT_TYPE))
+  event_types <- .fold_identifier_lower(as.character(ex$EVENT_TYPE))
   wrong <- c(
     if (!inherits(ex$ENROLMENT_DATE, "Date"))
       gettextf("%s is not a %s", "`ENROLMENT_DATE`", "`Date`"),
@@ -603,7 +603,7 @@ transform_user_exceptions <- function(ex, ds, departments, record = FALSE)
     dplyr::select(tidyselect::any_of(c(.exception_list_cols, "DEPARTMENT_CODE", carried))) |>
     dplyr::mutate(
       event_type_key = factor(
-        tolower(.data$EVENT_TYPE),
+        .fold_identifier_lower(.data$EVENT_TYPE),
         levels = .exception_event_types),
       .keep = "unused")
 

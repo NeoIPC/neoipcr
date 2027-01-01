@@ -639,10 +639,13 @@ test_that("nobody is asked where R runs unattended", {
 test_that("a script without a terminal waits for no answer", {
   # Rscript itself, with the functions that decide and read as the package has
   # them, on every kind of input that is no terminal. The environment says
-  # nothing of a test or a build server there, so that the input decides.
+  # nothing of a test or a build server there, so that the input decides. The
+  # child carries only what the list names, and can_ask() folds through the
+  # internal helper, so the list names the helper too.
   skip_on_cran()
   functions <- withr::local_tempfile(fileext = ".R")
-  dump(c("can_ask", "in_terminal", "in_signed_in_console", "read_terminal_line"),
+  dump(c("can_ask", "in_terminal", "in_signed_in_console", "read_terminal_line",
+         ".fold_identifier_lower"),
        functions, envir = asNamespace("neoipcr"))
   script <- withr::local_tempfile(fileext = ".R", lines = c(
     "source(commandArgs(TRUE)[1])",
@@ -664,12 +667,15 @@ test_that("a script without a terminal waits for no answer", {
 
 test_that("a script at a terminal takes what is typed, and waits no longer than its limit", {
   # A pseudo-terminal of util-linux's `script`, which types what its input
-  # holds. Windows has none, and the one of macOS takes other arguments.
+  # holds. Windows has none, and the one of macOS takes other arguments. The
+  # child carries only what the list names, and can_ask() folds through the
+  # internal helper, so the list names the helper too.
   skip_on_cran()
   skip_on_os(c("windows", "mac", "solaris"))
   skip_if(!nzchar(Sys.which("script")), "`script` is not installed")
   functions <- withr::local_tempfile(fileext = ".R")
-  dump(c("can_ask", "in_terminal", "read_terminal_line"),
+  dump(c("can_ask", "in_terminal", "read_terminal_line",
+         ".fold_identifier_lower"),
        functions, envir = asNamespace("neoipcr"))
   code <- withr::local_tempfile(fileext = ".R", lines = c(
     "given <- commandArgs(TRUE)",

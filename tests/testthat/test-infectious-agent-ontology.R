@@ -2003,3 +2003,51 @@ test_that("the digests' texts tell a missing value from the text NA, and keep a 
   b$classification$input_name[1] <- "a\\tb"
   expect_false(identical(digest_texts(a), digest_texts(b)))
 })
+
+# data-raw/sysdata.R loads this file alone, through sys.source(), with the
+# package unloaded, into a plain new.env() (whose parent the script frame
+# is); the test loads it stricter still, into baseenv(). The file may
+# therefore call nothing of the package: it reads a quoted flag with a fold
+# of its own, because R's tolower() follows the machine's letter-case
+# setting, whose Turkish rules answer the dotless ı for "I", while
+# bool.TryParse() reads the ASCII letters alone.
+test_that("the file loaded alone reads a quoted flag as bool.TryParse() does", {
+  # The same rule the guard test of test-locale-independent-identifiers.R
+  # uses: a folder counts as the sources only where it holds a .R file, which
+  # the installed package's database folder named R never does.
+  r_dir <- NULL
+  for (up in list("..", file.path("..", ".."), file.path("..", "..", ".."))) {
+    cand <- normalizePath(file.path(getwd(), up, "R"), mustWork = FALSE)
+    if (length(list.files(cand, pattern = "[.]R$")) > 0L) {
+      r_dir <- cand
+      break
+    }
+  }
+  if (is.null(r_dir))
+    skip("no folder of .R sources stands beside the test directory")
+  env <- new.env(parent = baseenv())
+  sys.source(file.path(r_dir, "infectious-agent-ontology.R"), envir = env,
+             keep.source = FALSE)
+
+  # The file carries the fold as its own table, and the package keeps the
+  # same literal in R/types-check.R; both must answer for every letter, so
+  # that the two copies cannot drift apart unseen.
+  letters_in <- c(LETTERS, letters, paste0(letters, LETTERS),
+                 "I i İ ı İI ıİ")
+  expect_identical(vapply(letters_in, env$infectious_agent_ascii_lower,
+                          character(1)),
+                   vapply(letters_in, neoipcr:::.fold_identifier_lower,
+                          character(1)))
+  expect_identical(env$infectious_agent_ascii_lower(paste(LETTERS, collapse = "")),
+                   paste(letters, collapse = ""))
+
+  expect_true(env$infectious_agent_flag("true"))
+  expect_true(env$infectious_agent_flag("TRUE"))
+  expect_false(env$infectious_agent_flag("False"))
+  expect_true(env$infectious_agent_flag("  true  "))
+  expect_identical(env$infectious_agent_flag("  TRUE  "), TRUE)
+  expect_identical(env$infectious_agent_flag("yes"), NA)
+  expect_identical(env$infectious_agent_flag("  YES  "), NA)
+  expect_identical(env$infectious_agent_flag(NA_character_), NA)
+  expect_identical(env$infectious_agent_flag(TRUE), TRUE)
+})

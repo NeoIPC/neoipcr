@@ -542,7 +542,7 @@ spread_typed_values <- function(
   value_text[is_text] <- value[is_text]
 
   value_logical <- rep(NA, n)
-  lgl_raw <- tolower(value[is_lgl])
+  lgl_raw <- .fold_identifier_lower(value[is_lgl])
   value_logical[is_lgl] <- ifelse(
     lgl_raw == "true", TRUE, ifelse(lgl_raw == "false", FALSE, NA))
 

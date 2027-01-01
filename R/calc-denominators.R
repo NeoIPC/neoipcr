@@ -403,7 +403,7 @@ usage_density_display_levels <- c(
 # report can label.
 .aware_level <- function(who_aware) {
   dplyr::coalesce(
-    tolower(
+    .fold_identifier_lower(
       stringr::str_extract(who_aware, "^WHO_AWARE_(A|W|R).+$", group = 1)),
     "nc") |>
     factor(levels = aware_levels)

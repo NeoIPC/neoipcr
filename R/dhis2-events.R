@@ -431,7 +431,7 @@ read_event_data <- function(events, processed_events, metadata, dataset_options,
       dplyr::mutate(
         value = convert_value(.data$value, .data$valueType, .data$levels),
         code = stringr::str_extract(
-          tolower(.data$code),
+          .fold_identifier_lower(.data$code),
           "^neoipc_(admission|surveillance_end|bsi|nec|hap|ssi|surgery)_(.+)$",
           group = 2),
         .keep = "unused") |>
@@ -579,7 +579,7 @@ read_infectious_agent_findings <- function(events_raw, processed_events, metadat
   intermediate <- pathogen_data |>
     dplyr::mutate(
       type = factor(
-        tolower(stringr::str_replace(
+        .fold_identifier_lower(stringr::str_replace(
           .data$code, "^.+(PATHOGEN)_\\d+(.*)$", "\\1\\2")),
         levels = type_levels),
       index = as.integer(stringr::str_replace(

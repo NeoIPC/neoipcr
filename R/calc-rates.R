@@ -471,7 +471,7 @@ infectious_agent_infection_types <- c("bsi", "hap", "nec", "ssi")
     \(type) {
       n <- sum(stringr::str_detect(
         as.character(codes),
-        sprintf("^NEOIPC_%s_(SEC_BSI_)?PATHOGEN_\\d+$", toupper(type))),
+        sprintf("^NEOIPC_%s_(SEC_BSI_)?PATHOGEN_\\d+$", .fold_identifier_upper(type))),
         na.rm = TRUE)
       if (n > 0L) as.numeric(n) else Inf
     },

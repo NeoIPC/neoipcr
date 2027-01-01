@@ -3,7 +3,7 @@ get_metadata <- function(d2_req_base, user_info, dataset_options)
   md_req_base <- d2_req_base |>
     httr2::req_url_query(
       paging = "false",
-      translate = tolower(dataset_options$translate))
+      translate = .fold_identifier_lower(dataset_options$translate))
 
   if(dataset_options$translate &&
      rlang::is_character(dataset_options$locale, n = 1))

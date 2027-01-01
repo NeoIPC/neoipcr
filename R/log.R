@@ -44,7 +44,7 @@ neoipcr_log_config <- function(verbosity = NULL)
 neoipcr_log_threshold <- function(verbosity)
 {
   switch(
-    tolower(verbosity),
+    .fold_identifier_lower(verbosity),
     quiet   = logger::WARN,
     normal  = logger::INFO,
     verbose = logger::DEBUG,

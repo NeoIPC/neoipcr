@@ -234,9 +234,10 @@ assert_options_for <- function(x, required, fn_name, reasons = list()) {
 # refuses. A dataset that asked for neither carries no `status` column but
 # can hold no cancelled stay, so it is outside case 2. Likewise a dataset that did
 # not ask for deleted records is not case 2 for a deletion: the Tracker request
-# sends `includeDeleted = tolower(include_deleted)`, an explicit `false` by
-# default, which makes DHIS2 return only live records, so such a dataset carries
-# neither a deleted record nor the `deleted` column that would flag one.
+# sends `includeDeleted = .fold_identifier_lower(include_deleted)`, an
+# explicit `false` by default, which makes DHIS2 return only live records,
+# so such a dataset carries neither a deleted record nor the `deleted` column
+# that would flag one.
 # NEOIPC-PERMANENT(cancelled-stay-legacy-serialized-dataset): a dataset
 # serialized by a build predating case 2 outlives every deployment, so this
 # branch is never removed; without it that dataset would be calculated as though
@@ -534,3 +535,14 @@ assert_ssi_departments <- function(n_unmapped) {
       "i" = gettext("The stay's department comes from its organisation unit: import that unit among the imported departments or map it to a department, and recalculate the dataset.")),
     class = "neoipcr_unmapped_departments")
 }
+
+# Case folding for identifiers: a plain table over the ASCII letters, which no
+# locale changes. Base tolower() and toupper() follow the session's locale,
+# whose Turkish rules fold "i" to "İ" and "I" to "ı" — observed under
+# tr_TR.UTF-8 — while every identifier neoipcr compares is ASCII, so the table
+# answers the same under any setting.
+.fold_identifier_lower <- function(x)
+  chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", x)
+
+.fold_identifier_upper <- function(x)
+  chartr("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", x)

@@ -48,7 +48,7 @@ test_that("reconcile leaves the package in a calculated dataset's options as it 
     }
     expect_match(
       as.character(jsonlite::toJSON(opts)),
-      sprintf('"reconcile":[%s]', tolower(value)), fixed = TRUE)
+      sprintf('"reconcile":[%s]', neoipcr:::.fold_identifier_lower(value)), fixed = TRUE)
   }
 })
 

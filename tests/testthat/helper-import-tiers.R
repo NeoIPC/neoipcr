@@ -40,7 +40,7 @@
 .tier_item_code <- function(type, item) {
   renamed <- .tier_renamed_items[[type]]
   if (item %in% names(renamed)) item <- renamed[[item]]
-  paste0(.tier_stages[[type]][["prefix"]], toupper(item))
+  paste0(.tier_stages[[type]][["prefix"]], neoipcr:::.fold_identifier_upper(item))
 }
 
 .tier_agent_code <- function(type, slot, part = "", secondary = FALSE)
@@ -159,7 +159,7 @@ tier_instants <- list(record = "2023-11-14T22:13:20.000",
 }
 
 .tier_value <- function(code, value) {
-  if (is.logical(value)) value <- tolower(value)
+  if (is.logical(value)) value <- neoipcr:::.fold_identifier_lower(value)
   .tier_audit(
     list(dataElement = paste0("DE_", code), value = as.character(value)),
     if (grepl("_AB_SUBST_", code, fixed = TRUE)) "slot" else "value")
@@ -214,7 +214,7 @@ tier_form <- function(.type, .day, ..., agents = list(), .values = list(),
       list(.tier_value(.tier_agent_code(.type, agent[[1]], "", secondary),
                        agent[[2]])),
       purrr::imap(parts, \(value, part) .tier_value(
-        .tier_agent_code(.type, agent[[1]], paste0("_", toupper(part)),
+        .tier_agent_code(.type, agent[[1]], paste0("_", neoipcr:::.fold_identifier_upper(part)),
                          secondary),
         value)))
   }
