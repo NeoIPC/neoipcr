@@ -79,10 +79,13 @@ get_organisationUnit_request <- function(req_base, capture_unit_uid, dataset_opt
       .multi = "explode")
 }
 
-# The departments flagged by the `IsTestunit` custom attribute, ids and
-# paths only: the scope of `get_organisationUnit_request()` for one
-# capture unit plus DHIS2's filter on one attribute's value,
-# `<attribute uid>:eq:true` (see `get_test_unit_attribute_ids()`).
+# The units flagged by the `IsTestunit` custom attribute, ids and paths
+# only: any unit of the capture unit's subtree that carries the flag, not
+# only departments — a flagged hospital marks the departments beneath it,
+# and `get_metadata()` propagates the flag along the paths that travel
+# with the department read (see `get_test_unit_attribute_ids()`). The
+# scope is one capture unit's `path:like:` filter plus DHIS2's filter on
+# one attribute's value, `<attribute uid>:eq:true`.
 get_test_unit_attribute_request <- function(req_base, attribute_uid, capture_unit_uid)
 {
   req_base |>
@@ -90,7 +93,6 @@ get_test_unit_attribute_request <- function(req_base, attribute_uid, capture_uni
     httr2::req_url_query(
       fields = "id,path",
       filter = c(
-        "organisationUnitGroups.code:eq:NEO_DEPARTMENT",
         paste0(attribute_uid, ":eq:true"),
         paste0("path:like:", capture_unit_uid)),
       .multi = "explode")

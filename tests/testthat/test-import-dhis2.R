@@ -976,8 +976,11 @@ test_that("import_dhis2 runs parameterless from NEOIPC_DHIS2_HOST + env auth", {
 # under one hospital: DEPT_01 with typed values (one of them unparseable, one
 # on an attribute without a definition, and IsTestunit "false"), DEPT_02 with
 # none, DEPT_03 flagged IsTestunit "true"; the hospital carries a text value
-# and IsTestunit "true", which must never reach isTest or the values; the
-# matching tracker fixtures put PAT_3 in DEPT_03.
+# and IsTestunit "true" — the resolved values never hold that flag, and it
+# marks the departments beneath the hospital only where a follow-up answer
+# carries the hospital's id; the provisioned answer below holds DEPT_03
+# alone, and some tests replace it with the hospital. The matching tracker
+# fixtures put PAT_3 in DEPT_03.
 # ---------------------------------------------------------------------------
 
 attribute_fixtures <- function(version = "2.40.12.0") {
@@ -1313,16 +1316,17 @@ test_that("import_dhis2 imports typed org-unit attribute values for the opted-in
   expect_match(
     requests$departments[[1]]$query$fields,
     "attributeValues[attribute[id],value]", fixed = TRUE)
-  # The IsTestunit follow-up: ids only, filtered by the attribute's value,
-  # with the uid resolved from the definitions by code.
+  # The IsTestunit follow-up: ids and paths only, filtered by the
+  # attribute's value and the capture unit's path, with the uid resolved
+  # from the definitions by code — no group filter, so a flagged unit of
+  # any level answers.
   expect_length(requests$test_units, 1L)
   flag_query <- requests$test_units[[1]]$query
   expect_equal(flag_query$fields, "id,path")
   expect_null(flag_query$withinUserHierarchy)
   expect_setequal(
     unlist(flag_query[names(flag_query) == "filter"]),
-    c("organisationUnitGroups.code:eq:NEO_DEPARTMENT", "ATTR_FLAG_01:eq:true",
-      "path:like:OU_DEPT_1"))
+    c("ATTR_FLAG_01:eq:true", "path:like:OU_DEPT_1"))
   md_url <- Find(function(u) grepl("/metadata", u, fixed = TRUE), m$urls())
   expect_equal(
     httr2::url_parse(md_url)$query[["attributes:filter"]],
@@ -6522,4 +6526,388 @@ test_that("the refusals print a round ceiling and total as grouped digits", {
   msg <- conditionMessage(err)
   expect_match(msg, "limit of 100,000 rows")
   expect_false(grepl("e+", msg, fixed = TRUE))
+})
+
+# ---------------------------------------------------------------------------
+# The lean import: a read whose answer the option tiers and the readers'
+# joins already empty is not asked for. Each skip test asserts an endpoint
+# absent from the requests sent; the wide rows are pinned to keep asking
+# every read the validation pass judges.
+# ---------------------------------------------------------------------------
+
+tracker_endpoints_seen <- function(urls) {
+  parsed <- Filter(function(u) grepl("/tracker/", u, fixed = TRUE), urls) |>
+    lapply(httr2::url_parse)
+  vapply(parsed, function(u) basename(u$path), character(1))
+}
+
+test_that("a metadata-only import asks no tracker endpoint", {
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), fanout_opts())
+
+  # `include_patient = "no"` empties the patients read, the enrolments join
+  # that map, and the events join the enrolments map, so the three tracker
+  # reads answer nothing this import could hold.
+  expect_length(tracker_endpoints_seen(m$urls()), 0L)
+  expect_equal(nrow(ds$patients), 0L)
+})
+
+test_that("an import with the pass off that keeps no stay asks only the patients", {
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_enrollment = "no", include_event = "no"))
+
+  # The stay read answers a slot the "no" tier empties, and the events read
+  # answers nothing without that map; the admission-form invariant and the
+  # narrowing of the stays to the period read the events' links and are
+  # skipped without them either way.
+  expect_setequal(tracker_endpoints_seen(m$urls()), "trackedEntities")
+  expect_equal(nrow(ds$enrollments), 0L)
+  expect_equal(nrow(ds$events), 0L)
+})
+
+test_that("an import with the pass off that keeps no stay asks no events at an event tier above no", {
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_enrollment = "no", include_event = "full"))
+
+  # The events inner-join an empty stay map answers nothing whatever the
+  # event tier asks; the form gates close on the same join's output.
+  expect_setequal(tracker_endpoints_seen(m$urls()), "trackedEntities")
+  expect_equal(nrow(ds$events), 0L)
+  expect_equal(nrow(ds$admissionData), 0L)
+})
+
+test_that("an import with the pass off that keeps stays but no events asks no events", {
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(include_event = "no"))
+
+  # Every form table, the findings, the substance days, and the notes are
+  # read off the events answer and gated to its absence; nothing else reads
+  # it with the pass off.
+  expect_setequal(tracker_endpoints_seen(m$urls()),
+                  c("trackedEntities", "enrollments"))
+  expect_equal(nrow(ds$events), 0L)
+  expect_equal(nrow(ds$admissionData), 0L)
+})
+
+test_that("an import with the validation pass keeps asking all three tracker endpoints", {
+  # The mirror of the skips: the pass judges rules over the full records,
+  # so no read may go however the caller tiers them.
+  m <- new_dhis2_mock(import_test_fixtures(patient_eligibility = TRUE))
+  httr2::local_mocked_responses(m$mock)
+
+  import_dhis2(test_conn(), import_test_opts(
+    include_invalid_patients = FALSE))
+
+  expect_setequal(tracker_endpoints_seen(m$urls()),
+                  c("trackedEntities", "enrollments", "events"))
+})
+
+test_that("an import that keeps no patient asks no tracker endpoint at full tiers", {
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_patient = "no", include_enrollment = "full",
+    include_event = "full"))
+
+  # The patients read gates the joins that map the stays and the events, so
+  # with the patient tier "no" no tracker answer can reach the dataset at
+  # whatever tier the caller names.
+  expect_length(tracker_endpoints_seen(m$urls()), 0L)
+  expect_equal(nrow(ds$patients), 0L)
+  expect_equal(nrow(ds$enrollments), 0L)
+  expect_equal(nrow(ds$events), 0L)
+})
+
+# The same skips across `include_cancelled_enrollments`,
+# `include_unenrolled_patients`, and the surveillance period, each with the
+# validation pass and without it.
+
+test_that("a cancelled stay the import does not keep asks no extra read", {
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_enrollment = "no", include_event = "full",
+    include_cancelled_enrollments = TRUE))
+
+  # The cancelled-stay option rides the stay read's fields and the filter
+  # over the records it returns; the stay tier "no" closes that read's gate
+  # before any answer is consumed, so widened content asks no read the lean
+  # import sends. The patients stand: a stay the import does not keep was
+  # never a stay that could leave one of them behind, since the return-side
+  # filter of the stay kinds needs the status column the "no" tier leaves
+  # out of the read.
+  expect_setequal(tracker_endpoints_seen(m$urls()), "trackedEntities")
+  expect_equal(nrow(ds$enrollments), 0L)
+  expect_equal(nrow(ds$events), 0L)
+  expect_gt(nrow(ds$patients), 0L)
+})
+
+test_that("patients asked without their stays still skip the stay reads", {
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_enrollment = "no", include_event = "full",
+    include_unenrolled_patients = TRUE))
+
+  # The unenrolled ask widens the patients request itself — one tracked
+  # entity type, no program — while the stay and event reads close on the
+  # same gate and join as with the ask off.
+  expect_setequal(tracker_endpoints_seen(m$urls()), "trackedEntities")
+  te_urls <- Filter(
+    function(u) grepl("/tracker/trackedEntities", u, fixed = TRUE), m$urls())
+  te_query <- names(httr2::url_parse(te_urls[[1]])$query)
+  expect_true("trackedEntityType" %in% te_query)
+  expect_false("program" %in% te_query)
+  expect_equal(nrow(ds$enrollments), 0L)
+  expect_equal(nrow(ds$events), 0L)
+  expect_gt(nrow(ds$patients), 0L)
+})
+
+test_that("the validation pass keeps asking all three reads with cancelled stays and a period", {
+  m <- new_dhis2_mock(import_test_fixtures(patient_eligibility = TRUE))
+  httr2::local_mocked_responses(m$mock)
+
+  import_dhis2(test_conn(), import_test_opts(
+    include_invalid_patients = FALSE,
+    include_cancelled_enrollments = TRUE,
+    surveillance_end_from = "2000-01-01", surveillance_end_to = "2100-01-01"))
+
+  expect_setequal(tracker_endpoints_seen(m$urls()),
+                  c("trackedEntities", "enrollments", "events"))
+})
+
+test_that("the validation pass keeps asking all three reads for patients without their stays", {
+  m <- new_dhis2_mock(import_test_fixtures(patient_eligibility = TRUE))
+  httr2::local_mocked_responses(m$mock)
+
+  import_dhis2(test_conn(), import_test_opts(
+    include_invalid_patients = FALSE,
+    include_unenrolled_patients = TRUE))
+
+  expect_setequal(tracker_endpoints_seen(m$urls()),
+                  c("trackedEntities", "enrollments", "events"))
+})
+
+test_that("a reporting period changes none of the skips", {
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_enrollment = "no", include_event = "full",
+    surveillance_end_from = "2000-01-01", surveillance_end_to = "2100-01-01"))
+
+  # The period narrows the tables the readers return; the empty stand-in of
+  # a skipped read narrows to what the read's own answer would have
+  # narrowed to, since the readers return that answer empty. And the
+  # patients stand: the narrowing selects by the enrolment link, which the
+  # skipped stay read does not put on any table, so there is nothing for
+  # the period to drop them with — the same no-selecting shape the read's
+  # own gate returns.
+  expect_setequal(tracker_endpoints_seen(m$urls()), "trackedEntities")
+  expect_equal(nrow(ds$enrollments), 0L)
+  expect_equal(nrow(ds$events), 0L)
+  expect_gt(nrow(ds$patients), 0L)
+
+  m2 <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m2$mock)
+  ds2 <- import_dhis2(test_conn(), import_test_opts(
+    include_event = "no",
+    surveillance_end_from = "2000-01-01", surveillance_end_to = "2100-01-01"))
+
+  # With the stays read and the events skipped, the narrowing has no event
+  # to read the surveillance end off, so it selects nothing: the stays the
+  # import keeps, and the patients with them, stand as without a period.
+  expect_setequal(tracker_endpoints_seen(m2$urls()),
+                  c("trackedEntities", "enrollments"))
+  expect_gt(nrow(ds2$enrollments), 0L)
+  expect_equal(nrow(ds2$events), 0L)
+  expect_gt(nrow(ds2$patients), 0L)
+})
+
+test_that("a cancelled stay keeps skipping the stay reads through a period", {
+  m <- new_dhis2_mock(import_test_fixtures())
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), import_test_opts(
+    include_enrollment = "no", include_event = "full",
+    include_cancelled_enrollments = TRUE,
+    surveillance_end_from = "2000-01-01", surveillance_end_to = "2100-01-01"))
+
+  # The widened stay content and the period meet here off the validation
+  # pass: the period narrows what a reader returns after the read, and the
+  # stay tier "no" closes the read before either option is consulted, so
+  # neither reopens a closed read. The patients stand as without them.
+  expect_setequal(tracker_endpoints_seen(m$urls()), "trackedEntities")
+  expect_equal(nrow(ds$enrollments), 0L)
+  expect_equal(nrow(ds$events), 0L)
+  expect_gt(nrow(ds$patients), 0L)
+})
+
+test_that("an import that asks no patients neither runs nor fails the tracked-entity limit check", {
+  fx <- import_test_fixtures()
+  # An answer no limit check could read: run against these fixtures, the
+  # full-tier import is refused through it, so the patient-free import
+  # passing shows the check stood aside rather than passing on a harmless
+  # setting.
+  fx$systemSettings <- "<html>no</html>"
+
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+  expect_error(
+    import_dhis2(test_conn(), import_test_opts()),
+    class = "neoipcr_tracked_entity_limit_check_failed")
+  expect_true(any(grepl("/systemSettings/", m$urls(), fixed = TRUE)))
+
+  m2 <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m2$mock)
+  ds <- import_dhis2(test_conn(), import_test_opts(include_patient = "no"))
+
+  expect_false(any(grepl("/systemSettings/", m2$urls(), fixed = TRUE)))
+  expect_equal(nrow(ds$patients), 0L)
+})
+
+# ---------------------------------------------------------------------------
+# The test flag of an ancestor: a unit flagged `IsTestunit` above a
+# department marks the departments beneath it through the path that travels
+# with every department read, and the follow-up request is no longer scoped
+# to units the NEO_DEPARTMENT group names.
+# ---------------------------------------------------------------------------
+
+test_that("the IsTestunit follow-up asks every flagged unit of the capture unit's subtree, not only departments", {
+  fx <- attribute_fixtures()
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  import_dhis2(test_conn(), fanout_opts(
+    include_department = "full", include_test_data = TRUE))
+
+  follow_ups <- orgunit_requests(m$urls())$test_units
+  expect_length(follow_ups, 1L)
+  filters <- orgunit_request_filters(follow_ups[[1]])
+  # A flagged hospital answers only if no group filter names departments:
+  # the scope is the capture unit's path alone, plus the attribute value.
+  expect_length(filters, 2L)
+  expect_false(any(grepl("NEO_DEPARTMENT", filters, fixed = TRUE)))
+  expect_true(any(grepl("^path:like:", filters)))
+})
+
+test_that("a hospital flagged IsTestunit marks every department beneath it as a test unit", {
+  fx <- attribute_fixtures()
+  # What the follow-up answers here: the hospital itself, since the request
+  # names units of any level, with the flag riding on it.
+  fx$testUnits <- paste0(
+    '{"organisationUnits":[{"id":"OU_HOSP_1",',
+    '"path":"/haxLFU9equr/OU_DEPT_1/OU_HOSP_1"}]}')
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  kept <- import_dhis2(test_conn(), fanout_opts(include_department = "full"))
+
+  # All three departments of the fixture stand under OU_HOSP_1, so the
+  # exclusion leaves none of them in the metadata.
+  expect_setequal(as.character(kept$metadata$departments$code), character())
+
+  m2 <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m2$mock)
+  flagged <- import_dhis2(test_conn(), fanout_opts(
+    include_department = "full", include_test_data = TRUE))
+  expect_setequal(
+    as.character(flagged$metadata$departments$code),
+    c("DEPT_01", "DEPT_02", "DEPT_03"))
+  expect_true(all(flagged$metadata$departments$isTest))
+
+  # With the test units left out again, the flagged hospital leaves with its
+  # departments: assemble_metadata() keeps only hospitals that still have a
+  # department, so the flagged unit never stands in the hospitals alone.
+  m3 <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m3$mock)
+  without <- import_dhis2(test_conn(), fanout_opts(
+    include_department = "full", include_hospital = "full"))
+  expect_equal(nrow(without$metadata$hospitals), 0L)
+})
+
+test_that("a department whose own unit and ancestors carry no flag stays test-free", {
+  fx <- attribute_fixtures()
+  # The provisioned follow-up answer names DEPT_03 alone, and propagation
+  # adds no department whose path carries no flagged id: DEPT_01 and DEPT_02
+  # stay out of every test set.
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  ds <- import_dhis2(test_conn(), fanout_opts(include_department = "full"))
+
+  expect_setequal(as.character(ds$metadata$departments$code),
+                  c("DEPT_01", "DEPT_02"))
+})
+
+test_that("a record standing at a flagged hospital carries its own unit's flag", {
+  fx <- attribute_fixtures()
+  fx$testUnits <- paste0(
+    '{"organisationUnits":[{"id":"OU_HOSP_1",',
+    '"path":"/haxLFU9equr/OU_DEPT_1/OU_HOSP_1"}]}')
+  # One patient of the attribute fixture is moved to the hospital itself,
+  # standing as a record at a unit that is no department: the answer names
+  # that unit, so its own flag marks it.
+  bodies <- jsonlite::fromJSON(fx$trackedEntities, simplifyVector = FALSE)
+  moved_key <- bodies$trackedEntities[[1]]$trackedEntity
+  bodies$trackedEntities[[1]]$orgUnit <- "OU_HOSP_1"
+  fx$trackedEntities <- jsonlite::toJSON(bodies, auto_unbox = TRUE)
+  expect_true(is.character(moved_key))
+
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+  flagged <- import_dhis2(test_conn(), import_test_opts(
+    include_department = "full", include_test_data = TRUE))
+  # The fixture's departments all stand under the flagged hospital, so the
+  # wide import keeps every patient and marks each one, the record at the
+  # hospital among them.
+  expect_gt(nrow(flagged$patients), 0L)
+  expect_true(all(flagged$patients$isTest))
+  # The record standing at the hospital unit is the patient without a
+  # department link.
+  expect_true(
+    flagged$patients$isTest[is.na(flagged$patients$department_key)])
+
+  m2 <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m2$mock)
+  kept_out <- import_dhis2(test_conn(), import_test_opts(
+    include_department = "full"))
+  expect_equal(nrow(kept_out$patients), 0L)
+})
+
+test_that("a department filter whose departments all turn out test units is refused", {
+  fx <- attribute_fixtures()
+  fx$testUnits <- paste0(
+    '{"organisationUnits":[{"id":"OU_HOSP_1",',
+    '"path":"/haxLFU9equr/OU_DEPT_1/OU_HOSP_1"}]}')
+  m <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m$mock)
+
+  # The flag reaches DEPT_01 through its path, and test units fall out of
+  # the departments before the filter runs: what remains is the refusal
+  # naming the empty resolution, not an import of an empty scope.
+  expect_error(
+    import_dhis2(test_conn(), fanout_opts(
+      include_department = "full", department_filter = "DEPT_01")),
+    class = "neoipcr_empty_department_filter")
+
+  m2 <- new_dhis2_mock(fx)
+  httr2::local_mocked_responses(m2$mock)
+  kept <- import_dhis2(test_conn(), fanout_opts(
+    include_department = "full", include_test_data = TRUE,
+    department_filter = "DEPT_01"))
+  expect_equal(as.character(kept$metadata$departments$code), "DEPT_01")
 })

@@ -14,6 +14,23 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* `import_dhis2()` now sends no tracker request whose answer could reach no
+  row of the dataset: a metadata-only import sends none of the three, and an
+  import that keeps the patients unvalidated and names no stay tier sends no
+  stay request and, whatever its event tier, no event request either — the
+  events are read through the stays they belong to. The returned dataset is
+  what it was for every option combination; only the transfer shrinks.
+* A department now counts as a test unit when any of its ancestors is flagged
+  `IsTestunit` or stands in the `TEST_UNITS` group, not only when its own
+  organisation unit is: the `IsTestunit` lookup no longer restricts its
+  answer to units the `NEO_DEPARTMENT` group names, and the flag travels down
+  the ancestor path every department read carries. Departments of a flagged
+  hospital therefore leave an import with `include_test_data = FALSE` that
+  stayed before, and carry `isTest = TRUE` with `include_test_data = TRUE`.
+  A unit flagged above the account's capture units is still only detected
+  through `TEST_UNITS` membership, as the `IsTestunit` lookup answers only
+  units within the capture units' subtrees.
+
 # neoipcr 0.0.0.9009
 
 This version redefines the rates of the Partner and Reference Reports, builds the infectious-agent tables from the

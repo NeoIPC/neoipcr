@@ -49,6 +49,14 @@ patients are pseudonymized too, \code{patient_columns} has to name
 without them, \code{\link[=calculate_department_data]{calculate_department_data()}} and
 \code{\link[=calculate_reference_data]{calculate_reference_data()}} refuse the dataset.
 
+Requests are made only where they can have an effect: the import sends no
+tracker request whose answer could reach no row of the dataset — none at
+all for a metadata-only import, and no stay or event request for an import
+that keeps patients unvalidated and names no stay tier, whatever its event
+tier, since the events are read through the stays they belong to. The
+dataset is unchanged in every option combination; only the transfer
+shrinks.
+
 \code{validationSummary} counts the findings: one row per rule that flagged or
 exempted a record, with the rule's record kind — \code{patients},
 \code{enrollments} or \code{events}, the level it is recorded on; see the table on

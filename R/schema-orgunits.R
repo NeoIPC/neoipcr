@@ -218,9 +218,11 @@ get_hospitals_schema <- function(opts)
 # link-FK and PK.
 #
 # `isTest` is populated by the orchestrator from two sources — membership
-# in the TEST_UNITS org-unit group and the department's own `IsTestunit`
-# attribute value — gated by `include_test_data`. A test flag carried by an
-# ancestor (a hospital's group membership or attribute) is not consulted.
+# in the TEST_UNITS org-unit group and the `IsTestunit` attribute read by the
+# follow-up request — gated by `include_test_data`. The attribute flags units
+# of any level, and the flag travels down the ancestor path each department
+# read carries, so a test flag carried by an ancestor (a hospital's group
+# membership or attribute) marks the departments beneath it.
 #
 # Three-mode shape:
 #   "no"     — 0×0 tibble (via the entity gate).

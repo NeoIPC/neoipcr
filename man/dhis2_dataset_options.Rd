@@ -266,10 +266,15 @@ When \code{TRUE}, the test-unit records stay in, and each kept table of
 \code{isTest} column naming each record's test-unit status, at every tier the
 entity is kept, the pseudonymized one included -- so the caller can tell
 the test-unit records apart and drop them. The marker rests on the test
-units themselves: membership in the \code{TEST_UNITS} org-unit group of the
-whole instance, or the \code{IsTestunit} attribute of a department within the
-capture units of the DHIS2 account. The marker answers a record's own
-unit, and a unit in neither source reads \code{FALSE}: also a department that
+units themselves and on the departments beneath them: membership in the
+\code{TEST_UNITS} org-unit group of the whole instance, or the \code{IsTestunit}
+attribute of any unit within the capture units of the DHIS2 account — a
+department counts as a test unit when its own unit carries either source
+or any of its ancestors does, so a flagged hospital marks its departments.
+A flag above the capture units is only the \code{TEST_UNITS} source, as every
+flag lookup stops at the capture unit's subtree. The marker answers a
+record's own unit, and a unit in neither source reads \code{FALSE}: also a
+department that
 the attribute alone flags outside those capture units, which a record read
 through the account's wider search scope can name. A test department of a
 country that \code{country_filter} leaves out stays in as well, with neither a

@@ -37,6 +37,14 @@
 #'  without them, [calculate_department_data()] and
 #'  [calculate_reference_data()] refuse the dataset.
 #'
+#'  Requests are made only where they can have an effect: the import sends no
+#'  tracker request whose answer could reach no row of the dataset — none at
+#'  all for a metadata-only import, and no stay or event request for an import
+#'  that keeps patients unvalidated and names no stay tier, whatever its event
+#'  tier, since the events are read through the stays they belong to. The
+#'  dataset is unchanged in every option combination; only the transfer
+#'  shrinks.
+#'
 #'  `validationSummary` counts the findings: one row per rule that flagged or
 #'  exempted a record, with the rule's record kind — `patients`,
 #'  `enrollments` or `events`, the level it is recorded on; see the table on
@@ -425,14 +433,30 @@ import_dhis2 <- function(
       dataset_options$include_incomplete, c("enrollments", "events"))
   }
 
-  te_enrl_reqs <- list(
-    trackedEntities = get_trackedEntities_request(
+  # Which of the three tracker reads can answer at all, given the option
+  # tiers and the joins the readers apply (see `read_enrollments()` and
+  # `read_events()`): a read whose answer the next join empties is not
+  # asked for, and the empty raw stands in for its parsed answer. The pass
+  # forces both record tiers wide, so with the pass all three are always
+  # read; the pinning tests of the wide rows guard that.
+  need_patients <- dataset_options$include_patient != "no"
+  need_enrollments <- need_patients && (
+    .validation_pass_runs(dataset_options) ||
+    dataset_options$include_enrollment != "no")
+  need_events <- need_enrollments && (
+    .validation_pass_runs(dataset_options) ||
+    dataset_options$include_event != "no")
+
+  te_enrl_reqs <- list()
+  if (need_patients)
+    te_enrl_reqs$trackedEntities <- get_trackedEntities_request(
       te_enrl_req,
       read_options,
       metadata$programId,
-      metadata$trackedEntityTypeId),
-    enrollments = get_enrollments_request(
-      te_enrl_req, read_options, metadata$programId))
+      metadata$trackedEntityTypeId)
+  if (need_enrollments)
+    te_enrl_reqs$enrollments <- get_enrollments_request(
+      te_enrl_req, read_options, metadata$programId)
 
   parse_resp <- \(resp, endpoint) {
     tbl <- .dhis2_json(resp, paste0("tracker/", endpoint)) |>
@@ -481,41 +505,62 @@ import_dhis2 <- function(
 
   if (by_enrolments) {
     # The events cannot be asked for beside the patients and stays: they ride
-    # on the enrolments this first batch reads.
+    # on the enrolments this first batch reads. `perform_batch()` answers by
+    # position, so each table is taken where its endpoint stands in the
+    # request names, and a read that was not asked for stands in as its
+    # empty table.
     answers <- perform_batch(te_enrl_reqs, names(te_enrl_reqs))
-    trackedEntities_raw <- answers[[1]]
-    enrollments_raw <- answers[[2]]
+    req_names <- names(te_enrl_reqs)
+    trackedEntities_raw <- if (need_patients)
+      answers[[match("trackedEntities", req_names)]]
+    else
+      tibble::tibble()
+    enrollments_raw <- if (need_enrollments)
+      answers[[match("enrollments", req_names)]]
+    else
+      tibble::tibble()
 
-    # An answer without any enrolment has no columns. It then leaves no chunk
-    # and so no event request, since one that names no enrolment would ask
-    # for every event the account reaches.
-    enrollment_uids <- as.character(unique(enrollments_raw[["enrollment"]]))
-    chunks <- .enrolment_chunks(enrollment_uids)
-    logger::log_debug(
-      "DHIS2 tracker: issuing {length(chunks)} event requests over {length(enrollment_uids)} enrolment(s)",
-      namespace = "neoipcr")
-    event_reqs <- lapply(chunks, \(uids) get_events_request(
-      tracker_req |>
-        httr2::req_url_query(enrollments = uids, .multi = "explode"),
-      read_options, metadata$programId))
-    events_raw <- perform_batch(
-      event_reqs, rep("events", length(event_reqs))) |>
-      purrr::list_rbind()
+    if (need_events) {
+      # An answer without any enrolment has no columns. It then leaves no chunk
+      # and so no event request, since one that names no enrolment would ask
+      # for every event the account reaches.
+      enrollment_uids <- as.character(unique(enrollments_raw[["enrollment"]]))
+      chunks <- .enrolment_chunks(enrollment_uids)
+      logger::log_debug(
+        "DHIS2 tracker: issuing {length(chunks)} event requests over {length(enrollment_uids)} enrolment(s)",
+        namespace = "neoipcr")
+      event_reqs <- lapply(chunks, \(uids) get_events_request(
+        tracker_req |>
+          httr2::req_url_query(enrollments = uids, .multi = "explode"),
+        read_options, metadata$programId))
+      events_raw <- perform_batch(
+        event_reqs, rep("events", length(event_reqs))) |>
+        purrr::list_rbind()
+    } else {
+      events_raw <- tibble::tibble()
+    }
   } else {
-    reqs <- c(
-      te_enrl_reqs,
+    event_reqs_built <- if (need_events)
       lapply(event_reqs, \(req)
-        get_events_request(req, read_options, metadata$programId)))
+        get_events_request(req, read_options, metadata$programId))
+    else
+      list()
+    reqs <- c(te_enrl_reqs, stats::setNames(
+      event_reqs_built, rep("events", length(event_reqs_built))))
     logger::log_debug(
-      "DHIS2 tracker: issuing {length(reqs)} requests ({length(reqs) - 2L} event org-unit splits)",
+      "DHIS2 tracker: issuing {length(reqs)} requests ({length(reqs) - length(te_enrl_reqs)} event org-unit splits)",
       namespace = "neoipcr")
-    answers <- perform_batch(
-      reqs,
-      c("trackedEntities", "enrollments",
-        rep("events", length(reqs) - 2L)))
-    trackedEntities_raw <- answers[[1]]
-    enrollments_raw <- answers[[2]]
-    events_raw <- answers[-(1:2)] |>
+    answers <- perform_batch(reqs, names(reqs))
+    req_names <- names(reqs)
+    trackedEntities_raw <- if (need_patients)
+      answers[[match("trackedEntities", req_names)]]
+    else
+      tibble::tibble()
+    enrollments_raw <- if (need_enrollments)
+      answers[[match("enrollments", req_names)]]
+    else
+      tibble::tibble()
+    events_raw <- answers[req_names == "events"] |>
       purrr::list_rbind()
   }
 

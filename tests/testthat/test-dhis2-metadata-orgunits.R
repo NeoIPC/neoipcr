@@ -92,10 +92,11 @@ test_that("get_test_unit_attribute_request asks, for one capture unit, for ids a
   expect_true(endsWith(url$path, "/organisationUnits"))
   expect_equal(url$query$fields, "id,path")
   expect_null(url$query$withinUserHierarchy)
+  # No group filter: a flagged unit of any level answers, so a flagged
+  # hospital is read for the departments beneath it.
   expect_setequal(
     unlist(url$query[names(url$query) == "filter"]),
-    c("organisationUnitGroups.code:eq:NEO_DEPARTMENT", "ATTR_FLAG_01:eq:true",
-      "path:like:OU_CAP_9"))
+    c("ATTR_FLAG_01:eq:true", "path:like:OU_CAP_9"))
 })
 
 test_that(".capture_unit_roots keeps the capture units that nest under no other capture unit", {
