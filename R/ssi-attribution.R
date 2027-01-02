@@ -57,10 +57,11 @@
 # 7. A procedure whose codes no group takes, or a procedure carrying no
 #    code, dated on or after the most recent holder and not on the date of
 #    death, voids the attribution within the window it would open. What is
-#    left without an eligible procedure although a form holds it — voided,
-#    punctured, ungrouped, or death-absent — is warning 72's: it leaves
-#    only the rate, counting wherever else SSIs count, and its patient
-#    record stays.
+#    left without an eligible procedure although a form holds it — an
+#    attribution voided, codes no group takes, a window closed by a
+#    revision, a procedure on the date of death, or nothing but punctures —
+#    is warning 72's: it leaves only the rate, counting wherever else SSIs
+#    count, and its patient record stays.
 #
 # `.ssi_attribution()` reads a dataset and returns one row per completed,
 # dated SSI event of an enrolment that is not cancelled, in patient and
@@ -91,6 +92,25 @@
 # - `eligible`: the SSI has a procedure that took it and the attribution
 #   stands; the date-of-death pair stands attributed and ineligible.
 #   Warning 72 reports a negation beside `held_by_form`, the pair left out.
+# - `reason` and `reason_key`: on the row warning 72 reports — held,
+#   without an eligible procedure, not the death-date pair — the reason the
+#   infection stands without one, and `reason_key` the form that reason is
+#   about: 1 `voided` (decision 7 undid the attribution; of the voiders,
+#   the most recent), 2 `ungrouped` (a holding form off the date of death
+#   that no later revision ends carries codes no group takes, or none; of
+#   these, the most recent), 3 `revision_closed_window` (a revision ended
+#   the window of every operation form holding the infection; the most
+#   recent revision that ended the most recent of those forms),
+#   4 `procedure_on_death_date` (a placed form on the date of death holds
+#   the infection, which is not recorded present at its surgery; the
+#   lowest key of those forms), and 5 `puncture` (every holding form is
+#   one; of these the most recent, a puncture off the date of death
+#   before one on it). Of the five the lowest number that holds names the
+#   row: the reason says what to look at first, and a
+#   repair of its form can bring the finding back under another reason,
+#   among them a second form on one date answering the same reason, which
+#   the repair of the named form leaves standing. Every other row carries
+#   `NA`.
 #
 # Where the dataset's option tier left out a column a decision reads, the
 # decision that needs it cannot be made: windows stand on the implant flag
@@ -255,6 +275,7 @@
   other_holders <- integer(0)
   voided <- FALSE
   voided_by <- NA_integer_
+  voider_idx <- integer(0)
   if (takes_pair) {
     # The death-date procedures all stand on one date; the finding names
     # the one with the lower key. The pair carries all the placed procedures of
@@ -286,12 +307,89 @@
       voiders <- voiders[reach]
       if (length(voiders) > 0L) {
         voided <- TRUE
+        voider_idx <- voiders
         voided_by <- pro$event_key[[voiders[[
           order(pro$procedure_date[voiders], pro$event_key[voiders])[[1]]]]]]
       }
     }
   }
   eligible <- !is.na(attributed_key) && !voided && !death_taken
+  # Warning 72's reason and the form it is about: of the five branches
+  # below, the first that holds names the row — the order answers a
+  # reader who can repair the record with what to look at first; a repair
+  # can bring the finding back under another reason, a second same-date
+  # form answering the same reason among them.
+  # A held form is a puncture, a form no group takes, or a surgery; a
+  # held surgery off the
+  # date of death that no revision ended would have taken the SSI through
+  # the holder test above, so a held form that stands unclosed is always
+  # one no group takes.
+  reason <- NA_character_
+  reason_key <- NA_integer_
+  if (!eligible && !death_taken && length(naive_idx) > 0L) {
+    if (voided) {
+      # Of the voiders the most recent: repaired, it takes the infection
+      # itself, while a repaired earlier one would stand voided by it.
+      reason <- "voided"
+      reason_key <- pro$event_key[[voider_idx[[order(
+        -as.integer(pro$procedure_date[voider_idx]),
+        pro$event_key[voider_idx])[[1]]]]]]
+    } else {
+      held_ops <- naive_idx[(pro$surgical[naive_idx] |
+                                pro$ungrouped[naive_idx]) &
+                              !pro$on_death_date[naive_idx]]
+      open_ops <- held_ops[!vapply(held_ops, function(j)
+        any(pro$procedure_date[enders] > pro$procedure_date[[j]] &
+              date > pro$procedure_date[enders]), logical(1))]
+      open_ungrouped <- open_ops[pro$ungrouped[open_ops]]
+      if (length(open_ungrouped) > 0L) {
+        # Codes entered here let this very form take the infection; of
+        # these the most recent, since a repaired earlier one would stand
+        # voided by this form still carrying no group's codes.
+        reason <- "ungrouped"
+        reason_key <- pro$event_key[[open_ungrouped[[order(
+          -as.integer(pro$procedure_date[open_ungrouped]),
+          pro$event_key[open_ungrouped])[[1]]]]]]
+      } else if (length(held_ops) > 0L) {
+        # Every operation form holding the infection stands ended, and
+        # the most recent of them an ender: an unended surgical one would
+        # have taken the SSI, an unended ungrouped one answers under
+        # `ungrouped`. The ender named holds the infection in its own
+        # window no longer: holding it, it stood unended, for a later
+        # ender of it would end this window too and stand the more recent
+        # ender here — and an unended witness is surgical, so would have
+        # taken the SSI, or answers under `ungrouped`.
+        victim <- held_ops[[order(
+          -as.integer(pro$procedure_date[held_ops]),
+          pro$event_key[held_ops])[[1]]]]
+        closers <- enders[pro$procedure_date[enders] >
+                            pro$procedure_date[[victim]] &
+                          date > pro$procedure_date[enders]]
+        reason <- "revision_closed_window"
+        reason_key <- pro$event_key[[closers[[order(
+          -as.integer(pro$procedure_date[closers]),
+          pro$event_key[closers])[[1]]]]]]
+      } else {
+        death_placed <- naive_idx[(pro$surgical[naive_idx] |
+                                      pro$ungrouped[naive_idx]) &
+                                    pro$on_death_date[naive_idx]]
+        if (length(death_placed) > 0L) {
+          reason <- "procedure_on_death_date"
+          reason_key <- min(pro$event_key[death_placed])
+        } else {
+          # Of the holding punctures the most recent, one off the date of
+          # death before one on it: entering an operation on the named
+          # form's date is what clears the finding, and the repair to look
+          # at is not the surgery of the death.
+          reason <- "puncture"
+          reason_key <- pro$event_key[[naive_idx[[order(
+            pro$on_death_date[naive_idx],
+            -as.integer(pro$procedure_date[naive_idx]),
+            pro$event_key[naive_idx])[[1]]]]]]
+        }
+      }
+    }
+  }
   tibble::tibble(
     patient_key = ssi$patient_key[[1]],
     enrollment_key = ssi$enrollment_key[[1]],
@@ -308,7 +406,9 @@
     voided = voided,
     voided_by_key = voided_by,
     eligible = eligible,
-    attributed_is_death_procedure = death_taken
+    attributed_is_death_procedure = death_taken,
+    reason = reason,
+    reason_key = reason_key
   )
 }
 
@@ -330,7 +430,9 @@
     voided = logical(0),
     voided_by_key = integer(0),
     eligible = logical(0),
-    attributed_is_death_procedure = logical(0)
+    attributed_is_death_procedure = logical(0),
+    reason = character(0),
+    reason_key = integer(0)
   )
 }
 
@@ -472,8 +574,12 @@
     dplyr::left_join(.patient_earliest_death_dates(wide), by = "patient_key") |>
     dplyr::rename(patient_death_date = "death_date")
 
+  # `reason` and `reason_key` answer warning 72's finding, not the stored
+  # verdict: the slot's schema declares neither, and `finalize_to_schema()`
+  # refuses a column it does not.
   finalize_to_schema(
-    dplyr::select(rows, -"enrollment_key"), ssiAttribution_cols,
+    dplyr::select(rows, -"enrollment_key", -"reason", -"reason_key"),
+    ssiAttribution_cols,
     final$metadata$dataset_options)
 }
 

@@ -340,9 +340,13 @@ validation_rule_69 <- function(x, exceptions)
 
 # Findings of the attribution: the SSI stays the finding's record, and the
 # named procedures travel as context rows, each by its description and the
-# first of its codes, in the order the core listed them.
-.attribution_finding <- function(a, named_keys_col, rule_id, exceptions, x) {
+# first of its codes, in the order the finding's key column lists them.
+# `context_extra` names a column of the finding's attribution rows to carry
+# into every context row beside the procedure's description and code.
+.attribution_finding <- function(a, named_keys_col, rule_id, exceptions, x,
+                                 context_extra = NULL) {
   named <- .attribution_procedure_names(x)
+  extra <- context_extra %||% character(0L)
   findings <- a |>
     dplyr::anti_join(.rule_exceptions(exceptions, rule_id),
                      dplyr::join_by("event_key"), na_matches = "never") |>
@@ -352,11 +356,14 @@ validation_rule_69 <- function(x, exceptions)
   # would let every such stay name the procedures of all of them.
   contexts <- findings |>
     dplyr::select(".finding_row",
-                  procedure_key = dplyr::all_of(named_keys_col)) |>
+                  procedure_key = dplyr::all_of(named_keys_col),
+                  dplyr::all_of(extra)) |>
     tidyr::unchop(dplyr::all_of("procedure_key")) |>
     dplyr::left_join(named, by = c("procedure_key" = "event_key")) |>
-    dplyr::select(".finding_row", "procedure_description", "procedure_code") |>
-    tidyr::nest(context = c("procedure_description", "procedure_code"))
+    dplyr::select(".finding_row", "procedure_description", "procedure_code",
+                  dplyr::all_of(extra)) |>
+    tidyr::nest(context = dplyr::all_of(
+      c("procedure_description", "procedure_code", extra)))
   findings |>
     dplyr::inner_join(contexts, dplyr::join_by(".finding_row")) |>
     dplyr::mutate(
@@ -424,11 +431,13 @@ validation_rule_71 <- function(x, exceptions)
 # Find surgical site infections no eligible procedure receives although a
 # procedure form holds them in its window: rule 19's error stands down
 # because some form does hold them, yet the attribution voided the one that
-# took them, or only a puncture, an unplaced code, a form without any code,
-# or a procedure on the date of death stood there. The SSI present at the
-# surgery on the date of death leaves with its procedure, as the death-date
-# handling in `R/ssi-attribution.R` gives it and the Protocol expects, and
-# stays silent.
+# took them, a revision closed the window that held them, or only a
+# puncture, an unplaced code, a form without any code, or a procedure on
+# the date of death stood there. The context's `reason` names which it is,
+# and leads its rows with the procedure the reason is about. The SSI
+# present at the surgery on the date of death leaves with its procedure, as
+# the death-date handling in `R/ssi-attribution.R` gives it and the
+# Protocol expects, and stays silent.
 # The warning leaves the infection out of the rate alone; wherever else
 # SSIs count, and in `n_infections`, it counts.
 validation_rule_72 <- function(x, exceptions)
@@ -436,9 +445,23 @@ validation_rule_72 <- function(x, exceptions)
   check_neoipcr_ds(x)
   if (length(.attribution_missing(x)) > 0L)
     return(.rule_skipped(72L, .attribution_skip_text))
-  .attribution_finding(
-    .ssi_attribution(x) |>
-      dplyr::filter(.data$held_by_form, !.data$eligible,
-                    !.data$attributed_is_death_procedure),
-    "form_holder_keys", 72L, exceptions, x)
+  a <- .ssi_attribution(x) |>
+    dplyr::filter(.data$held_by_form, !.data$eligible,
+                  !.data$attributed_is_death_procedure)
+  # The core's `reason_key` names the procedure the row's `reason` is
+  # about — it never stands empty on these rows, for every form that holds
+  # an infection is a puncture, a form no group takes, or a surgery, and
+  # each reason takes one of them or the revision that closed a window. It
+  # stands among the holding forms whenever its own window holds the
+  # infection; only the revision that closed a window may end one without
+  # holding the infection itself, and its key is then not among
+  # `form_holder_keys`. Move the named procedure to the front of the
+  # holding keys, and where it is none of them carry it in front from
+  # outside, so the finding's first context row is always the procedure the
+  # reason names without listing it twice.
+  a$named_procedure_keys <- Map(
+    function(keys, lead) c(lead, keys[keys != lead]),
+    a$form_holder_keys, a$reason_key)
+  .attribution_finding(a, "named_procedure_keys", 72L, exceptions, x,
+                       context_extra = "reason")
 }

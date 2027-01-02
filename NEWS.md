@@ -14,6 +14,14 @@ section above it for the next changes.
 
 # neoipcr (development version)
 
+* Validation warning 72, the surgical site infection no eligible procedure
+  receives, carries a `reason` in its context beside the procedures it names:
+  the finding says which defect of the record left the infection unattributed —
+  an attribution voided, codes no procedure group takes, a revision that closed
+  the window, a procedure on the date of death, or forms describing nothing but
+  needle punctures — and its context leads with the procedure the reason is
+  about, so the reader sees what to repair.
+
 # neoipcr 0.0.0.9009
 
 This version redefines the rates of the Partner and Reference Reports, builds the infectious-agent tables from the

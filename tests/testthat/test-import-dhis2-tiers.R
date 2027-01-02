@@ -384,10 +384,10 @@ test_that("every context field of a rule is returned, withheld, or derived from 
     c(list(neoipcr:::patients_cols), unname(neoipcr:::.pass_wide_tables()), forms),
     neoipcr:::schema_codes, opts)))
 
-  # A field that holds no column under the column's own name is harmless where
-  # it holds, counts, or computes from returned columns alone. Each names them;
-  # a new field that fits nowhere fails here until someone has said where its
-  # value comes from.
+  # A field whose value the pass computes rather than returns under the
+  # column's own name names its sources here: each must be a returned
+  # column, and the field one a rule records. A new field that fits
+  # nowhere fails here until someone has said where its value comes from.
   derived <- list(
     # Dates and statuses under a name that says whose they are.
     admOccurredAt = "occurredAt", endOccurredAt = "occurredAt",
@@ -397,6 +397,19 @@ test_that("every context field of a rule is returned, withheld, or derived from 
     enrolledAt_previous = "enrolledAt", endOccurredAt_this = "occurredAt",
     endOccurredAt_other = "occurredAt", occurredAt_previous = "occurredAt",
     death_date = c("occurredAt", "reason"),
+    # Warning 72's reason, which the attribution computes: the dates of
+    # the surgery forms, the SSI and the surveillance end, the end form's
+    # reason naming the death, the infection's depth and its
+    # present-at-surgery flag, the surgery form's implant and revision
+    # flags, and the three procedure-code slots the classifier reads. The
+    # end form returns a column of this very name, and this check goes by
+    # name, so it cannot tell the computed field from that column; a rule
+    # recording the raw one would pass it too. What makes the entry mean
+    # something is the enumeration: it says where the field's value comes
+    # from, and the check holds each source to a returned column.
+    reason = c("occurredAt", "reason", "infection_type", "infection_present",
+               "implant", "revision_procedure", "main_procedure_code",
+               "side_procedure_code_1", "side_procedure_code_2"),
     enrollment_status = "status", end_status = "status", bsi_status = "status",
     nec_status = "status", hap_status = "status", pro_status = "status",
     ssi_status = "status",

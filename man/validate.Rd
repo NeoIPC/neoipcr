@@ -469,12 +469,30 @@ a procedure whose codes no group takes or which carries no code, a form
 holding nothing but needle punctures, an unplaced code, no code at all, or
 a procedure on the date of death leaves this infection held yet
 unattributable; it leaves the surgical-site-infection rate alone and counts
-wherever else SSIs count (\code{procedure_description}, \code{procedure_code}, one
-context row per holding procedure). The SSI recorded as present at the
-surgery on the date of death leaves with the procedure placed there, and
-none of the three asks; where only a puncture stands on that date, no pair
-forms: the infection is attributed to the most recent earlier window that
-holds it, and only where no window does it is warning 72's case.\tabular{lll}{
+wherever else SSIs count (\code{procedure_description}, \code{procedure_code},
+\code{reason}, one context row per holding procedure). The \code{reason} says
+which of these leaves the infection without a procedure: 1 \code{voided},
+2 \code{ungrouped}, 3 \code{revision_closed_window}, 4 \code{procedure_on_death_date},
+5 \code{puncture}: an attribution was voided, its codes would have let a
+holding form take the infection, a revision closed the window, the
+infection belongs with the surgery the date of death records, where
+the infection is dated after the death the mark "present at surgery"
+changes nothing and the infection's own date is the other thing to
+check, or nothing but punctures hold it. Where several fit one
+infection the lowest number of the five that holds stands: it names
+what to look at first, and a repair of that procedure can bring the
+finding back under another reason. The procedure the reason is about —
+the most recent that fits, one off the date of death before one on it,
+the lower key on one date — leads the finding's context rows, and the
+revision that closed a window travels into them from outside the
+holding forms when its own window reaches the infection no longer.
+Findings stored by an earlier version carry the two procedure fields
+without the \code{reason}, the holding forms oldest first. The SSI recorded as
+present at the surgery on the date of death leaves with the procedure
+placed there, and none of the three asks; where only a puncture stands on
+that date, no pair forms: the infection is attributed to the most recent
+earlier window that holds it, and only where no window does it is warning
+72's case.\tabular{lll}{
    Rules \tab Level \tab Context fields \cr
    1 \tab \code{patient_key} \tab none \cr
    2 \tab \code{enrollment_key} \tab none \cr
@@ -522,7 +540,7 @@ holds it, and only where no window does it is warning 72's case.\tabular{lll}{
    69 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — the percutaneous drainage the procedure carries \cr
    70 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure whose window also holds the infection, besides the one it is attributed to \cr
    71 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure of the most recent date holding the infection \cr
-   72 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code} — one row per procedure form whose window holds the infection \cr
+   72 \tab \code{event_key} \tab \code{procedure_description}, \code{procedure_code}, \code{reason} — one row per procedure form whose window holds the infection, the procedure the reason is about first \cr
    73 \tab \code{patient_key} \tab none \cr
    74 \tab \code{enrollment_key} \tab \code{count} — one finding per blank count \cr
    75 \tab \code{event_key} \tab \code{item} — one finding per blank answer \cr

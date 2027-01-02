@@ -573,6 +573,41 @@ test_that("the core leaves an SSI without any procedure unheld and ineligible", 
   expect_false(a$held_by_form)
   expect_equal(a$attributed_key, NA_integer_)
   expect_false(a$eligible)
+  # Unheld is rule 19's question, not warning 72's reason: the row carries
+  # no reason.
+  expect_identical(a$reason, NA_character_)
+  expect_identical(a$reason_key, NA_integer_)
+})
+
+test_that("the core names the reason and the procedure warning 72 reports", {
+  # The reason column stands on every row that goes without an eligible
+  # procedure although a form holds it — the row warning 72 reports — and
+  # `reason_key` names the procedure the reason is about.
+  a <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L),
+                      attrib_procedure(day = 10L),
+                      attrib_procedure(day = 12L, main = "ZZZ.ZZ.ZZ")),
+    ssis = list(attrib_ssi(day = 15L))))
+  expect_equal(a$reason, "voided")
+  expect_equal(a$reason_key, 3L)
+  a <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 5L, main = "ZZZ.ZZ.ZZ")),
+    ssis = list(attrib_ssi(day = 10L))))
+  expect_equal(a$reason, "ungrouped")
+  expect_equal(a$reason_key, 1L)
+  # An eligible SSI carries no reason: nothing is missing from it.
+  a <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 0L)),
+    ssis = list(attrib_ssi(day = 10L))))
+  expect_identical(a$reason, NA_character_)
+  expect_identical(a$reason_key, NA_integer_)
+  # The silent death pair carries none either: it is no warning's to ask.
+  a <- neoipcr:::.ssi_attribution(attrib_ds(
+    procedures = list(attrib_procedure(day = 20L, main = "KBF.LI.AA")),
+    ssis = list(attrib_ssi(day = 20L, present = TRUE)), death = 20L))
+  expect_true(a$attributed_is_death_procedure)
+  expect_identical(a$reason, NA_character_)
+  expect_identical(a$reason_key, NA_integer_)
 })
 
 # --- Rule 19 keeps judging exactly what the core's naive predicate judges ---
